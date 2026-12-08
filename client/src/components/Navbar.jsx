@@ -11,6 +11,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import API from "../services/api";
 import Logo, { Eagle } from "./brand/Logo";
 import useShopStock, { deliveryLine } from "../hooks/useShopStock";
+import { srcSetFor } from "../utils/imageSrcSet";
 
 const NAV_LINKS = [
     { to: "/shirts", label: "Shirts" },
@@ -120,14 +121,14 @@ export default function Navbar() {
 
             <header className="sticky top-0 z-50">
                 {/* ── Ticker ── */}
-                <div className={`bg-sign text-ink border-b-2 border-ink ${tickerPaused ? "marquee-paused" : ""}`}>
+                <div className={`bg-sign text-ink border-b border-line ${tickerPaused ? "marquee-paused" : ""}`}>
                     <div className="flex items-center h-9">
                         <div className="flex-1 overflow-hidden" role="region" aria-label="Store policies">
                             <div className="marquee-track">
                                 {[0, 1].map((copy) => (
                                     <ul key={copy} className="flex items-center shrink-0" aria-hidden={copy === 1 ? true : undefined}>
                                         {tickerLines.map((line) => (
-                                            <li key={line} className="flex items-center gap-4 pr-4 text-[13px] font-extrabold uppercase whitespace-nowrap" style={{ fontStretch: "112%" }}>
+                                            <li key={line} className="flex items-center gap-4 pr-4 text-[14px] font-medium uppercase whitespace-nowrap" >
                                                 {line}
                                                 <Eagle className="h-3.5 w-auto text-primary" />
                                             </li>
@@ -139,7 +140,7 @@ export default function Navbar() {
                         <button
                             type="button"
                             onClick={() => setTickerPaused((p) => !p)}
-                            className="shrink-0 h-9 w-11 flex items-center justify-center border-l-2 border-ink hover:bg-ink hover:text-sign transition-colors"
+                            className="tap shrink-0 h-9 w-11 flex items-center justify-center border-l border-line hover:bg-ink hover:text-sign transition-colors"
                             aria-label={tickerPaused ? "Play announcements" : "Pause announcements"}
                             aria-pressed={tickerPaused}
                         >
@@ -149,10 +150,10 @@ export default function Navbar() {
                 </div>
 
                 {/* ── Signboard bar ── */}
-                <nav aria-label="Main navigation" className="board border-b-2 border-ink">
+                <nav aria-label="Main navigation" className="board border-b border-line">
                     <div className="page-wrap">
                         <div className="flex items-center justify-between gap-2 h-[68px] lg:h-[76px]">
-                            <Link to="/" className="shrink-0 flex items-center" aria-label="Extract Menswear home">
+                            <Link to="/" className="shrink-0 flex items-center" aria-label="EXTRACT Premium Wear home">
                                 <span className="lg:hidden"><Logo size="sm" /></span>
                                 <span className="hidden lg:block"><Logo size="md" /></span>
                             </Link>
@@ -166,8 +167,8 @@ export default function Navbar() {
                                             <Link
                                                 to={link.to}
                                                 aria-current={active ? "page" : undefined}
-                                                className={`relative block px-3 py-2 text-[15px] font-extrabold uppercase transition-colors ${active ? "text-sign" : "text-white hover:text-sign"}`}
-                                                style={{ fontStretch: "115%" }}
+                                                className={`relative block px-3 py-2 text-[15px] font-medium uppercase transition-colors ${active ? "text-sign" : "text-white hover:text-sign"}`}
+                                                
                                             >
                                                 {link.label}
                                                 {active && <span className="absolute left-3 right-3 -bottom-0.5 h-[3px] bg-sign" aria-hidden="true" />}
@@ -190,7 +191,7 @@ export default function Navbar() {
                                 <Link to="/wishlist" className={`${iconBtn} relative hidden sm:flex`} aria-label={`Wishlist, ${wishlistCount} items`}>
                                     <HiOutlineHeart className="w-[22px] h-[22px]" aria-hidden="true" />
                                     {wishlistCount > 0 && (
-                                        <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 bg-hot text-white text-[10px] font-black flex items-center justify-center border-2 border-primary leading-none">
+                                        <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 bg-hot text-white text-[10px] font-medium flex items-center justify-center border border-primary leading-none">
                                             {wishlistCount}
                                         </span>
                                     )}
@@ -208,7 +209,7 @@ export default function Navbar() {
                                             aria-haspopup="menu"
                                             aria-label={`Account menu, ${displayName}`}
                                         >
-                                            <span className="w-8 h-8 flex items-center justify-center text-[14px] font-black bg-white text-primary border-2 border-ink" aria-hidden="true">
+                                            <span className="w-8 h-8 flex items-center justify-center text-[14px] font-medium bg-white text-primary border border-line" aria-hidden="true">
                                                 {displayName.charAt(0).toUpperCase()}
                                             </span>
                                             <span className="hidden xl:block text-[14px] font-bold max-w-[100px] truncate">{displayName.split(" ")[0]}</span>
@@ -223,11 +224,11 @@ export default function Navbar() {
                                                     exit={{ opacity: 0, y: -6 }}
                                                     transition={{ duration: 0.12 }}
                                                     role="menu"
-                                                    className="absolute right-0 top-full mt-2 w-60 bg-white dark:bg-slate-900 border-2 border-ink dark:border-black shadow-xl z-50"
+                                                    className="absolute right-0 top-full mt-2 w-60 bg-white dark:bg-slate-900 shadow-xl z-50"
                                                 >
-                                                    <div className="px-4 py-3 border-b-2 border-ink dark:border-black bg-sign text-ink">
-                                                        <p className="text-[15px] font-black truncate">{displayName}</p>
-                                                        <p className="text-[13px] font-medium truncate">{user?.email}</p>
+                                                    <div className="px-4 py-3 border-b border-line bg-sign text-ink">
+                                                        <p className="text-[15px] font-medium truncate">{displayName}</p>
+                                                        <p className="text-[14px] font-medium truncate">{user?.email}</p>
                                                     </div>
                                                     <div className="py-1">
                                                         {isAdmin && (
@@ -271,7 +272,7 @@ export default function Navbar() {
                                 {/* Cart: the white plate, because it is where the money is */}
                                 <Link
                                     to="/cart"
-                                    className="sm:ml-1 flex items-center gap-1.5 sm:gap-2 h-11 px-2.5 sm:px-3 bg-sign text-ink border-2 border-ink font-black text-[14px] shadow-[3px_3px_0_#111111] hover:-translate-x-px hover:-translate-y-px active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-transform"
+                                    className="sm:ml-1 flex items-center gap-1.5 sm:gap-2 h-11 px-2.5 sm:px-3 bg-sign text-ink border border-line font-medium text-[14px] transition-transform"
                                     aria-label={`Cart, ${cartCount} items`}
                                 >
                                     <HiOutlineShoppingBag className="w-5 h-5" aria-hidden="true" />
@@ -301,7 +302,7 @@ export default function Navbar() {
                                 animate={{ height: "auto" }}
                                 exit={{ height: 0 }}
                                 transition={{ duration: 0.2 }}
-                                className="lg:hidden overflow-hidden border-t-2 border-ink"
+                                className="lg:hidden overflow-hidden border-t border-line"
                             >
                                 <ul className="page-wrap py-3">
                                     {NAV_LINKS.map((link, i) => {
@@ -321,7 +322,7 @@ export default function Navbar() {
                                     <li className="sm:hidden flex flex-wrap gap-x-5 gap-y-1 py-3 border-t border-white/15 text-[15px] font-bold">
                                         {isLoggedIn ? (
                                             <>
-                                                <span className="w-full text-white/70 text-[13px] font-semibold truncate">Signed in as {displayName}</span>
+                                                <span className="w-full text-white/70 text-[14px] font-semibold truncate">Signed in as {displayName}</span>
                                                 {isAdmin && <Link to={`/${ADMIN_PATH}/dashboard`} className="min-h-[44px] flex items-center text-white hover:text-sign">Admin</Link>}
                                                 {user && <Link to="/profile" className="min-h-[44px] flex items-center text-white hover:text-sign">Profile</Link>}
                                                 {user && <Link to="/orders" className="min-h-[44px] flex items-center text-white hover:text-sign">Orders</Link>}
@@ -334,10 +335,10 @@ export default function Navbar() {
                                         )}
                                     </li>
                                     <li className="flex gap-2 pt-3 pb-2 border-t border-white/15">
-                                        <Link to="/wishlist" className="flex-1 h-11 flex items-center justify-center gap-2 border-2 border-white/40 text-white font-bold text-[14px]">
+                                        <Link to="/wishlist" className="flex-1 h-11 flex items-center justify-center gap-2 border border-white/40 text-white font-bold text-[14px]">
                                             <HiOutlineHeart className="w-4 h-4" aria-hidden="true" /> Wishlist ({wishlistCount})
                                         </Link>
-                                        <button type="button" onClick={toggleTheme} className="flex-1 h-11 flex items-center justify-center gap-2 border-2 border-white/40 text-white font-bold text-[14px]">
+                                        <button type="button" onClick={toggleTheme} className="flex-1 h-11 flex items-center justify-center gap-2 border border-white/40 text-white font-bold text-[14px]">
                                             {isDark ? <HiOutlineSun className="w-4 h-4" aria-hidden="true" /> : <HiOutlineMoon className="w-4 h-4" aria-hidden="true" />}
                                             {isDark ? "Light mode" : "Dark mode"}
                                         </button>
@@ -367,10 +368,10 @@ export default function Navbar() {
                             role="dialog"
                             aria-modal="true"
                             aria-label="Search products"
-                            className="bg-white dark:bg-slate-900 w-full max-w-2xl border-2 border-ink dark:border-black shadow-2xl h-fit"
+                            className="bg-white dark:bg-slate-900 w-full max-w-2xl border border-line shadow-2xl h-fit"
                             onClick={(e) => e.stopPropagation()}
                         >
-                            <div className="flex items-center gap-3 px-4 sm:px-5 h-16 bg-sign border-b-2 border-ink">
+                            <div className="flex items-center gap-3 px-4 sm:px-5 h-16 bg-sign border-b border-line">
                                 <HiOutlineSearch className="w-6 h-6 text-ink shrink-0" aria-hidden="true" />
                                 <label htmlFor="site-search" className="sr-only">Search shirts and trousers</label>
                                 <input
@@ -412,14 +413,16 @@ export default function Navbar() {
                                     >
                                         <img
                                             src={product.images?.[0] || product.imageUrl}
+                                            srcSet={srcSetFor(product.images?.[0] || product.imageUrl)}
+                                            sizes="56px"
                                             alt=""
                                             width="56"
                                             height="56"
-                                            className="w-14 h-14 object-cover bg-slate-100 border-2 border-ink dark:border-black"
+                                            className="w-14 h-14 object-cover bg-slate-100 border border-line"
                                         />
                                         <div className="flex-1 min-w-0">
                                             <p className="text-[15px] font-bold text-slate-900 dark:text-white truncate">{product.name}</p>
-                                            <p className="text-[13px] text-slate-500 dark:text-slate-400 capitalize">{product.category} · {product.fabric}</p>
+                                            <p className="text-[14px] text-slate-500 dark:text-slate-400 capitalize">{product.category} · {product.fabric}</p>
                                         </div>
                                         <span className="price-tag text-[14px]">₹{product.price.toLocaleString("en-IN")}</span>
                                     </Link>

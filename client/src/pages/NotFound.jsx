@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Eagle } from "../components/brand/Logo";
 import HangTag from "../components/brand/HangTag";
+import usePageTitle from "../hooks/usePageTitle";
 
 const LINKS = [
     { to: "/shirts", label: "Shirts" },
@@ -13,17 +14,18 @@ const LINKS = [
 
 /** A page that does not exist = a shop with the shutter down. The sign stays lit above it. */
 export default function NotFound() {
+    usePageTitle("Page not found");
     return (
         <main id="main-content" className="bg-slate-50 dark:bg-[#121212]">
             <div className="page-wrap py-10 sm:py-14">
                 {/* sign above the shutter */}
-                <div className="bolted board border-[3px] border-ink px-5 pt-7 pb-4 sm:px-10 flex items-center justify-center gap-4">
+                <div className="bolted board border border-line px-5 pt-7 pb-4 sm:px-10 flex items-center justify-center gap-4">
                     <Eagle className="w-12 sm:w-16 h-auto text-white" />
                     <p className="logo-word text-[38px] sm:text-[64px]">EXTRACT</p>
                 </div>
 
                 {/* the shutter rolls down once on arrival (reduced motion: it is simply down) */}
-                <div className="relative overflow-hidden border-x-[3px] border-b-[3px] border-ink">
+                <div className="relative overflow-hidden border-x-[3px] border-b-[3px] border-line">
                     <motion.div
                         initial={{ scaleY: 0.15 }}
                         animate={{ scaleY: 1 }}
@@ -47,13 +49,13 @@ export default function NotFound() {
                                 </p>
                                 <div className="mt-7 flex flex-wrap justify-center gap-3">
                                     <Link to="/" className="btn-buy text-[16px]">Back to the shop</Link>
-                                    <button type="button" onClick={() => window.history.back()} className="inline-flex items-center min-h-[44px] px-6 text-[16px] font-extrabold text-primary border-2 border-primary hover:bg-primary hover:text-white active:translate-y-px transition-colors">
+                                    <button type="button" onClick={() => window.history.back()} className="inline-flex items-center min-h-[44px] px-6 text-[16px] font-medium text-primary border border-primary hover:bg-primary hover:text-white transition-colors">
                                         Go back
                                     </button>
                                 </div>
                             </HangTag>
 
-                            <nav aria-label="Open counters" className="mt-10 bg-ink/90 border-2 border-ink px-4 py-3">
+                            <nav aria-label="Open counters" className="mt-10 bg-ink/90 border border-line px-4 py-3">
                                 <ul className="flex flex-wrap justify-center gap-x-5 gap-y-1">
                                     {LINKS.map((l) => (
                                         <li key={l.to}>

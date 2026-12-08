@@ -9,6 +9,7 @@ import ProductCard from "./ProductCard";
 import FilterSidebar, { EMPTY_FILTERS } from "./FilterSidebar";
 import { Eagle } from "./brand/Logo";
 import Hanger from "./brand/Hanger";
+import usePageTitle from "../hooks/usePageTitle";
 
 const PER_PAGE = 12;
 
@@ -24,7 +25,7 @@ const LIST_KEYS = ["fabric", "style", "size", "color"];
 
 function SkeletonCard() {
     return (
-        <div className="animate-pulse bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700" aria-hidden="true">
+        <div className="animate-pulse bg-white dark:bg-slate-900" aria-hidden="true">
             <div className="aspect-[3/4] bg-slate-100 dark:bg-slate-800" />
             <div className="p-4 space-y-3">
                 <div className="h-3 bg-slate-100 dark:bg-slate-800 w-1/3" />
@@ -86,6 +87,7 @@ const apiQuery = (category, { filters, sort, text }) => {
  * the back button undoes a filter. Options and counts come from /products/facets (live stock).
  */
 export default function CategoryListing({ config }) {
+    usePageTitle(config.title);
     const { category, path, title, plural, blurb, heroImage, other } = config;
     const navigate = useNavigate();
     const dispatch = useDispatch();
@@ -197,12 +199,12 @@ export default function CategoryListing({ config }) {
     return (
         <main id="main-content">
             {/* Rack header: the rack's name on the board, its price bands hanging underneath */}
-            <section className="board relative overflow-hidden border-b-2 border-ink">
-                <img src={heroImage} alt="" width="1920" height="2880" fetchPriority="high" className="hidden md:block absolute right-0 top-0 h-full w-[38%] object-cover border-l-2 border-ink" />
+            <section className="board relative overflow-hidden border-b border-line">
+                <img src={heroImage} alt="" width="1920" height="2880" fetchPriority="high" className="hidden md:block absolute right-0 top-0 h-full w-[38%] object-cover border-l border-line" />
                 <Eagle className="pointer-events-none absolute left-[45%] -bottom-20 h-[320px] w-auto text-white opacity-[0.06]" />
                 <div className="page-wrap relative pt-12 pb-10 sm:pt-16 sm:pb-12 md:pr-[42%] @container">
                     <nav aria-label="Breadcrumb" className="mb-6 text-[14px] font-semibold text-white/80">
-                        <Link to="/" className="hover:text-sign underline-offset-4 hover:underline">Home</Link>
+                        <Link to="/" className="hover:text-sign underline-offset-4 hover:underline tap">Home</Link>
                         <span className="mx-2" aria-hidden="true">/</span>
                         <span aria-current="page" className="text-white">{title}</span>
                     </nav>
@@ -210,7 +212,7 @@ export default function CategoryListing({ config }) {
                     <p className="mt-5 max-w-md text-[16px] sm:text-[18px] leading-relaxed text-white/90">{blurb}</p>
 
                     <div className="mt-8">
-                        <p className="text-[13px] font-black uppercase tracking-[0.06em] text-white/85 mb-2" style={{ fontStretch: "115%" }}>By price</p>
+                        <p className="text-[14px] font-medium uppercase tracking-[0.06em] text-white/85 mb-2" >By price</p>
                         <ul className="flex flex-wrap gap-x-3 gap-y-4">
                             {PRICE_BANDS.map((band) => {
                                 const active = filters.price === band.id;
@@ -220,12 +222,12 @@ export default function CategoryListing({ config }) {
                                             type="button"
                                             onClick={() => setFilters({ ...filters, price: active ? "" : band.id })}
                                             aria-pressed={active}
-                                            className={`relative inline-flex items-center min-h-[44px] pl-6 pr-4 text-[15px] font-black border-2 border-ink transition-transform active:translate-y-px ${active
-                                                ? "bg-ink text-white !border-white shadow-[3px_3px_0_#ffffff] -rotate-2"
-                                                : "bg-sign text-ink shadow-[3px_3px_0_#111111] hover:-rotate-2"}`}
-                                            style={{ fontStretch: "112%", clipPath: "polygon(12px 0, 100% 0, 100% 100%, 12px 100%, 0 50%)" }}
+                                            className={`relative inline-flex items-center min-h-[44px] px-5 text-[15px] font-medium border border-line transition-transform  ${active
+                                                ? "bg-ink text-white !border-white  "
+                                                : "bg-sign text-ink  "}`}
+                                           
                                         >
-                                            <span className="absolute left-[9px] top-1/2 -mt-[3px] w-[6px] h-[6px] rounded-full bg-primary" aria-hidden="true" />
+                                            
                                             {band.label}
                                         </button>
                                     </li>
@@ -238,7 +240,7 @@ export default function CategoryListing({ config }) {
 
             <div className="page-wrap pt-8 pb-16 flex flex-col gap-6">
                 {/* Toolbar */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-ink dark:border-slate-700 pb-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
                     <div className="relative w-full md:w-[340px]">
                         <label htmlFor={`search-${category}`} className="sr-only">Search {plural}</label>
                         <HiOutlineSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" aria-hidden="true" />
@@ -249,13 +251,13 @@ export default function CategoryListing({ config }) {
                             onChange={(e) => setSearchDraft(e.target.value)}
                             maxLength={100}
                             placeholder={`Search ${plural}: brand, colour, fit`}
-                            className="w-full min-h-[44px] pl-10 pr-3 bg-white dark:bg-slate-900 border-2 border-ink dark:border-slate-600 text-[15px] text-slate-900 dark:text-white placeholder-slate-500 outline-none focus:shadow-[3px_3px_0_#111111] dark:focus:shadow-[3px_3px_0_#ffffff]"
+                            className="w-full min-h-[44px] pl-10 pr-3 bg-white dark:bg-slate-900 border border-control text-[15px] text-slate-900 dark:text-white placeholder-slate-500 outline-none"
                         />
                     </div>
                     <div className="flex flex-wrap items-center gap-2 min-w-0 order-last md:order-none w-full md:w-auto md:flex-1">
                         <p className="text-[15px] text-slate-600 dark:text-slate-400 mr-2" aria-live="polite">
                             {status === "loading" ? `Loading ${plural}...` : status === "error" ? "Could not load" : (
-                                <><span className="font-black text-slate-900 dark:text-white text-[18px] tabular-nums">{total}</span> {plural1(total)}</>
+                                <><span className="font-medium text-slate-900 dark:text-white text-[18px] tabular-nums">{total}</span> {plural1(total)}</>
                             )}
                         </p>
                         {activeChips.map((c) => (
@@ -263,7 +265,7 @@ export default function CategoryListing({ config }) {
                                 key={c.key}
                                 type="button"
                                 onClick={c.remove}
-                                className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 text-[13px] font-extrabold bg-ink text-white dark:bg-sign dark:text-ink border-2 border-ink dark:border-black hover:bg-hot dark:hover:bg-white"
+                                className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 text-[14px] font-medium bg-ink text-white dark:bg-sign dark:text-ink border border-line hover:bg-hot dark:hover:bg-white"
                                 aria-label={`Remove filter: ${c.label}`}
                             >
                                 {c.label}
@@ -271,7 +273,7 @@ export default function CategoryListing({ config }) {
                             </button>
                         ))}
                         {activeChips.length > 1 && (
-                            <button type="button" onClick={clearAll} className="min-h-[36px] px-1 text-[13px] font-extrabold text-slate-900 dark:text-white underline underline-offset-4 hover:no-underline">
+                            <button type="button" onClick={clearAll} className="min-h-[36px] px-1 text-[14px] font-medium text-slate-900 dark:text-white underline underline-offset-4 hover:no-underline">
                                 Clear all
                             </button>
                         )}
@@ -282,7 +284,7 @@ export default function CategoryListing({ config }) {
                             id={`sort-${category}`}
                             value={sort}
                             onChange={(e) => go({ sort: e.target.value })}
-                            className="appearance-none min-h-[44px] bg-white dark:bg-slate-900 border-2 border-ink dark:border-slate-600 pl-3 sm:pl-4 pr-9 text-[14px] font-bold text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800"
+                            className="appearance-none min-h-[44px] bg-white dark:bg-slate-900 border border-control pl-3 sm:pl-4 pr-9 text-[14px] font-bold text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800"
                             style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2355568a' d='M6 8.825a.7.7 0 0 1-.5-.2L2.3 5.4a.7.7 0 0 1 1-1L6 7.125 8.7 4.4a.7.7 0 0 1 1 1L6.5 8.625a.7.7 0 0 1-.5.2Z'/%3E%3C/svg%3E")`, backgroundRepeat: "no-repeat", backgroundPosition: "right 12px center" }}
                         >
                             {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
@@ -290,7 +292,7 @@ export default function CategoryListing({ config }) {
                         <button
                             type="button"
                             onClick={() => setShowMobileFilter(!showMobileFilter)}
-                            className={`lg:hidden flex items-center gap-2 min-h-[44px] px-4 border-2 border-ink dark:border-slate-600 text-[14px] font-bold transition-colors ${showMobileFilter ? "bg-ink text-sign dark:bg-sign dark:text-ink" : "text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800"}`}
+                            className={`lg:hidden flex items-center gap-2 min-h-[44px] px-4 border border-line  text-[14px] font-bold transition-colors ${showMobileFilter ? "bg-ink text-sign dark:bg-sign dark:text-ink" : "text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800"}`}
                             aria-expanded={showMobileFilter}
                             aria-controls={`filters-${category}`}
                         >
@@ -320,15 +322,15 @@ export default function CategoryListing({ config }) {
                                 {[...Array(8)].map((_, i) => <SkeletonCard key={i} />)}
                             </div>
                         ) : status === "error" ? (
-                            <div className="border-2 border-dashed border-slate-300 dark:border-slate-600 p-8 sm:p-12 max-w-xl">
+                            <div className="bg-slate-50 dark:bg-white/5 p-8 sm:p-12 max-w-xl">
                                 <p className="display text-[32px] text-slate-900 dark:text-white mb-3">Rack did not load</p>
                                 <p className="text-[16px] text-slate-600 dark:text-slate-400 mb-6">We could not reach the store. Check your connection and try again.</p>
                                 <button type="button" onClick={() => fetchPage(1)} className="btn-primary">Try again</button>
                             </div>
                         ) : products.length === 0 ? (
-                            <div className="relative border-2 border-dashed border-slate-300 dark:border-slate-600 p-8 sm:p-12 max-w-xl">
+                            <div className="relative bg-slate-50 dark:bg-white/5 p-8 sm:p-12 max-w-xl">
                                 <div className="flex gap-6 mb-6 text-slate-300 dark:text-slate-600" aria-hidden="true">
-                                    <Hanger className="w-20" /><Hanger className="w-20 rotate-6" /><Hanger className="w-20 -rotate-3" />
+                                    <Hanger className="w-20" /><Hanger className="w-20" /><Hanger className="w-20" />
                                 </div>
                                 <p className="display text-[32px] text-slate-900 dark:text-white mb-3">Empty hangers</p>
                                 <p className="text-[16px] text-slate-600 dark:text-slate-400 mb-6">
@@ -352,7 +354,7 @@ export default function CategoryListing({ config }) {
                                 <div ref={loadMoreRef} className="flex justify-center py-10" aria-live="polite">
                                     {loadingMore && (
                                         <p className="flex items-center gap-3 text-[15px] font-bold text-slate-600 dark:text-slate-400">
-                                            <span className="w-5 h-5 border-[3px] border-slate-300 dark:border-slate-600 border-t-primary dark:border-t-sign rounded-full animate-spin" aria-hidden="true" />
+                                            <span className="w-5 h-5 border border-line border-t-primary dark:border-t-sign rounded-full animate-spin" aria-hidden="true" />
                                             Loading more {plural}...
                                         </p>
                                     )}

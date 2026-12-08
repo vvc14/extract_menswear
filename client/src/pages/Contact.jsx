@@ -3,14 +3,16 @@ import { Link } from "react-router-dom";
 import { HiOutlineMail, HiOutlineClock, HiOutlinePhone, HiOutlineLocationMarker, HiOutlineCheck } from "react-icons/hi";
 import API from "../services/api";
 import { Eagle } from "../components/brand/Logo";
+import usePageTitle from "../hooks/usePageTitle";
 
 const PHONES = ["8184836764", "7337526629"];
 const MAP_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("Extract Men's Wear, NTR Road, Suraram Colony, Hyderabad")}`;
 
 const inputCls =
-    "w-full px-4 py-3.5 border-2 border-slate-300 dark:border-slate-600 text-[16px] text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 bg-white dark:bg-slate-900 outline-none focus:border-primary dark:focus:border-sign focus:shadow-[3px_3px_0_#111111] dark:focus:shadow-[3px_3px_0_#ffffff] transition-shadow";
+    "w-full px-4 py-3.5 border border-line  text-[16px] text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 bg-white dark:bg-slate-900 outline-none focus:border-primary dark:focus:border-sign   transition-shadow";
 
 export default function Contact() {
+    usePageTitle("Contact");
     const [formData, setFormData] = useState({ name: "", email: "", message: "" });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
@@ -42,10 +44,10 @@ export default function Contact() {
     return (
         <main id="main-content">
             {/* Hero */}
-            <section className="board border-b-2 border-ink">
+            <section className="board border-b border-line">
                 <div className="page-wrap py-14 sm:py-20">
                     <nav aria-label="Breadcrumb" className="mb-8 text-[14px] font-semibold text-white/80">
-                        <Link to="/" className="hover:text-sign underline-offset-4 hover:underline">Home</Link>
+                        <Link to="/" className="hover:text-sign underline-offset-4 hover:underline tap">Home</Link>
                         <span className="mx-2" aria-hidden="true">/</span>
                         <span aria-current="page" className="text-white">Contact</span>
                     </nav>
@@ -66,19 +68,19 @@ export default function Contact() {
                     {/* The shop's visiting card: everything needed to reach the counter */}
                     <div className="lg:col-span-5">
                         <h2 className="sr-only">Shop details</h2>
-                        <div className="bolted board border-[3px] border-ink shadow-[10px_10px_0_#9e9e9e] dark:shadow-[10px_10px_0_#000] lg:-rotate-2 px-5 pt-9 pb-6 sm:px-8">
-                            <div className="flex items-center gap-3 pb-5 border-b-2 border-white/25">
+                        <div className="bolted board border border-line px-5 pt-9 pb-6 sm:px-8">
+                            <div className="flex items-center gap-3 pb-5 border-b border-white/25">
                                 <Eagle className="w-14 h-auto text-white shrink-0" />
                                 <div className="leading-none">
                                     <p className="logo-word text-[34px]">EXTRACT</p>
-                                    <p className="logo-tag text-[10.5px]">MENSWEAR</p>
+                                    <p className="logo-tag text-[10.5px]">PREMIUM WEAR</p>
                                 </div>
                             </div>
 
                             <ul className="mt-5 flex flex-col gap-3">
                                 {PHONES.map((p) => (
                                     <li key={p}>
-                                        <a href={`tel:+91${p}`} className="flex items-center gap-3 min-h-[56px] px-4 bg-sign text-ink border-2 border-ink shadow-[4px_4px_0_#111111] text-[24px] sm:text-[28px] font-black tabular-nums hover:-translate-x-px hover:-translate-y-px active:translate-x-[3px] active:translate-y-[3px] active:shadow-none transition-transform" style={{ fontStretch: "112%" }}>
+                                        <a href={`tel:+91${p}`} className="flex items-center gap-3 min-h-[56px] px-4 bg-sign text-ink border border-line text-[24px] sm:text-[28px] font-medium tabular-nums transition-transform" >
                                             <HiOutlinePhone className="w-6 h-6 shrink-0" aria-hidden="true" />
                                             {p.slice(0, 5)} {p.slice(5)}
                                         </a>
@@ -105,7 +107,7 @@ export default function Contact() {
                                 <div className="flex gap-3">
                                     <dt><HiOutlineMail className="w-5 h-5 text-sign mt-0.5" aria-hidden="true" /><span className="sr-only">Email</span></dt>
                                     <dd>
-                                        <a href="mailto:support@extractmenswear.com" className="text-[16px] font-bold underline underline-offset-4 break-all hover:text-sign">support@extractmenswear.com</a>
+                                        <a href="mailto:support@extractmenswear.com" className="tap text-[16px] font-bold underline underline-offset-4 break-all hover:text-sign">support@extractmenswear.com</a>
                                         <p className="mt-1 text-[14px] text-white/85">Replies within one working day.</p>
                                     </dd>
                                 </div>
@@ -114,13 +116,13 @@ export default function Contact() {
                     </div>
 
                     {/* Form */}
-                    <div className="lg:col-span-7 bg-white dark:bg-slate-900 border-2 border-ink dark:border-slate-700 p-6 sm:p-10">
+                    <div className="lg:col-span-7 bg-white dark:bg-slate-900 p-6 sm:p-10">
                         <h2 className="display text-[32px] sm:text-[40px] text-slate-900 dark:text-white mb-2">Send a note</h2>
                         <p className="text-[15px] text-slate-600 dark:text-slate-400 mb-8">Goes straight to the shop inbox.</p>
 
                         {success ? (
-                            <div className="border-2 border-emerald bg-emerald/10 p-6" role="status">
-                                <p className="flex items-center gap-2 text-[18px] font-black text-slate-900 dark:text-white">
+                            <div className="border border-emerald bg-emerald/10 p-6" role="status">
+                                <p className="flex items-center gap-2 text-[18px] font-medium text-slate-900 dark:text-white">
                                     <HiOutlineCheck className="w-6 h-6 text-emerald" aria-hidden="true" /> Message sent
                                 </p>
                                 <p className="mt-1 text-[15px] text-slate-700 dark:text-slate-300">We will reply to your email within one working day.</p>
@@ -129,7 +131,7 @@ export default function Contact() {
                         ) : (
                             <form className="flex flex-col gap-6" onSubmit={handleSubmit} noValidate={false}>
                                 {error && (
-                                    <p role="alert" className="p-3 text-[15px] font-semibold text-rose-600 dark:text-rose-400 border-2 border-rose-500 bg-rose-50 dark:bg-rose-500/10">{error}</p>
+                                    <p role="alert" className="p-3 text-[15px] font-semibold text-rose-600 dark:text-rose-400 border border-rose-500 bg-rose-50 dark:bg-rose-500/10">{error}</p>
                                 )}
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                                     <div>

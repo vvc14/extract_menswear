@@ -3,12 +3,68 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Extract Menswear, Suraram Colony, Hyderabad. Shirts and trousers, wholesale and retail, delivered across India." />
+    <meta name="description" content="EXTRACT Premium Wear, Suraram Colony, Hyderabad. Shirts and trousers, wholesale and retail, delivered across India." />
     <meta name="theme-color" content="#111111" />
-    <title>Extract Menswear | Shirts and Trousers, Hyderabad</title>
+    <title>EXTRACT Premium Wear | Shirts and Trousers, Hyderabad</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preload" href="/eagle-mark.svg" as="image" type="image/svg+xml" />
+    <script>
+      // Apply the saved theme before first paint, so the preloader (and the page after it) never flashes the wrong colours.
+      try {
+        var t = localStorage.getItem("extract-theme");
+        if (t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
+      } catch (e) {}
+    </script>
+    <style>
+      /* Branded preloader: shown while the shop's code downloads. Plain CSS so it paints before anything else. */
+      #preloader {
+        --pl-bg: #f7f5f0; --pl-ink: #1c1a17; --pl-soft: #4d4943; --pl-line: #d9d3c7;
+        position: fixed; inset: 0; z-index: 9999;
+        display: flex; align-items: center; justify-content: center;
+        background: var(--pl-bg); color: var(--pl-ink);
+        transition: opacity 0.5s ease, visibility 0.5s;
+      }
+      .dark #preloader { --pl-bg: #12110f; --pl-ink: #ece8e1; --pl-soft: #b8b2a8; --pl-line: #34312c; }
+      #preloader.is-done { opacity: 0; visibility: hidden; pointer-events: none; }
+      .pl-mark { display: flex; flex-direction: column; align-items: center; text-align: center; }
+      .pl-eagle {
+        width: 64px; height: 60px; background: var(--pl-ink);
+        -webkit-mask: url(/eagle-mark.svg) center / contain no-repeat; mask: url(/eagle-mark.svg) center / contain no-repeat;
+        opacity: 0; animation: pl-rise 0.9s 0.1s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+      }
+      .pl-word {
+        margin: 22px 0 0 0.42em; font: 500 30px/1 "Newsreader Variable", Georgia, "Times New Roman", serif;
+        letter-spacing: 0.42em; opacity: 0; animation: pl-rise 0.9s 0.25s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+      }
+      .pl-tag {
+        margin: 12px 0 0 0.5em; font: 500 11px/1 "Archivo Variable", "Helvetica Neue", Arial, sans-serif;
+        letter-spacing: 0.5em; color: var(--pl-soft); opacity: 0; animation: pl-rise 0.9s 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+      }
+      .pl-line { position: relative; width: 168px; height: 1px; margin-top: 30px; background: var(--pl-line); overflow: hidden; }
+      .pl-line::after {
+        content: ""; position: absolute; inset: 0; background: var(--pl-ink);
+        transform: scaleX(0); transform-origin: left; animation: pl-draw 1.6s 0.3s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+      }
+      @keyframes pl-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+      @keyframes pl-draw { 0% { transform: scaleX(0); transform-origin: left; } 50% { transform: scaleX(1); transform-origin: left; }
+        50.01% { transform-origin: right; } 100% { transform: scaleX(0); transform-origin: right; } }
+      @media (prefers-reduced-motion: reduce) {
+        .pl-eagle, .pl-word, .pl-tag { animation: none; opacity: 1; }
+        .pl-line::after { animation: none; transform: scaleX(1); }
+        #preloader { transition: none; }
+      }
+    </style>
   </head>
   <body>
+    <div id="preloader" role="status" aria-live="polite">
+      <div class="pl-mark">
+        <span class="pl-eagle" aria-hidden="true"></span>
+        <span class="pl-word" aria-hidden="true">EXTRACT</span>
+        <span class="pl-tag" aria-hidden="true">PREMIUM WEAR</span>
+        <span class="pl-line" aria-hidden="true"></span>
+        <span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Loading EXTRACT Premium Wear</span>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

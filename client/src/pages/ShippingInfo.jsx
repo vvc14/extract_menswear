@@ -3,6 +3,7 @@ import PageHero from "../components/PageHero";
 import HangTag from "../components/brand/HangTag";
 import { Eagle } from "../components/brand/Logo";
 import useShopStock, { deliveryLine } from "../hooks/useShopStock";
+import usePageTitle from "../hooks/usePageTitle";
 
 // The order states a customer actually sees on their Orders page (server/models/Order.js).
 const JOURNEY = [
@@ -12,6 +13,7 @@ const JOURNEY = [
 ];
 
 export default function ShippingInfo() {
+    usePageTitle("Shipping");
     const stock = useShopStock();
     const delivery = deliveryLine(stock.products);
 
@@ -40,33 +42,33 @@ export default function ShippingInfo() {
                         )}
                     </div>
 
-                    <div className="lg:col-span-6 lg:col-start-7 w-full max-w-[560px] lg:rotate-1">
-                        <div className="bg-white text-ink border-[3px] border-ink shadow-[8px_8px_0_#111111] dark:shadow-[8px_8px_0_#000]">
+                    <div className="lg:col-span-6 lg:col-start-7 w-full max-w-[560px]">
+                        <div className="bg-white text-ink border border-line">
                             <div className="flex items-center justify-between gap-3 bg-ink text-white px-5 py-3">
-                                <span className="flex items-center gap-2 text-[15px] font-black uppercase tracking-[0.08em]" style={{ fontStretch: "120%" }}>
+                                <span className="flex items-center gap-2 text-[15px] font-medium uppercase tracking-[0.08em]" >
                                     <Eagle className="w-7 h-auto text-white" /> Parcel
                                 </span>
-                                <span className="text-[13px] font-extrabold uppercase text-sign">Handle with care</span>
+                                <span className="text-[14px] font-medium uppercase text-sign">Handle with care</span>
                             </div>
                             <dl className="grid grid-cols-1 sm:grid-cols-2">
-                                <div className="p-5 border-b-2 sm:border-b-0 sm:border-r-2 border-dashed border-ink">
-                                    <dt className="text-[12px] font-black uppercase tracking-[0.1em] text-[#474747]">From</dt>
+                                <div className="p-5 border-b sm:border-b-0 sm:border-r border-line">
+                                    <dt className="text-[14px] font-medium uppercase tracking-[0.1em] text-[#474747]">From</dt>
                                     <dd className="mt-1 text-[15px] leading-relaxed font-semibold">
-                                        <span className="block font-black text-[17px]">Extract Menswear</span>
+                                        <span className="block font-medium text-[17px]">EXTRACT Premium Wear</span>
                                         H.No. 5-360, NTR Road<br />Suraram Colony, Hyderabad 500055
                                     </dd>
                                 </div>
                                 <div className="p-5">
-                                    <dt className="text-[12px] font-black uppercase tracking-[0.1em] text-[#474747]">To</dt>
+                                    <dt className="text-[14px] font-medium uppercase tracking-[0.1em] text-[#474747]">To</dt>
                                     <dd className="mt-1 text-[15px] leading-relaxed font-semibold">
-                                        <span className="block font-black text-[17px]">You</span>
+                                        <span className="block font-medium text-[17px]">You</span>
                                         The address you pick in your bag. Any 6-digit Indian pin code.
                                     </dd>
                                 </div>
                             </dl>
-                            <div className="flex items-center justify-between gap-4 border-t-[3px] border-ink px-5 py-4 bg-sign">
-                                <span className="text-[14px] font-black uppercase" style={{ fontStretch: "115%" }}>Delivery</span>
-                                <span className="text-[22px] font-black tabular-nums" style={{ fontStretch: "112%" }}>
+                            <div className="flex items-center justify-between gap-4 border-t-[3px] border-line px-5 py-4 bg-sign">
+                                <span className="text-[14px] font-medium uppercase" >Delivery</span>
+                                <span className="text-[22px] font-medium tabular-nums" >
                                     {stock.status === "loading" ? "..." : delivery?.free ? "₹0" : "Shown per piece"}
                                 </span>
                             </div>
@@ -85,7 +87,7 @@ export default function ShippingInfo() {
                             {JOURNEY.map((s, i) => (
                                 <li key={s.stamp} className={`hang-settle w-[min(300px,80vw)] shrink-0 snap-start md:w-full md:max-w-[400px] md:mx-auto ${i === 1 ? "md:[--drop:84px]" : ""}`} style={{ animationDelay: `${i * 0.12}s` }}>
                                     <HangTag tone={["white", "yellow", "blue"][i]} className="swing" tagClassName="@container" style={{ "--string": "var(--drop, 40px)" }}>
-                                        <p className={`text-[13px] font-black tabular-nums ${i === 2 ? "text-white/85" : "text-ink/75"}`}>Stage {i + 1}</p>
+                                        <p className={`text-[14px] font-medium tabular-nums ${i === 2 ? "text-white/85" : "text-ink/75"}`}>Stage {i + 1}</p>
                                         <h3 className="display text-[min(34px,13cqi)] mt-1">{s.stamp}</h3>
                                         <p className={`mt-3 text-[15px] leading-relaxed ${i === 2 ? "text-white/90" : "text-ink/85"}`}>{s.what}</p>
                                     </HangTag>
@@ -96,23 +98,23 @@ export default function ShippingInfo() {
                 </section>
 
                 {/* Plain answers */}
-                <section aria-labelledby="notes-heading" className="grid grid-cols-1 lg:grid-cols-12 gap-10 border-t-2 border-ink dark:border-slate-700 pt-14">
+                <section aria-labelledby="notes-heading" className="grid grid-cols-1 lg:grid-cols-12 gap-10 border-t border-line pt-14">
                     <h2 id="notes-heading" className="lg:col-span-4 display text-[34px] sm:text-[44px] text-slate-900 dark:text-white">Good to know</h2>
                     <dl className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-8">
                         <div>
-                            <dt className="text-[18px] font-black text-slate-900 dark:text-white">India only, for now</dt>
+                            <dt className="text-[18px] font-medium text-slate-900 dark:text-white">India only, for now</dt>
                             <dd className="mt-2 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400">Checkout takes Indian addresses with a 6-digit pin code.</dd>
                         </div>
                         <div>
-                            <dt className="text-[18px] font-black text-slate-900 dark:text-white">Prepaid orders</dt>
+                            <dt className="text-[18px] font-medium text-slate-900 dark:text-white">Prepaid orders</dt>
                             <dd className="mt-2 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400">Pay online by UPI, card or wallet through Razorpay. Cash on delivery is not offered.</dd>
                         </div>
                         <div>
-                            <dt className="text-[18px] font-black text-slate-900 dark:text-white">Changed your mind before it ships?</dt>
+                            <dt className="text-[18px] font-medium text-slate-900 dark:text-white">Changed your mind before it ships?</dt>
                             <dd className="mt-2 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400">Cancel from your <Link to="/orders" className="font-bold text-primary dark:text-sign underline underline-offset-4">Orders page</Link> while it says Paid. The full amount goes back to how you paid.</dd>
                         </div>
                         <div>
-                            <dt className="text-[18px] font-black text-slate-900 dark:text-white">Parcel running late?</dt>
+                            <dt className="text-[18px] font-medium text-slate-900 dark:text-white">Parcel running late?</dt>
                             <dd className="mt-2 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400">Call the shop on <a href="tel:+918184836764" className="font-bold text-primary dark:text-sign underline underline-offset-4 whitespace-nowrap">81848 36764</a> with your invoice number and we will chase the courier.</dd>
                         </div>
                     </dl>

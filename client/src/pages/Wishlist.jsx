@@ -6,8 +6,11 @@ import { Link, useNavigate } from "react-router-dom";
 import { HiOutlineHeart, HiOutlineTrash, HiOutlineShoppingCart, HiOutlineArrowLeft } from "react-icons/hi";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState } from "react";
+import usePageTitle from "../hooks/usePageTitle";
+import { srcSetFor } from "../utils/imageSrcSet";
 
 export default function Wishlist() {
+    usePageTitle("Wishlist");
     const navigate = useNavigate();
     const items = useSelector((s) => s.wishlist.items);
     const dispatch = useDispatch();
@@ -67,7 +70,7 @@ export default function Wishlist() {
         return (
             <main id="main-content" className="page-wrap py-32 text-center min-h-[70vh] flex flex-col items-center justify-center">
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center gap-8 lg:gap-10">
-                    <span className="w-24 h-24 flex items-center justify-center bg-hot text-white border-2 border-ink shadow-[5px_5px_0_var(--hard-shadow)] -rotate-3" aria-hidden="true">
+                    <span className="w-24 h-24 flex items-center justify-center bg-hot text-white border border-line" aria-hidden="true">
                         <HiOutlineHeart className="w-12 h-12" />
                     </span>
                     <h1 className="display text-[40px] sm:text-[56px] text-slate-900 dark:text-white">Nothing saved yet</h1>
@@ -93,7 +96,7 @@ export default function Wishlist() {
                     </button>
                     <span className="text-slate-300 dark:text-slate-600">|</span>
                     <ol className="flex items-center gap-2 text-[15px]">
-                        <li><Link to="/" className="text-slate-400 hover:text-primary dark:hover:text-gold transition-colors">Home</Link></li>
+                        <li><Link to="/" className="text-slate-400 hover:text-primary dark:hover:text-gold transition-colors tap">Home</Link></li>
                         <li className="text-slate-300 dark:text-slate-600">/</li>
                         <li className="text-slate-900 dark:text-white font-semibold">Wishlist</li>
                     </ol>
@@ -112,7 +115,7 @@ export default function Wishlist() {
                         <button
                             type="button"
                             onClick={() => dispatch(clearWishlist())}
-                            className="flex items-center gap-2 min-h-[44px] px-4 border-2 border-hot dark:border-rose-400 text-[14px] font-extrabold text-hot dark:text-rose-400 hover:bg-hot hover:text-white active:translate-y-px transition-colors"
+                            className="flex items-center gap-2 min-h-[44px] px-4 border border-hot dark:border-rose-400 text-[14px] font-medium text-hot dark:text-rose-400 hover:bg-hot hover:text-white transition-colors"
                         >
                             <HiOutlineTrash className="w-4 h-4" aria-hidden="true" />
                             Clear all
@@ -135,12 +138,14 @@ export default function Wishlist() {
                                     animate={{ opacity: 1, scale: 1 }}
                                     exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.2 } }}
                                     transition={{ duration: 0.3 }}
-                                    className="group relative flex flex-col bg-white dark:bg-slate-900 border-2 border-ink dark:border-slate-600 card-hover"
+                                    className="group relative flex flex-col bg-white dark:bg-slate-900 card-hover"
                                 >
                                     <Link to={`/product/${item._id}`} className="flex flex-col flex-1" aria-label={`${item.name}, ₹${Number(item.price || 0).toLocaleString("en-IN")}`}>
-                                        <div className="relative overflow-hidden bg-slate-100 dark:bg-slate-800 border-b-2 border-ink dark:border-slate-600" style={{ aspectRatio: "3/4" }}>
+                                        <div className="relative overflow-hidden bg-slate-100 dark:bg-slate-800 border-b border-line" style={{ aspectRatio: "3/4" }}>
                                             <img
-                                                src={item.images && item.images.length > 0 ? item.images[0] : item.imageUrl}
+                                                src={item.images?.[0] || item.imageUrl}
+                                                srcSet={srcSetFor(item.images?.[0] || item.imageUrl)}
+                                                sizes="(min-width: 1024px) 25vw, 50vw"
                                                 alt=""
                                                 width="600"
                                                 height="800"
@@ -148,21 +153,21 @@ export default function Wishlist() {
                                                 className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500 ease-out"
                                             />
                                             {discount > 0 && (
-                                                <span className="stamp absolute top-3 left-3 text-[12px]">{discount}% off</span>
+                                                <span className="stamp absolute top-3 left-3 text-[14px]">{discount}% off</span>
                                             )}
                                         </div>
 
                                         <div className="p-3 sm:p-4 flex-1 flex flex-col">
-                                            <p className="text-[11px] sm:text-[12px] font-bold uppercase mb-1 text-slate-600 dark:text-slate-400">
+                                            <p className="text-[14px] sm:text-[14px] font-bold uppercase mb-1 text-slate-600 dark:text-slate-400">
                                                 {item.category === "shirt" ? "Shirt" : "Trouser"}{item.fabric ? ` · ${item.fabric}` : ""}
                                             </p>
-                                            <h3 className="text-[14px] sm:text-[16px] font-bold text-slate-900 dark:text-white leading-snug line-clamp-2 mb-2" style={{ fontStretch: "100%", letterSpacing: 0 }}>
+                                            <h3 className="text-[14px] sm:text-[16px] font-bold text-slate-900 dark:text-white leading-snug line-clamp-2 mb-2" style={{ letterSpacing: 0 }}>
                                                 {item.name}
                                             </h3>
                                             <div className="mt-auto flex flex-wrap items-end gap-x-2 gap-y-1">
                                                 <span className="price-tag text-[16px] sm:text-[19px]">₹{Number(item.price || 0).toLocaleString("en-IN")}</span>
                                                 {originalPrice > item.price && (
-                                                    <span className="text-[12px] sm:text-[13px] text-slate-600 dark:text-slate-400 line-through">₹{originalPrice.toLocaleString("en-IN")}</span>
+                                                    <span className="text-[14px] sm:text-[14px] text-slate-600 dark:text-slate-400 line-through">₹{originalPrice.toLocaleString("en-IN")}</span>
                                                 )}
                                             </div>
                                         </div>
@@ -172,10 +177,10 @@ export default function Wishlist() {
                                         <button
                                             type="button"
                                             onClick={() => handleAddToCart(item)}
-                                            className={`flex-1 flex items-center justify-center gap-2 min-h-[44px] text-[13px] sm:text-[14px] font-extrabold border-2 border-ink dark:border-black transition-colors ${isAdded
+                                            className={`flex-1 flex items-center justify-center gap-2 min-h-[44px] text-[14px] sm:text-[14px] font-medium border border-line  transition-colors ${isAdded
                                                 ? "bg-emerald text-white dark:text-ink"
-                                                : "bg-primary text-white hover:bg-primary-dark dark:bg-sign dark:text-ink active:translate-y-px"}`}
-                                            style={{ fontStretch: "110%" }}
+                                                : "bg-primary text-white hover:bg-primary-dark dark:bg-sign dark:text-ink "}`}
+                                            
                                         >
                                             {isAdded ? "Added to bag" : (
                                                 <>
@@ -187,7 +192,7 @@ export default function Wishlist() {
                                         <button
                                             type="button"
                                             onClick={() => dispatch(removeFromWishlist(item._id))}
-                                            className="w-11 h-11 flex items-center justify-center border-2 border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-400 hover:text-white hover:bg-hot hover:border-hot transition-colors shrink-0"
+                                            className="w-11 h-11 flex items-center justify-center border border-line text-slate-600 dark:text-slate-400 hover:text-white hover:bg-hot hover:border-hot transition-colors shrink-0"
                                             aria-label={`Remove ${item.name} from saved`}
                                         >
                                             <HiOutlineTrash className="w-4 h-4" aria-hidden="true" />

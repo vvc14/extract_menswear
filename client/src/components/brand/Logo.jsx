@@ -16,8 +16,8 @@ export function Eagle({ className = "", title }) {
 }
 
 /**
- * Horizontal lockup from the shop signboard: white eagle, yellow EXTRACT with the red edge,
- * MENSWEAR underneath. Designed to sit on the brand blue.
+ * Horizontal lockup: the eagle, EXTRACT in spaced serif capitals,
+ * PREMIUM WEAR underneath. Takes its colour from the board it sits on.
  */
 export default function Logo({ size = "md", className = "" }) {
     const s = {
@@ -27,11 +27,11 @@ export default function Logo({ size = "md", className = "" }) {
     }[size];
 
     return (
-        <span className={`inline-flex items-center gap-2 ${className}`}>
+        <span className={`inline-flex items-center gap-3 ${className}`}>
             <Eagle className={`${s.eagle} text-white shrink-0`} />
             <span className="flex flex-col leading-none">
                 <span className={`logo-word ${s.word}`}>EXTRACT</span>
-                <span className={`logo-tag ${s.tag}`}>MENSWEAR</span>
+                <span className={`logo-tag ${s.tag}`}>PREMIUM WEAR</span>
             </span>
         </span>
     );

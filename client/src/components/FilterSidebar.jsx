@@ -7,16 +7,16 @@ function FilterSection({ title, count = 0, defaultOpen = false, children }) {
     const [open, setOpen] = useState(defaultOpen || count > 0);
 
     return (
-        <div className="border-b-2 border-slate-200 dark:border-slate-700 last:border-0">
+        <div className="border-b border-line last:border-0">
             <button
                 onClick={() => setOpen(!open)}
                 type="button"
                 className="w-full min-h-[48px] flex items-center justify-between py-3 text-left group"
                 aria-expanded={open}
             >
-                <span className="text-[15px] font-black text-slate-900 dark:text-white uppercase">
+                <span className="text-[15px] font-medium text-slate-900 dark:text-white uppercase">
                     {title}
-                    {count > 0 && <span className="ml-2 text-[13px] text-primary dark:text-sign normal-case">({count})</span>}
+                    {count > 0 && <span className="ml-2 text-[14px] text-primary dark:text-sign normal-case">({count})</span>}
                 </span>
                 <HiChevronDown
                     aria-hidden="true"
@@ -29,11 +29,11 @@ function FilterSection({ title, count = 0, defaultOpen = false, children }) {
 }
 
 const chip = (active, empty) =>
-    `border-2 transition-colors active:translate-y-px disabled:opacity-40 disabled:cursor-not-allowed disabled:active:translate-y-0 ${active
-        ? "bg-primary text-white border-ink dark:bg-sign dark:text-ink dark:border-black shadow-[2px_2px_0_#111111] dark:shadow-[2px_2px_0_#000]"
-        : `bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-600 ${empty ? "" : "hover:border-ink dark:hover:border-sign"}`}`;
+    `border transition-colors  disabled:opacity-40 disabled:cursor-not-allowed disabled:active:translate-y-0 ${active
+        ? "bg-primary text-white border-line dark:bg-sign dark:text-ink   "
+        : `bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-line  ${empty ? "" : " dark:hover:border-sign"}`}`;
 
-const Count = ({ n }) => <span className="ml-auto pl-2 text-[13px] font-bold tabular-nums opacity-70">{n}</span>;
+const Count = ({ n }) => <span className="ml-auto pl-2 text-[14px] font-bold tabular-nums opacity-70">{n}</span>;
 
 export const EMPTY_FILTERS = { price: "", fabric: [], style: [], size: [], color: [], sale: false, stock: false };
 
@@ -108,12 +108,12 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
 
     return (
         <aside className="w-full lg:w-[250px] shrink-0" aria-label="Product filters">
-            <div className="bg-white dark:bg-slate-900 border-2 border-ink dark:border-slate-700">
-                <div className="flex items-center justify-between px-5 py-3 bg-sign text-ink border-b-2 border-ink dark:border-slate-700">
+            <div className="bg-white dark:bg-slate-900">
+                <div className="flex items-center justify-between px-5 py-3 bg-sign text-ink border-b border-line">
                     <div className="flex items-center gap-2">
-                        <h2 className="text-[17px] font-black">Filters</h2>
+                        <h2 className="text-[17px] font-medium">Filters</h2>
                         {activeCount > 0 && (
-                            <span className="text-[12px] font-black text-sign bg-ink min-w-6 h-6 px-1 flex items-center justify-center" aria-label={`${activeCount} active`}>
+                            <span className="text-[14px] font-medium text-sign bg-ink min-w-6 h-6 px-1 flex items-center justify-center" aria-label={`${activeCount} active`}>
                                 {activeCount}
                             </span>
                         )}
@@ -130,7 +130,7 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
                 </div>
 
                 <div className="px-5">
-                    <div className="py-2 border-b-2 border-slate-200 dark:border-slate-700">
+                    <div className="py-2 border-b border-line">
                         {toggleRow("sale", "On sale", facets?.onSale ?? 0)}
                         {toggleRow("stock", "In stock only", facets?.inStock ?? 0)}
                     </div>
@@ -158,7 +158,7 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
 
                     {sizes.length > 0 && (
                         <FilterSection title="Size" defaultOpen count={value.size.length}>
-                            <p className="text-[13px] text-slate-600 dark:text-slate-400 mb-2">Only sizes in stock right now.</p>
+                            <p className="text-[14px] text-slate-600 dark:text-slate-400 mb-2">Only sizes in stock right now.</p>
                             <div className="flex flex-wrap gap-2">
                                 {sizes.map(({ value: size, count }) => {
                                     const active = value.size.includes(size);
@@ -170,7 +170,7 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
                                             aria-pressed={active}
                                             disabled={!active && count === 0}
                                             aria-label={`Size ${size}, ${count} ${count === 1 ? "product" : "products"}`}
-                                            className={`min-w-[48px] h-[44px] px-3 text-[14px] font-black ${chip(active, count === 0)}`}
+                                            className={`min-w-[48px] h-[44px] px-3 text-[14px] font-medium ${chip(active, count === 0)}`}
                                         >
                                             {size}
                                         </button>
@@ -193,17 +193,17 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
                                             type="button"
                                             aria-pressed={active}
                                             disabled={!active && count === 0}
-                                            className={`flex items-center gap-2 min-h-[44px] px-2 text-[13px] font-bold text-left ${chip(active, count === 0)}`}
+                                            className={`flex items-center gap-2 min-h-[44px] px-2 text-[14px] font-bold text-left ${chip(active, count === 0)}`}
                                         >
                                             <span
-                                                className="relative shrink-0 w-6 h-6 border-2 border-ink flex items-center justify-center text-[11px] font-black text-ink"
+                                                className="relative shrink-0 w-6 h-6 border border-line flex items-center justify-center text-[14px] font-medium text-ink"
                                                 style={{ background: hex || "repeating-linear-gradient(45deg,#ebebeb 0 4px,#dcdcdc 4px 8px)" }}
                                                 aria-hidden="true"
                                             >
                                                 {active ? <HiCheck className="w-4 h-4" style={{ color: isDarkSwatch(hex) ? "#fff" : "#111111" }} /> : !hex && name[0]}
                                             </span>
                                             <span className="truncate">{name}</span>
-                                            <span className="ml-auto text-[12px] tabular-nums opacity-70">{count}</span>
+                                            <span className="ml-auto text-[14px] tabular-nums opacity-70">{count}</span>
                                         </button>
                                     );
                                 })}

@@ -9,6 +9,8 @@ import Hanger from "../components/brand/Hanger";
 import HangTag from "../components/brand/HangTag";
 import useShopStock, { deliveryLine } from "../hooks/useShopStock";
 import { PRICE_BANDS, inBand, inr } from "../utils/priceBands";
+import usePageTitle from "../hooks/usePageTitle";
+import { srcSetFor } from "../utils/imageSrcSet";
 
 // What each cloth is like. Only fabrics that are actually in stock get shown (see fabric list below).
 const FABRIC_NOTES = {
@@ -57,26 +59,25 @@ function HeroRail({ status, picks }) {
                                 className="group hung block"
                                 aria-label={`${p.name}, ${inr(p.price)}${p.discount ? `, ${p.discount}% off` : ""}`}
                             >
-                                <span className="block border-[3px] border-ink bg-white p-1 sm:p-1.5 shadow-[6px_6px_0_rgba(17,17,17,0.55)] transition-transform duration-300 group-hover:-rotate-2 group-hover:-translate-y-1">
+                                <span className="block overflow-hidden bg-slate-100">
                                     <img
                                         src={imageOf(p)}
+                                        srcSet={srcSetFor(imageOf(p))}
+                                        sizes="(min-width: 1024px) 18vw, 30vw"
                                         alt=""
                                         width="600"
                                         height="800"
                                         fetchPriority={i === 1 ? "high" : "auto"}
-                                        className="block w-full aspect-[3/4] object-cover object-top"
+                                        className="block w-full aspect-[3/4] object-cover object-top transition-transform duration-700 group-hover:scale-[1.03]"
                                     />
                                 </span>
-                                {/* price tag on a string off the hanger */}
-                                <span className="absolute -bottom-4 right-1 sm:-right-3 flex flex-col items-center origin-top rotate-[8deg] group-hover:rotate-[-4deg] transition-transform duration-300">
-                                    <span className="price-tag text-[13px] sm:text-[19px]">{inr(p.price)}</span>
-                                </span>
+                                <span className="mt-3 block price-tag text-[15px] sm:text-[17px]">{inr(p.price)}</span>
                                 {p.discount > 0 && (
-                                    <span className="stamp absolute top-2 -left-1 sm:-left-3 text-[10px] sm:text-[13px]">{p.discount}% off</span>
+                                    <span className="stamp absolute top-2 left-2 text-[14px]">{p.discount}% off</span>
                                 )}
                             </Link>
                         ) : (
-                            <span className="hung block border-[3px] border-dashed border-white/40 aspect-[3/4] animate-pulse" />
+                            <span className="hung block bg-slate-100 dark:bg-white/5 aspect-[3/4] animate-pulse" />
                         )}
                     </li>
                 ))}
@@ -86,6 +87,7 @@ function HeroRail({ status, picks }) {
 }
 
 export default function Home() {
+    usePageTitle(null);
     const navigate = useNavigate();
     const stock = useShopStock();
     const [newArrivals, setNewArrivals] = useState([]);
@@ -196,17 +198,17 @@ export default function Home() {
         <main id="main-content">
 
             {/* ═══════════ HERO: the shop window. Sign-style headline left, the real rail right ═══════════ */}
-            <section className="board relative overflow-hidden border-b-2 border-ink">
+            <section className="board relative overflow-hidden border-b border-line">
                 <Eagle className="pointer-events-none absolute -left-24 -bottom-24 h-[420px] w-auto text-white opacity-[0.06] lg:left-auto lg:right-[52%] lg:-bottom-32 lg:h-[560px]" />
 
                 <div className="page-wrap relative grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center pt-10 pb-16 sm:pt-14 sm:pb-20 lg:py-20">
                     <div className="lg:col-span-5 @container">
                         <motion.p
                             initial="hidden" animate="visible" variants={rise} custom={0}
-                            className="text-[13px] sm:text-[14px] font-extrabold uppercase tracking-[0.08em] text-white/85 mb-5"
-                            style={{ fontStretch: "115%" }}
+                            className="text-[14px] sm:text-[14px] font-medium uppercase tracking-[0.08em] text-white/85 mb-5"
+                            
                         >
-                            Extract Men's Wear · NTR Road, Suraram Colony
+                            EXTRACT Premium Wear · NTR Road, Suraram Colony
                         </motion.p>
 
                         <h1 className="display text-[min(42px,12cqi)] min-[400px]:text-[min(50px,12cqi)] sm:text-[min(78px,12cqi)] lg:text-[min(54px,12cqi)] xl:text-[min(68px,12cqi)] 2xl:text-[min(84px,12cqi)]">
@@ -219,15 +221,15 @@ export default function Home() {
                             className="mt-7 max-w-md text-[17px] sm:text-[19px] leading-relaxed text-white/90"
                         >
                             Picked off our own racks in Suraram Colony and sent anywhere in India.
-                            {delivery?.free && <> <strong className="text-sign font-extrabold">{delivery.text}.</strong></>}
+                            {delivery?.free && <> <strong className="text-sign font-medium">{delivery.text}.</strong></>}
                         </motion.p>
 
                         <motion.div initial="hidden" animate="visible" variants={rise} custom={4} className="mt-9 flex flex-wrap gap-4">
                             <Link to="/shirts" className="btn-buy text-[17px] px-8 py-4">Shop shirts</Link>
                             <Link
                                 to="/trousers"
-                                className="inline-flex items-center justify-center min-h-[44px] px-8 py-4 text-[17px] font-extrabold text-white border-2 border-white hover:bg-white hover:text-primary active:translate-y-px transition-colors"
-                                style={{ fontStretch: "110%" }}
+                                className="inline-flex items-center justify-center min-h-[44px] px-8 py-4 text-[17px] font-medium text-white border border-white hover:bg-white hover:text-primary transition-colors"
+                                
                             >
                                 Shop trousers
                             </Link>
@@ -236,7 +238,7 @@ export default function Home() {
 
                     <div className="lg:col-span-7 lg:pl-6">
                         {stock.status === "error" || (stock.status === "ready" && heroPicks.length < 3) ? (
-                            <div className="relative mx-2 sm:mx-10 lg:mx-0 rotate-2 border-[3px] border-ink bg-white p-2 sm:p-3 shadow-[10px_10px_0_#111111] dark:shadow-[10px_10px_0_#000]">
+                            <div className="relative mx-2 sm:mx-10 lg:mx-0 border border-line bg-white p-2 sm:p-3">
                                 <img src="/images/site/home-hero.jpg" alt="Folded shirts and trousers laid out with a tie" width="1920" height="1280" fetchPriority="high" className="w-full aspect-[4/3] object-cover" />
                             </div>
                         ) : (
@@ -253,7 +255,7 @@ export default function Home() {
 
             {/* ═══════════ PRICE TAGS: shop by what you want to spend (counts are live) ═══════════ */}
             {bands.length > 0 && (
-                <section aria-labelledby="budget-heading" className="relative bg-slate-50 dark:bg-[#121212] border-b-2 border-ink dark:border-slate-800 overflow-hidden">
+                <section aria-labelledby="budget-heading" className="relative bg-slate-50 dark:bg-[#121212] border-b border-line overflow-hidden">
                     <div className="page-wrap py-16 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-start">
                         <div className="lg:col-span-4 lg:pt-10 @container">
                             <p className="section-label">Shop by price</p>
@@ -273,7 +275,7 @@ export default function Home() {
                                     return (
                                         <li key={band.id} className={`hang-settle w-[min(240px,72vw)] shrink-0 snap-start min-[560px]:w-auto ${i === 1 ? "min-[560px]:[--drop:80px]" : i === 2 ? "min-[560px]:[--drop:56px]" : ""}`} style={{ animationDelay: `${i * 0.12}s` }}>
                                             <HangTag tone={tone} className="swing" tagClassName="@container" style={{ "--string": "var(--drop, 40px)" }}>
-                                                <p className="text-[12px] font-black uppercase tracking-[0.06em] opacity-80" style={{ fontStretch: "115%" }}>
+                                                <p className="text-[14px] font-medium uppercase tracking-[0.06em] opacity-80" >
                                                     {band.count} {band.count === 1 ? "piece" : "pieces"}
                                                 </p>
                                                 <h3 className="display text-[min(34px,19cqi)] sm:text-[min(38px,19cqi)] leading-[0.95] mt-1">{band.label}</h3>
@@ -283,10 +285,10 @@ export default function Home() {
                                                         <Link
                                                             key={rack}
                                                             to={`/${rack}?price=${band.id}`}
-                                                            className={`flex items-center justify-between min-h-[44px] px-3 border-2 text-[15px] font-extrabold transition-colors ${onBlue
+                                                            className={`flex items-center justify-between min-h-[44px] px-3 border text-[15px] font-medium transition-colors ${onBlue
                                                                 ? "border-white text-white hover:bg-white hover:text-primary"
-                                                                : "border-ink text-ink hover:bg-ink hover:text-sign"}`}
-                                                            style={{ fontStretch: "110%" }}
+                                                                : "border-line text-ink hover:bg-ink hover:text-sign"}`}
+                                                            
                                                         >
                                                             <span className="capitalize">{rack}</span>
                                                             <span className="tabular-nums">{count}</span>
@@ -312,11 +314,11 @@ export default function Home() {
                             { name: "Shirts", to: "/shirts", image: "/images/site/category-shirts.jpg", line: "Casual, formal and party wear", span: "md:col-span-7", ratio: "aspect-[4/5] md:aspect-[7/6]" },
                             { name: "Trousers", to: "/trousers", image: "/images/site/category-trousers.jpg", line: "Formal, casual and slim fit", span: "md:col-span-5 md:mt-24", ratio: "aspect-[4/5]" },
                         ].map((rack) => (
-                            <Link key={rack.name} to={rack.to} className={`group relative block self-start border-2 border-ink dark:border-slate-700 card-hover ${rack.span}`}>
+                            <Link key={rack.name} to={rack.to} className={`group relative block self-start border border-line  card-hover ${rack.span}`}>
                                 <div className={`overflow-hidden ${rack.ratio}`}>
                                     <img src={rack.image} alt="" width="800" height="1200" loading="lazy" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
                                 </div>
-                                <div className="absolute left-0 bottom-0 board border-t-2 border-r-2 border-ink px-5 py-4 sm:px-7 sm:py-5">
+                                <div className="absolute left-0 bottom-0 board border-t border-r border-line px-5 py-4 sm:px-7 sm:py-5">
                                     <p className="display sign-type text-[40px] sm:text-[56px]">{rack.name}</p>
                                     <p className="mt-2 text-[14px] sm:text-[15px] font-semibold text-white">{rack.line}</p>
                                 </div>
@@ -328,29 +330,29 @@ export default function Home() {
 
             {/* ═══════════ BIGGEST CUTS: one lead piece, the rest as a bill-style list ═══════════ */}
             {lead && (
-                <section id="cuts" aria-labelledby="cuts-heading" className="bg-hot text-white border-y-2 border-ink scroll-mt-28">
+                <section id="cuts" aria-labelledby="cuts-heading" className="bg-[#1c1a17] dark:bg-[#1a1916] text-[#ece8e1] scroll-mt-28">
                     <div className="page-wrap py-16 sm:py-20">
                         <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
                             <h2 id="cuts-heading" className="display text-[44px] sm:text-[68px] lg:text-[80px]">
-                                Biggest cuts <span className="block text-sign">on the rack</span>
+                                Biggest cuts <span className="block italic text-[#ece8e1]/80">on the rack</span>
                             </h2>
-                            <p className="max-w-xs text-[16px] font-semibold text-white/90">Sorted by discount, from the live price list.</p>
+                            <p className="max-w-xs text-[16px] font-semibold text-[#ece8e1]">Sorted by discount, from the live price list.</p>
                         </div>
 
                         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-                            <Link to={`/product/${lead._id}`} className="group lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 bg-white text-ink border-2 border-ink shadow-[8px_8px_0_#111111] hover:-translate-x-1 hover:-translate-y-1 hover:shadow-[12px_12px_0_#111111] transition-all">
-                                <div className="relative overflow-hidden border-b-2 sm:border-b-0 sm:border-r-2 border-ink bg-slate-100">
-                                    <img src={imageOf(lead)} alt="" width="600" height="800" loading="lazy" className="w-full h-full aspect-[3/4] sm:aspect-auto object-cover object-top group-hover:scale-[1.03] transition-transform duration-500" />
+                            <Link to={`/product/${lead._id}`} className="group lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 bg-white text-ink border border-line transition-all">
+                                <div className="relative overflow-hidden border-b sm:border-b-0 sm:border-r border-line bg-slate-100">
+                                    <img src={imageOf(lead)} srcSet={srcSetFor(imageOf(lead))} sizes="(min-width: 640px) 40vw, 100vw" alt="" width="600" height="800" loading="lazy" className="w-full h-full aspect-[3/4] sm:aspect-auto object-cover object-top group-hover:scale-[1.03] transition-transform duration-500" />
                                 </div>
                                 <div className="p-6 sm:p-8 flex flex-col @container">
                                     <p className="display text-[min(72px,33cqi)] sm:text-[min(96px,33cqi)] text-hot leading-[0.85]">{lead.discount}%</p>
                                     <p className="display text-[28px] text-hot">off</p>
-                                    <h3 className="mt-6 text-[18px] sm:text-[20px] font-bold leading-snug" style={{ fontStretch: "100%", letterSpacing: 0 }}>{lead.name}</h3>
+                                    <h3 className="mt-6 text-[18px] sm:text-[20px] font-bold leading-snug" style={{ letterSpacing: 0 }}>{lead.name}</h3>
                                     <div className="mt-auto pt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                                         <span className="price-tag text-[26px]">{inr(lead.price)}</span>
-                                        <span className="text-[15px] text-[#5c5c5c] line-through">{inr(lead.originalPrice)}</span>
+                                        <span className="text-[15px] text-[#4a4a4a] line-through">{inr(lead.originalPrice)}</span>
                                     </div>
-                                    <p className="mt-3 text-[15px] font-extrabold text-hot">You save {inr(lead.originalPrice - lead.price)}</p>
+                                    <p className="mt-3 text-[15px] font-medium text-hot">You save {inr(lead.originalPrice - lead.price)}</p>
                                 </div>
                             </Link>
 
@@ -358,13 +360,13 @@ export default function Home() {
                                 <ol className="lg:col-span-5 flex flex-col gap-4">
                                     {restCuts.map((p, i) => (
                                         <li key={p._id}>
-                                            <Link to={`/product/${p._id}`} className={`group flex items-center gap-4 bg-white text-ink border-2 border-ink p-3 pr-4 shadow-[5px_5px_0_#111111] hover:-translate-x-0.5 hover:-translate-y-0.5 transition-transform ${i === 1 ? "lg:ml-8" : ""}`}>
-                                                <img src={imageOf(p)} alt="" width="120" height="160" loading="lazy" className="w-[72px] h-[96px] object-cover object-top border-2 border-ink shrink-0" />
+                                            <Link to={`/product/${p._id}`} className={`group flex items-center gap-4 bg-white text-ink border border-line p-3 pr-4 transition-colors `}>
+                                                <img src={imageOf(p)} srcSet={srcSetFor(imageOf(p))} sizes="72px" alt="" width="120" height="160" loading="lazy" className="w-[72px] h-[96px] object-cover object-top border border-line shrink-0" />
                                                 <div className="min-w-0 flex-1">
-                                                    <p className="text-[15px] font-bold leading-snug line-clamp-2" style={{ fontStretch: "100%" }}>{p.name}</p>
+                                                    <p className="text-[15px] font-bold leading-snug line-clamp-2" >{p.name}</p>
                                                     <p className="mt-2 flex flex-wrap items-baseline gap-2">
                                                         <span className="price-tag text-[16px]">{inr(p.price)}</span>
-                                                        <span className="text-[13px] text-[#5c5c5c] line-through">{inr(p.originalPrice)}</span>
+                                                        <span className="text-[14px] text-[#4a4a4a] line-through">{inr(p.originalPrice)}</span>
                                                     </p>
                                                 </div>
                                                 <span className="stamp text-[14px] shrink-0">{p.discount}% off</span>
@@ -379,7 +381,7 @@ export default function Home() {
             )}
 
             {/* ═══════════ JUST IN ═══════════ */}
-            <section id="new-arrivals" aria-labelledby="arrivals-heading" className="bg-slate-50 dark:bg-[#121212] border-b-2 border-ink dark:border-slate-800">
+            <section id="new-arrivals" aria-labelledby="arrivals-heading" className="bg-slate-50 dark:bg-[#121212] border-b border-line">
                 <div className="page-wrap py-16 sm:py-20">
                     <div className="flex flex-wrap items-end justify-between gap-4 mb-8 sm:mb-10">
                         <div>
@@ -388,10 +390,10 @@ export default function Home() {
                         </div>
                         {arrivalsState === "ready" && newArrivals.length > 0 && (
                             <div className="flex items-center gap-2">
-                                <button type="button" onClick={() => scrollRail(-1)} className="w-11 h-11 flex items-center justify-center border-2 border-ink dark:border-slate-500 bg-white dark:bg-slate-900 text-ink dark:text-white hover:bg-sign hover:text-ink active:translate-y-px" aria-label="Scroll new arrivals left">
+                                <button type="button" onClick={() => scrollRail(-1)} className="w-11 h-11 flex items-center justify-center border border-line bg-white dark:bg-slate-900 text-ink dark:text-white hover:bg-sign hover:text-ink" aria-label="Scroll new arrivals left">
                                     <HiOutlineChevronLeft className="w-5 h-5" aria-hidden="true" />
                                 </button>
-                                <button type="button" onClick={() => scrollRail(1)} className="w-11 h-11 flex items-center justify-center border-2 border-ink dark:border-slate-500 bg-white dark:bg-slate-900 text-ink dark:text-white hover:bg-sign hover:text-ink active:translate-y-px" aria-label="Scroll new arrivals right">
+                                <button type="button" onClick={() => scrollRail(1)} className="w-11 h-11 flex items-center justify-center border border-line bg-white dark:bg-slate-900 text-ink dark:text-white hover:bg-sign hover:text-ink" aria-label="Scroll new arrivals right">
                                     <HiOutlineChevronRight className="w-5 h-5" aria-hidden="true" />
                                 </button>
                             </div>
@@ -401,7 +403,7 @@ export default function Home() {
                     {arrivalsState === "loading" && (
                         <div className="flex gap-5 overflow-hidden" role="status" aria-label="Loading new arrivals">
                             {[...Array(5)].map((_, i) => (
-                                <div key={i} className="w-[220px] sm:w-[260px] shrink-0 border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 animate-pulse">
+                                <div key={i} className="w-[220px] sm:w-[260px] shrink-0 border border-line bg-white dark:bg-slate-900 animate-pulse">
                                     <div className="bg-slate-200 dark:bg-slate-800" style={{ aspectRatio: "3/4" }} />
                                     <div className="p-4 space-y-3">
                                         <div className="h-3 bg-slate-200 dark:bg-slate-800 w-20" />
@@ -414,7 +416,7 @@ export default function Home() {
                     )}
 
                     {arrivalsState === "error" && (
-                        <div className="border-2 border-dashed border-slate-300 dark:border-slate-600 p-8 sm:p-10 max-w-xl">
+                        <div className="bg-slate-50 dark:bg-white/5 p-8 sm:p-10 max-w-xl">
                             <p className="text-[18px] font-bold text-slate-900 dark:text-white mb-2">New arrivals did not load.</p>
                             <p className="text-[15px] text-slate-600 dark:text-slate-400 mb-5">The store could not be reached. Check your connection, then try again.</p>
                             <button type="button" onClick={fetchNewArrivals} className="btn-primary">Try again</button>
@@ -422,7 +424,7 @@ export default function Home() {
                     )}
 
                     {arrivalsState === "ready" && newArrivals.length === 0 && (
-                        <div className="border-2 border-dashed border-slate-300 dark:border-slate-600 p-8 sm:p-10 max-w-xl">
+                        <div className="bg-slate-50 dark:bg-white/5 p-8 sm:p-10 max-w-xl">
                             <p className="text-[18px] font-bold text-slate-900 dark:text-white mb-2">Nothing new this week yet.</p>
                             <p className="text-[15px] text-slate-600 dark:text-slate-400 mb-5">Fresh stock is being tagged. Meanwhile the full racks are open.</p>
                             <Link to="/shirts" className="btn-primary">Browse all shirts</Link>
@@ -449,10 +451,10 @@ export default function Home() {
             {fabrics?.length !== 0 && (
                 <section aria-labelledby="fabric-heading" className="bg-white dark:bg-night">
                     <div className="page-wrap py-16 sm:py-24 grid grid-cols-1 lg:grid-cols-12 gap-10">
-                        <div className="lg:col-span-4">
+                        <div className="lg:col-span-4 @container">
                             <div className="lg:sticky lg:top-40">
                                 <p className="section-label">Shop by cloth</p>
-                                <h2 id="fabric-heading" className="display text-[44px] sm:text-[60px] text-slate-900 dark:text-white">Pick your fabric</h2>
+                                <h2 id="fabric-heading" className="display text-[min(44px,19cqi)] sm:text-[min(60px,19cqi)] text-slate-900 dark:text-white">Pick your fabric</h2>
                                 <p className="mt-5 max-w-sm text-[16px] leading-relaxed text-slate-600 dark:text-slate-400">
                                     Every cloth we have in stock right now. Tap one to see what we carry in it.
                                 </p>
@@ -460,24 +462,24 @@ export default function Home() {
                         </div>
 
                         {fabrics === null ? (
-                            <ul className="lg:col-span-8 border-t-2 border-slate-200 dark:border-slate-700" role="status" aria-label="Loading fabrics">
+                            <ul className="lg:col-span-8 border-t border-line" role="status" aria-label="Loading fabrics">
                                 {[0, 1, 2].map((i) => (
-                                    <li key={i} className="border-b-2 border-slate-200 dark:border-slate-700 py-6 px-4 animate-pulse">
+                                    <li key={i} className="border-b border-line py-6 px-4 animate-pulse">
                                         <div className="h-10 w-48 bg-slate-100 dark:bg-slate-800" />
                                         <div className="mt-3 h-4 w-72 max-w-full bg-slate-100 dark:bg-slate-800" />
                                     </li>
                                 ))}
                             </ul>
                         ) : (
-                            <ul className="lg:col-span-8 border-t-2 border-ink dark:border-slate-700">
+                            <ul className="lg:col-span-8 border-t border-line">
                                 {fabrics.map((fabric, i) => (
-                                    <li key={fabric.name} className="border-b-2 border-ink dark:border-slate-700">
+                                    <li key={fabric.name} className="border-b border-line">
                                         <button
                                             type="button"
                                             onClick={() => handleFabricClick(fabric)}
                                             className="group w-full grid grid-cols-[auto_1fr] sm:grid-cols-[auto_1fr_auto] items-center gap-x-4 sm:gap-x-6 gap-y-2 py-5 sm:py-6 px-2 sm:px-4 text-left hover:bg-sign transition-colors"
                                         >
-                                            <span className="text-[14px] font-black tabular-nums text-slate-500 dark:text-slate-400 group-hover:text-ink">{String(i + 1).padStart(2, "0")}</span>
+                                            <span className="text-[14px] font-medium tabular-nums text-slate-500 dark:text-slate-400 group-hover:text-ink">{String(i + 1).padStart(2, "0")}</span>
                                             <span className="min-w-0">
                                                 <span className="block display text-[38px] sm:text-[58px] text-slate-900 dark:text-white group-hover:text-ink">{fabric.name}</span>
                                                 {FABRIC_NOTES[fabric.name.toLowerCase()] && (
@@ -486,7 +488,7 @@ export default function Home() {
                                             </span>
                                             <span className="col-start-2 sm:col-start-auto flex gap-2">
                                                 {fabric.racks.map((r) => (
-                                                    <span key={r} className="text-[12px] font-extrabold uppercase px-2 py-1 border-2 border-ink dark:border-slate-500 text-slate-900 dark:text-white group-hover:text-ink group-hover:border-ink">{r}</span>
+                                                    <span key={r} className="text-[14px] font-medium uppercase px-2 py-1 border border-line text-slate-900 dark:text-white group-hover:text-ink">{r}</span>
                                                 ))}
                                             </span>
                                         </button>
@@ -499,7 +501,7 @@ export default function Home() {
             )}
 
             {/* ═══════════ WHOLESALE: the shop's own visiting card ═══════════ */}
-            <section aria-labelledby="wholesale-heading" className="bg-sign text-ink border-y-2 border-ink">
+            <section aria-labelledby="wholesale-heading" className="bg-sign text-ink border-y border-line">
                 <div className="page-wrap py-14 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
                     <div className="lg:col-span-6">
                         <h2 id="wholesale-heading" className="display text-[44px] sm:text-[64px]">Buying in bulk?</h2>
@@ -508,7 +510,7 @@ export default function Home() {
                         </p>
                     </div>
                     <div className="lg:col-span-6 lg:justify-self-end w-full max-w-[520px]">
-                        <div className="bolted board border-2 border-ink shadow-[8px_8px_0_#111111] -rotate-1 px-6 pt-8 pb-6 sm:px-8">
+                        <div className="bolted board border border-line px-6 pt-8 pb-6 sm:px-8">
                             <div className="flex items-center gap-3">
                                 <Eagle className="w-12 h-auto text-white shrink-0" />
                                 <div className="leading-none">
@@ -519,14 +521,14 @@ export default function Home() {
                             <ul className="mt-6 grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
                                 {PHONES.map((p) => (
                                     <li key={p}>
-                                        <a href={`tel:+91${p}`} className="flex items-center justify-center gap-2 min-h-[52px] px-4 bg-sign text-ink border-2 border-ink shadow-[3px_3px_0_#111111] text-[19px] font-black tabular-nums hover:-translate-x-px hover:-translate-y-px active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-transform" style={{ fontStretch: "112%" }}>
+                                        <a href={`tel:+91${p}`} className="flex items-center justify-center gap-2 min-h-[52px] px-4 bg-sign text-ink border border-line text-[19px] font-medium tabular-nums transition-transform" >
                                             <HiOutlinePhone className="w-5 h-5" aria-hidden="true" />
                                             {p.slice(0, 5)} {p.slice(5)}
                                         </a>
                                     </li>
                                 ))}
                             </ul>
-                            <p className="mt-4 text-[13px] font-semibold text-white/85">H.No. 5-360, NTR Road, Suraram Colony, Hyderabad</p>
+                            <p className="mt-4 text-[14px] font-semibold text-white/85">H.No. 5-360, NTR Road, Suraram Colony, Hyderabad</p>
                         </div>
                     </div>
                 </div>
@@ -550,9 +552,9 @@ export default function Home() {
                             aria-modal="true"
                             aria-labelledby="fabric-dialog-title"
                             onClick={(e) => e.stopPropagation()}
-                            className="relative w-full max-w-md bg-white dark:bg-slate-900 border-2 border-ink dark:border-black shadow-2xl"
+                            className="relative w-full max-w-md bg-white dark:bg-slate-900 shadow-2xl"
                         >
-                            <div className="board border-b-2 border-ink px-6 py-5 pr-16">
+                            <div className="board border-b border-line px-6 py-5 pr-16">
                                 <h3 id="fabric-dialog-title" className="display text-[34px] sign-type">{selectedFabric}</h3>
                                 <p className="mt-2 text-[15px] text-white/90">We stock {selectedFabric.toLowerCase()} in both racks. Which one?</p>
                             </div>

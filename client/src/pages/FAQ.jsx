@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { HiOutlinePlus } from "react-icons/hi";
 import PageHero from "../components/PageHero";
+import usePageTitle from "../hooks/usePageTitle";
 
 // Answers match how the store actually works (per-piece delivery charge, Razorpay only,
 // 7-day window enforced on the Orders page). Update here if a policy changes.
@@ -60,6 +61,7 @@ let counter = 0;
 const NUMBERED = FAQS.map((cat) => ({ ...cat, items: cat.items.map((item) => ({ ...item, n: ++counter })) }));
 
 export default function FAQ() {
+    usePageTitle("Questions");
     return (
         <main id="main-content">
             <PageHero title="Questions, answered" crumb="FAQ" kicker="Asked at the counter">
@@ -72,7 +74,7 @@ export default function FAQ() {
                     <ul className="flex lg:flex-col gap-2 overflow-x-auto pb-2 -mx-4 px-4 lg:mx-0 lg:px-0 lg:sticky lg:top-36">
                         {FAQS.map((c) => (
                             <li key={c.id} className="shrink-0">
-                                <a href={`#${c.id}`} className="flex items-center min-h-[44px] px-4 border-2 border-ink dark:border-slate-600 bg-white dark:bg-slate-900 text-[15px] font-extrabold text-slate-900 dark:text-white hover:bg-sign hover:text-ink dark:hover:text-ink active:translate-y-px whitespace-nowrap" style={{ fontStretch: "108%" }}>
+                                <a href={`#${c.id}`} className="flex items-center min-h-[44px] px-4 border border-line bg-white dark:bg-slate-900 text-[15px] font-medium text-slate-900 dark:text-white hover:bg-sign hover:text-ink dark:hover:text-ink whitespace-nowrap" >
                                     {c.category}
                                 </a>
                             </li>
@@ -84,12 +86,12 @@ export default function FAQ() {
                     {NUMBERED.map((cat) => (
                         <section key={cat.id} id={cat.id} aria-labelledby={`${cat.id}-h`} className="scroll-mt-32">
                             <h2 id={`${cat.id}-h`} className="display text-[30px] sm:text-[40px] text-slate-900 dark:text-white mb-5">{cat.category}</h2>
-                            <div className="border-t-2 border-ink dark:border-slate-600">
+                            <div className="border-t border-line">
                                 {cat.items.map((item) => {
                                     return (
-                                        <details key={item.q} className="group border-b-2 border-ink dark:border-slate-600">
+                                        <details key={item.q} className="group border-b border-line">
                                             <summary className="list-none [&::-webkit-details-marker]:hidden flex items-center gap-4 min-h-[60px] py-3 px-1 sm:px-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900 group-open:bg-sign group-open:text-ink">
-                                                <span className="w-10 shrink-0 text-[14px] font-black tabular-nums text-slate-500 dark:text-slate-400 group-open:text-ink">Q{String(item.n).padStart(2, "0")}</span>
+                                                <span className="w-10 shrink-0 text-[14px] font-medium tabular-nums text-slate-500 dark:text-slate-400 group-open:text-ink">Q{String(item.n).padStart(2, "0")}</span>
                                                 <span className="flex-1 text-[16px] sm:text-[17px] font-bold text-slate-900 dark:text-white group-open:text-ink">{item.q}</span>
                                                 <HiOutlinePlus className="w-5 h-5 shrink-0 text-slate-500 dark:text-slate-400 group-open:text-ink group-open:rotate-45 transition-transform" aria-hidden="true" />
                                             </summary>
@@ -103,14 +105,14 @@ export default function FAQ() {
                         </section>
                     ))}
 
-                    <div className="board border-2 border-ink p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                    <div className="board border border-line p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                         <div>
                             <p className="display text-[26px] sm:text-[32px] sign-type">Still stuck?</p>
                             <p className="mt-2 text-[16px] text-white/90">Call the counter, or write and we reply within one working day.</p>
                         </div>
                         <div className="flex flex-wrap gap-3">
                             <a href="tel:+918184836764" className="btn-buy">Call 81848 36764</a>
-                            <Link to="/contact" className="inline-flex items-center min-h-[44px] px-5 font-extrabold text-white border-2 border-white hover:bg-white hover:text-primary">Write to us</Link>
+                            <Link to="/contact" className="inline-flex items-center min-h-[44px] px-5 font-medium text-white border border-white hover:bg-white hover:text-primary">Write to us</Link>
                         </div>
                     </div>
                 </div>

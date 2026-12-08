@@ -171,7 +171,7 @@ export default function AdminOrders() {
                         }
                     }}
                     disabled={updating === order._id}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-bold whitespace-nowrap transition-colors disabled:opacity-50 ${
+                    className={`inline-flex items-center min-h-[44px] gap-1.5 px-3 py-1.5 rounded-lg text-[14px] font-bold whitespace-nowrap transition-colors disabled:opacity-50 ${
                         a.danger
                             ? "bg-rose-50 text-rose-600 hover:bg-rose-100"
                             : "bg-primary/10 text-primary hover:bg-primary/20"
@@ -185,13 +185,13 @@ export default function AdminOrders() {
                 <button
                     onClick={() => handleRetryRefund(order._id)}
                     disabled={updating === order._id}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-bold whitespace-nowrap bg-amber-50 text-amber-700 hover:bg-amber-100 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[14px] font-bold whitespace-nowrap bg-amber-50 text-amber-700 hover:bg-amber-100 disabled:opacity-50"
                 >
                     <HiOutlineRefresh className="w-3.5 h-3.5" />
                     {updating === order._id ? "..." : "Retry refund"}
                 </button>
             )}
-            {actions.length === 0 && !(["cancelled", "returned"].includes(order.status) && order.razorpayPaymentId && (!order.refund?.status || order.refund.status === "failed")) && <span className="text-[12px] text-slate-400">No actions</span>}
+            {actions.length === 0 && !(["cancelled", "returned"].includes(order.status) && order.razorpayPaymentId && (!order.refund?.status || order.refund.status === "failed")) && <span className="text-[14px] text-slate-400">No actions</span>}
         </div>
     );
 
@@ -204,7 +204,7 @@ export default function AdminOrders() {
     if (loading) {
         return (
             <div className="flex items-center justify-center min-h-[50vh]">
-                <div className="w-10 h-10 border-4 border-slate-200 border-t-primary rounded-full animate-spin" />
+                <div className="w-10 h-10 border border-line border-t-primary rounded-full animate-spin" />
             </div>
         );
     }
@@ -214,7 +214,7 @@ export default function AdminOrders() {
             {/* Header */}
             <div style={{ marginBottom: "32px" }}>
                 <h1 style={{ fontSize: "36px", fontWeight: 800, letterSpacing: "-0.025em", color: "#0f172a", marginBottom: "8px" }}>Orders</h1>
-                <p style={{ fontSize: "16px", color: "#64748b" }}>{totalOrders} total order{totalOrders !== 1 ? "s" : ""}</p>
+                <p style={{ fontSize: "16px", color: "#4a4a4a" }}>{totalOrders} total order{totalOrders !== 1 ? "s" : ""}</p>
             </div>
 
             {/* Stat Cards */}
@@ -225,13 +225,13 @@ export default function AdminOrders() {
                     { label: "Pending Returns", value: pendingReturns, grad: "from-amber-500 to-orange-500", icon: HiOutlineReply, alert: pendingReturns > 0 },
                     { label: "Pending Exchanges", value: pendingExchanges, grad: "from-violet-500 to-purple-600", icon: HiOutlineRefresh, alert: pendingExchanges > 0 },
                 ].map((c) => (
-                    <div key={c.label} className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 relative">
+                    <div key={c.label} className="bg-white rounded-2xl border border-line p-5 sm:p-6 relative">
                         {c.alert && <span className="absolute top-4 right-4 w-2.5 h-2.5 bg-rose-500 rounded-full animate-pulse" />}
-                        <div className={`w-10 h-10 bg-primary border-2 border-ink flex items-center justify-center mb-4`}>
+                        <div className={`w-10 h-10 bg-primary border border-line flex items-center justify-center mb-4`}>
                             <c.icon className="w-5 h-5 text-white" />
                         </div>
-                        <p className="text-[12px] font-bold text-slate-400 uppercase tracking-wider mb-1">{c.label}</p>
-                        <p className="text-[28px] font-extrabold text-slate-900 leading-none">{c.value}</p>
+                        <p className="text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-1">{c.label}</p>
+                        <p className="text-[28px] font-medium text-slate-900 leading-none">{c.value}</p>
                     </div>
                 ))}
             </div>
@@ -246,29 +246,29 @@ export default function AdminOrders() {
                         style={{ width: "100%", background: "#fff", border: "1px solid #e2e8f0", paddingLeft: "44px", paddingRight: "16px", paddingTop: "12px", paddingBottom: "12px", fontSize: "15px", color: "#0f172a", borderRadius: "12px", outline: "none" }}
                     />
                 </div>
-                <div className="flex gap-1.5 bg-white border border-slate-200 rounded-xl p-1.5 overflow-x-auto max-w-full">
+                <div className="flex gap-1.5 bg-white border border-line rounded-xl p-1.5 overflow-x-auto max-w-full">
                     {FILTERS.map((f) => (
                         <button key={f.key} onClick={() => setFilter(f.key)}
-                            className={`shrink-0 px-4 py-2 text-[13px] font-bold rounded-lg whitespace-nowrap transition-all ${filter === f.key ? "bg-primary text-white shadow-sm" : "text-slate-500 hover:text-slate-700 hover:bg-slate-50"}`}>
+                            className={`shrink-0 min-h-[44px] px-4 py-2 text-[14px] font-bold rounded-lg whitespace-nowrap transition-all ${filter === f.key ? "bg-primary text-white shadow-sm" : "text-slate-500 hover:text-slate-700 hover:bg-slate-50"}`}>
                             {f.label}
-                            {f.key === "returns" && pendingReturns > 0 && <span className="ml-1.5 bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{pendingReturns}</span>}
-                            {f.key === "exchanges" && pendingExchanges > 0 && <span className="ml-1.5 bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{pendingExchanges}</span>}
+                            {f.key === "returns" && pendingReturns > 0 && <span className="ml-1.5 bg-rose-500 text-white text-[14px] font-bold px-1.5 py-0.5 rounded-full">{pendingReturns}</span>}
+                            {f.key === "exchanges" && pendingExchanges > 0 && <span className="ml-1.5 bg-rose-500 text-white text-[14px] font-bold px-1.5 py-0.5 rounded-full">{pendingExchanges}</span>}
                         </button>
                     ))}
                 </div>
             </div>
 
             {/* Orders Table */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden overflow-x-auto" style={{ marginTop: "8px" }}>
+            <div className="bg-white rounded-2xl border border-line overflow-hidden overflow-x-auto" style={{ marginTop: "8px" }}>
                 <table className="w-full text-[15px] md:min-w-[850px]">
                     <thead>
-                        <tr className="border-b border-slate-100">
-                            <th className="text-left px-5 py-4 text-[12px] font-bold text-slate-400 uppercase tracking-wider">Invoice</th>
-                            <th className="text-left px-5 py-4 text-[12px] font-bold text-slate-400 uppercase tracking-wider hidden md:table-cell">Customer</th>
-                            <th className="text-left px-5 py-4 text-[12px] font-bold text-slate-400 uppercase tracking-wider hidden lg:table-cell">Date</th>
-                            <th className="text-right px-5 py-4 text-[12px] font-bold text-slate-400 uppercase tracking-wider hidden md:table-cell">Total</th>
-                            <th className="text-center px-5 py-4 text-[12px] font-bold text-slate-400 uppercase tracking-wider hidden md:table-cell">Status</th>
-                            <th className="text-right px-5 py-4 text-[12px] font-bold text-slate-400 uppercase tracking-wider hidden md:table-cell" style={{ width: 180 }}>Actions</th>
+                        <tr className="border-b border-line">
+                            <th className="text-left px-5 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider">Invoice</th>
+                            <th className="text-left px-5 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden md:table-cell">Customer</th>
+                            <th className="text-left px-5 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden lg:table-cell">Date</th>
+                            <th className="text-right px-5 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden md:table-cell">Total</th>
+                            <th className="text-center px-5 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden md:table-cell">Status</th>
+                            <th className="text-right px-5 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden md:table-cell" style={{ width: 180 }}>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -281,18 +281,18 @@ export default function AdminOrders() {
 
                             return (
                                 <Fragment key={order._id}>
-                                <tr className={`border-b border-slate-50 last:border-0 transition-colors ${isExpanded ? "bg-slate-50/70" : isActionable ? "bg-amber-50/30" : "hover:bg-slate-50/60"}`}>
+                                <tr className={`border-b border-line last:border-0 transition-colors ${isExpanded ? "bg-slate-50/70" : isActionable ? "bg-amber-50/30" : "hover:bg-slate-50/60"}`}>
                                     <td className="px-5 py-4">
                                         <button onClick={() => setExpandedId(isExpanded ? null : order._id)} className="text-left group">
                                             <p className="text-[14px] font-bold text-slate-900 group-hover:text-primary transition-colors flex items-center gap-1.5">
                                                 {order.invoiceNumber || "Pending"}
                                                 <HiOutlineChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
                                             </p>
-                                            <p className="text-[12px] text-slate-400 md:hidden">{order.userName || "Guest"}</p>
+                                            <p className="text-[14px] text-slate-400 md:hidden">{order.userName || "Guest"}</p>
                                         </button>
                                         <div className="md:hidden mt-2.5 space-y-2.5">
                                             <div className="flex items-center justify-between gap-2">
-                                                <span className={`inline-flex px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wide ${st.bg} ${st.text}`}>{st.label}</span>
+                                                <span className={`inline-flex px-2.5 py-1 rounded-lg text-[14px] font-bold uppercase tracking-wide ${st.bg} ${st.text}`}>{st.label}</span>
                                                 <span className="font-bold text-slate-900 text-[15px]">₹{((order.totalAmount || 0) + (order.shipping || 0)).toLocaleString("en-IN")}</span>
                                             </div>
                                             {renderActions(order, actions, "justify-start")}
@@ -300,17 +300,17 @@ export default function AdminOrders() {
                                     </td>
                                     <td className="px-5 py-4 hidden md:table-cell">
                                         <p className="text-[14px] font-semibold text-slate-900">{order.userName || "Guest"}</p>
-                                        <p className="text-[12px] text-slate-400 truncate max-w-[180px]">{order.userEmail || "No email"}</p>
+                                        <p className="text-[14px] text-slate-400 truncate max-w-[180px]">{order.userEmail || "No email"}</p>
                                     </td>
                                     <td className="px-5 py-4 hidden lg:table-cell text-[14px] text-slate-500">
                                         {new Date(order.paidAt || order.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
                                     </td>
                                     <td className="px-5 py-4 text-right hidden md:table-cell">
                                         <span className="font-bold text-slate-900 text-[15px]">₹{((order.totalAmount || 0) + (order.shipping || 0)).toLocaleString("en-IN")}</span>
-                                        {(order.shipping || 0) > 0 && <p className="text-[11px] text-slate-400">+₹{order.shipping} ship</p>}
+                                        {(order.shipping || 0) > 0 && <p className="text-[14px] text-slate-400">+₹{order.shipping} ship</p>}
                                     </td>
                                     <td className="px-5 py-4 text-center hidden md:table-cell">
-                                        <span className={`inline-flex px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wide ${st.bg} ${st.text}`}>
+                                        <span className={`inline-flex px-2.5 py-1 rounded-lg text-[14px] font-bold uppercase tracking-wide ${st.bg} ${st.text}`}>
                                             {st.label}
                                         </span>
                                     </td>
@@ -319,31 +319,31 @@ export default function AdminOrders() {
                                     </td>
                                 </tr>
                                 {isExpanded && (
-                                    <tr className="border-b border-slate-100 bg-slate-50/70">
+                                    <tr className="border-b border-line bg-slate-50/70">
                                         <td colSpan={6} className="px-5 py-5">
                                             <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                                                 <div className="min-w-0 space-y-2.5">
-                                                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Items</p>
+                                                    <p className="text-[14px] font-bold text-slate-400 uppercase tracking-wider">Items</p>
                                                     {order.items.map((item, i) => (
                                                             <div key={i} className="flex items-center gap-3">
-                                                                <div className="w-9 h-11 bg-slate-100 rounded-lg overflow-hidden shrink-0 border border-slate-200/50">
+                                                                <div className="w-9 h-11 bg-slate-100 rounded-lg overflow-hidden shrink-0 border border-line">
                                                                     {item.imageUrl ? <img src={item.images && item.images.length > 0 ? item.images[0] : item.imageUrl} alt={item.name} className="w-full h-full object-cover" /> : <HiOutlineShoppingCart className="w-4 h-4 text-slate-300 m-auto mt-3" />}
                                                                 </div>
                                                                 <div className="flex-1 min-w-0">
-                                                                    <p className="text-[13px] font-semibold text-slate-800 line-clamp-2">{item.name}</p>
-                                                                    <p className="text-[11px] text-slate-400">{item.size ? `Size ${item.size} · ` : ""}Qty: {item.quantity} × ₹{item.price?.toLocaleString("en-IN")}</p>
+                                                                    <p className="text-[14px] font-semibold text-slate-800 line-clamp-2">{item.name}</p>
+                                                                    <p className="text-[14px] text-slate-400">{item.size ? `Size ${item.size} · ` : ""}Qty: {item.quantity} × ₹{item.price?.toLocaleString("en-IN")}</p>
                                                                 </div>
-                                                                <p className="text-[13px] font-bold text-slate-700 shrink-0">₹{(item.price * item.quantity).toLocaleString("en-IN")}</p>
+                                                                <p className="text-[14px] font-bold text-slate-700 shrink-0">₹{(item.price * item.quantity).toLocaleString("en-IN")}</p>
                                                             </div>
                                                         ))}
-                                                    <div className="flex justify-between pt-2 mt-1 border-t border-slate-200 text-[13px]">
+                                                    <div className="flex justify-between pt-2 mt-1 border-t border-line text-[14px]">
                                                         <span className="text-slate-500">{order.discountAmount ? `Discount (${order.couponCode}) −₹${order.discountAmount.toLocaleString("en-IN")} · ` : ""}Shipping {order.shipping ? `₹${order.shipping.toLocaleString("en-IN")}` : "free"}</span>
                                                         <span className="font-bold text-slate-900">Total ₹{((order.totalAmount || 0) + (order.shipping || 0)).toLocaleString("en-IN")}</span>
                                                     </div>
                                                 </div>
                                                 <div className="min-w-0 space-y-3">
                                                     {order.shippingAddress && order.shippingAddress.street && (
-                                                            <div className="bg-white rounded-xl p-3 border border-slate-200 text-[13px] text-slate-600">
+                                                            <div className="bg-white rounded-xl p-3 border border-line text-[14px] text-slate-600">
                                                                 <p className="font-bold text-slate-800 dark:text-white mb-1 flex items-center gap-1.5">
                                                                     <HiOutlineTruck className="w-4 h-4 text-primary dark:text-gold" /> Delivery Details
                                                                 </p>
@@ -356,16 +356,16 @@ export default function AdminOrders() {
                                                             </div>
                                                         )}
                                                         {order.exchangeItems?.length > 0 && (
-                                                            <div className="p-2.5 bg-orange-50 rounded-lg border border-orange-200 text-[13px] text-orange-800">
-                                                                <p className="text-[11px] font-bold uppercase tracking-wider mb-0.5">Size exchange{order.status === "exchange-requested" ? " (replacement reserved)" : ""}</p>
+                                                            <div className="p-2.5 bg-orange-50 rounded-lg border border-orange-200 text-[14px] text-orange-800">
+                                                                <p className="text-[14px] font-bold uppercase tracking-wider mb-0.5">Size exchange{order.status === "exchange-requested" ? " (replacement reserved)" : ""}</p>
                                                                 {order.exchangeItems.map((x, i) => (
                                                                     <p key={i}>{x.name} × {x.quantity}: {x.fromSize || "no size"} → {x.toSize}</p>
                                                                 ))}
                                                             </div>
                                                         )}
                                                         {order.refund?.status && (
-                                                            <div className={`p-2.5 rounded-lg border text-[13px] ${order.refund.status === "failed" ? "bg-rose-50 border-rose-200 text-rose-800" : "bg-emerald-50 border-emerald-200 text-emerald-800"}`}>
-                                                                <p className="text-[11px] font-bold uppercase tracking-wider mb-0.5">Refund {order.refund.status}</p>
+                                                            <div className={`p-2.5 rounded-lg border text-[14px] ${order.refund.status === "failed" ? "bg-rose-50 border-rose-200 text-rose-800" : "bg-emerald-50 border-emerald-200 text-emerald-800"}`}>
+                                                                <p className="text-[14px] font-bold uppercase tracking-wider mb-0.5">Refund {order.refund.status}</p>
                                                                 <p>₹{Number(order.refund.amount || 0).toLocaleString("en-IN")}{order.refund.razorpayRefundId ? ` · ${order.refund.razorpayRefundId}` : ""}</p>
                                                                 {order.refund.error && <p>{order.refund.error}</p>}
                                                             </div>
@@ -374,10 +374,10 @@ export default function AdminOrders() {
                                                             <div className="flex items-start gap-2 p-2.5 bg-amber-50 rounded-lg border border-amber-200">
                                                                 <HiOutlineExclamation className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                                                                 <div>
-                                                                    <p className="text-[11px] font-bold text-amber-700 uppercase tracking-wider mb-0.5">
+                                                                    <p className="text-[14px] font-bold text-amber-700 uppercase tracking-wider mb-0.5">
                                                                         {order.returnReason ? "Return Reason" : order.exchangeReason ? "Exchange Reason" : "Cancellation Reason"}
                                                                     </p>
-                                                                    <p className="text-[13px] text-amber-800">{order.returnReason || order.exchangeReason || order.cancelReason}</p>
+                                                                    <p className="text-[14px] text-amber-800">{order.returnReason || order.exchangeReason || order.cancelReason}</p>
                                                                 </div>
                                                             </div>
                                                         )}
@@ -421,15 +421,15 @@ export default function AdminOrders() {
                             initial={{ opacity: 0, scale: 0.95 }}
                             animate={{ opacity: 1, scale: 1 }}
                             exit={{ opacity: 0, scale: 0.95 }}
-                            className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 dark:border-slate-800"
+                            className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-line"
                         >
-                            <h3 className="text-[18px] font-extrabold text-slate-900 dark:text-white mb-2">Ship Order</h3>
+                            <h3 className="text-[18px] font-medium text-slate-900 dark:text-white mb-2">Ship Order</h3>
                             <p className="text-[14px] text-slate-500 dark:text-slate-400 mb-4">
                                 Enter the carrier and tracking details below to notify the customer.
                             </p>
                             <form onSubmit={handleShipOrderSubmit} className="flex flex-col gap-4">
                                 <div>
-                                    <label className="block text-[12px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+                                    <label className="block text-[14px] font-bold text-slate-500 uppercase tracking-wider mb-2">
                                         Carrier Name
                                     </label>
                                     <input
@@ -437,12 +437,12 @@ export default function AdminOrders() {
                                         value={carrierName}
                                         onChange={(e) => setCarrierName(e.target.value)}
                                         placeholder="e.g. BlueDart, Delhivery, DTDC"
-                                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/45"
+                                        className="w-full bg-slate-50 dark:bg-slate-800 border border-control rounded-xl px-4 py-3 text-[14px] focus:ring-2 focus:ring-primary/45"
                                         required
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-[12px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+                                    <label className="block text-[14px] font-bold text-slate-500 uppercase tracking-wider mb-2">
                                         Tracking Number
                                     </label>
                                     <input
@@ -450,7 +450,7 @@ export default function AdminOrders() {
                                         value={trackingNumber}
                                         onChange={(e) => setTrackingNumber(e.target.value)}
                                         placeholder="e.g. 1234567890"
-                                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/45"
+                                        className="w-full bg-slate-50 dark:bg-slate-800 border border-control rounded-xl px-4 py-3 text-[14px] focus:ring-2 focus:ring-primary/45"
                                         required
                                     />
                                 </div>
@@ -462,14 +462,14 @@ export default function AdminOrders() {
                                             setCarrierName("");
                                             setTrackingNumber("");
                                         }}
-                                        className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[13px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                                        className="px-4 py-2.5 rounded-xl border border-line text-[14px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
                                     >
                                         Cancel
                                     </button>
                                     <button
                                         type="submit"
                                         disabled={updating}
-                                        className="px-4 py-2.5 rounded-xl bg-primary text-white text-[13px] font-bold hover:bg-primary/95 transition-colors disabled:opacity-50"
+                                        className="px-4 py-2.5 rounded-xl bg-primary text-white text-[14px] font-bold hover:bg-primary/95 transition-colors disabled:opacity-50"
                                     >
                                         Confirm Shipment
                                     </button>

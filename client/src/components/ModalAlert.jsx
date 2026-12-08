@@ -12,7 +12,7 @@ export default function ModalAlert() {
         if (isOpen) {
             const timer = setTimeout(() => {
                 dispatch(hideAlert());
-            }, 4000);
+            }, 8000); // 8s: long enough for slower readers to finish the message
             return () => clearTimeout(timer);
         }
     }, [isOpen, dispatch]);
@@ -30,18 +30,18 @@ export default function ModalAlert() {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 20, scale: 0.95 }}
                         transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                        className="pointer-events-auto relative w-full bg-slate-900 dark:bg-slate-800 text-white rounded-xl border border-slate-700/50 dark:border-slate-700 shadow-2xl p-4.5 flex gap-3.5 items-start overflow-hidden"
+                        className="pointer-events-auto relative w-full bg-slate-900 dark:bg-slate-800 text-white rounded-xl border border-line shadow-2xl p-4.5 flex gap-3.5 items-start overflow-hidden"
                     >
-                        <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-amber-500/10 flex items-center justify-center border border-amber-500/20">
-                            <HiOutlineExclamation className="w-5.5 h-5.5 text-amber-500" />
+                        <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-white/10 flex items-center justify-center border border-white/25">
+                            <HiOutlineExclamation className="w-5.5 h-5.5 text-white" />
                         </div>
 
                         {/* Content */}
                         <div className="flex-1 min-w-0 pr-4">
-                            <h4 className="text-[13px] font-extrabold uppercase tracking-wider text-amber-400">
+                            <h4 className="text-[14px] font-medium uppercase tracking-wider text-white">
                                 {title}
                             </h4>
-                            <p className="text-[13.5px] text-slate-200 leading-snug mt-1 font-medium">
+                            <p className="text-[15px] text-slate-200 leading-snug mt-1 font-medium">
                                 {message}
                             </p>
                         </div>
@@ -49,10 +49,10 @@ export default function ModalAlert() {
                         {/* Close button */}
                         <button
                             onClick={handleClose}
-                            className="flex-shrink-0 text-slate-400 hover:text-white transition-colors p-1.5 rounded-lg hover:bg-slate-800 dark:hover:bg-slate-700 cursor-pointer self-start"
+                            className="flex-shrink-0 -m-2 w-11 h-11 flex items-center justify-center text-slate-300 hover:text-white transition-colors rounded-lg hover:bg-slate-800 dark:hover:bg-slate-700 cursor-pointer self-start"
                             aria-label="Close notification"
                         >
-                            <HiOutlineX className="w-4 h-4" />
+                            <HiOutlineX className="w-5 h-5" />
                         </button>
                     </motion.div>
                 </div>

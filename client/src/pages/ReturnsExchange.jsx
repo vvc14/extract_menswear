@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import PageHero from "../components/PageHero";
 import HangTag from "../components/brand/HangTag";
 import Receipt, { ReceiptRule } from "../components/brand/Receipt";
+import usePageTitle from "../hooks/usePageTitle";
 
 // Steps follow what the Orders page actually offers once an order is marked delivered.
 const SLIPS = [
@@ -37,13 +38,14 @@ const RULES = [
 ];
 
 export default function ReturnsExchange() {
+    usePageTitle("Returns and exchanges");
     return (
         <main id="main-content">
             <PageHero
                 title="Returns & exchanges"
                 kicker="Wrong size? Changed your mind?"
                 aside={
-                    <HangTag tone="yellow" hole="var(--blue)" className="hang-settle w-[220px] rotate-3">
+                    <HangTag tone="yellow" hole="var(--blue)" className="hang-settle w-[220px]">
                         <p className="display text-[84px] leading-[0.85]">7</p>
                         <p className="display text-[30px]">days</p>
                         <p className="mt-2 text-[14px] font-bold text-ink/80">from delivery to ask</p>
@@ -56,16 +58,16 @@ export default function ReturnsExchange() {
             <div className="page-wrap py-14 sm:py-20 flex flex-col gap-16">
                 <section aria-label="How to return or exchange" className="grid grid-cols-1 md:grid-cols-2 gap-10 lg:gap-16 max-w-5xl">
                     {SLIPS.map((slip, si) => (
-                        <Receipt key={slip.id} className={si === 0 ? "md:-rotate-1" : "md:rotate-1 md:mt-10"}>
-                            <div className="flex items-baseline justify-between gap-3">
+                        <Receipt key={slip.id} className={si === 0 ? "" : " md:mt-10"}>
+                            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
                                 <h2 className="display text-[28px] sm:text-[32px]">{slip.title}</h2>
-                                <span className={`text-[12px] font-black uppercase px-2 py-0.5 border-2 border-ink ${si === 0 ? "bg-sign text-ink" : "bg-primary text-white"}`}>{slip.lead}</span>
+                                <span className={`text-[14px] font-medium uppercase px-2 py-0.5 border border-line ${si === 0 ? "bg-sign text-ink" : "bg-primary text-white"}`}>{slip.lead}</span>
                             </div>
                             <ReceiptRule />
                             <ol className="flex flex-col gap-4">
                                 {slip.steps.map((s, i) => (
                                     <li key={i} className="grid grid-cols-[2rem_1fr] gap-2 text-[15px] leading-relaxed">
-                                        <span className="font-black tabular-nums text-primary dark:text-sign">{String(i + 1).padStart(2, "0")}</span>
+                                        <span className="font-medium tabular-nums text-primary dark:text-sign">{String(i + 1).padStart(2, "0")}</span>
                                         <span className="text-slate-700 dark:text-slate-300">{s}</span>
                                     </li>
                                 ))}
@@ -76,12 +78,12 @@ export default function ReturnsExchange() {
                     ))}
                 </section>
 
-                <section aria-labelledby="rules-heading" className="grid grid-cols-1 lg:grid-cols-12 gap-10 border-t-2 border-ink dark:border-slate-700 pt-14">
+                <section aria-labelledby="rules-heading" className="grid grid-cols-1 lg:grid-cols-12 gap-10 border-t border-line pt-14">
                     <h2 id="rules-heading" className="lg:col-span-4 display text-[34px] sm:text-[44px] text-slate-900 dark:text-white">The fine print, in big print</h2>
                     <dl className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-8">
                         {RULES.map((r) => (
                             <div key={r.title}>
-                                <dt className="text-[18px] font-black text-slate-900 dark:text-white">{r.title}</dt>
+                                <dt className="text-[18px] font-medium text-slate-900 dark:text-white">{r.title}</dt>
                                 <dd className="mt-2 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400">{r.body}</dd>
                             </div>
                         ))}
@@ -90,7 +92,7 @@ export default function ReturnsExchange() {
 
                 <p className="text-[16px] text-slate-700 dark:text-slate-300">
                     Stuck? Call the counter on{" "}
-                    <a href="tel:+918184836764" className="font-black text-primary dark:text-sign underline underline-offset-4 whitespace-nowrap">81848 36764</a>{" "}
+                    <a href="tel:+918184836764" className="font-medium text-primary dark:text-sign underline underline-offset-4 whitespace-nowrap">81848 36764</a>{" "}
                     or <Link to="/contact" className="font-bold text-primary dark:text-sign underline underline-offset-4">write to us</Link>.
                 </p>
             </div>

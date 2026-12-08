@@ -11,8 +11,10 @@ import {
     HiOutlineTrash, HiOutlineCheck, HiOutlinePencil, HiOutlineLockClosed
 } from "react-icons/hi";
 import { useConfirm } from "../context/ConfirmContext";
+import usePageTitle from "../hooks/usePageTitle";
 
 export default function Profile() {
+    usePageTitle("My profile");
     const user = useSelector((s) => s.auth.user);
     const token = useSelector((s) => s.auth.token);
     const dispatch = useDispatch();
@@ -191,13 +193,13 @@ export default function Profile() {
         }
     };
 
-    const inputClass = "w-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white text-[15px] px-4 py-3 pl-11 outline-none focus:border-primary dark:focus:border-sign focus:shadow-[3px_3px_0_#111111] dark:focus:shadow-[3px_3px_0_#ffffff] transition-shadow relative focus:z-10";
-    const labelClass = "block text-[13px] font-extrabold text-slate-700 dark:text-slate-300 mb-2";
+    const inputClass = "w-full bg-white dark:bg-slate-900  text-slate-900 dark:text-white text-[15px] px-4 py-3 pl-11 outline-none focus:border-primary dark:focus:border-sign   transition-shadow relative focus:z-10";
+    const labelClass = "block text-[14px] font-medium text-slate-700 dark:text-slate-300 mb-2";
 
     if (loading) {
         return (
             <div className="min-h-[70vh] flex items-center justify-center">
-                <div className="w-12 h-12 border-4 border-slate-200 border-t-primary rounded-full animate-spin"></div>
+                <div className="w-12 h-12 border border-line border-t-primary rounded-full animate-spin"></div>
             </div>
         );
     }
@@ -232,10 +234,10 @@ export default function Profile() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                     {/* Left Column: Personal Info Card */}
                     <div className="md:col-span-1">
-                        <div className="bg-white dark:bg-slate-900 border-2 border-ink dark:border-slate-600 shadow-[5px_5px_0_var(--hard-shadow)] p-6">
+                        <div className="bg-white dark:bg-slate-900 p-6">
                             <form onSubmit={handleProfileSubmit}>
                                 <div className="flex flex-col items-center text-center mb-6">
-                                    <div className="w-20 h-20 rounded-full flex items-center justify-center text-[28px] font-extrabold text-white mb-4"
+                                    <div className="w-20 h-20 rounded-full flex items-center justify-center text-[28px] font-medium text-white mb-4"
                                         style={{ background: "var(--blue)" }}>
                                         {name?.charAt(0).toUpperCase() || "U"}
                                     </div>
@@ -267,7 +269,7 @@ export default function Profile() {
                                                 type="email"
                                                 value={user?.email || ""}
                                                 disabled
-                                                className="w-full bg-slate-100 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-slate-400 text-[15px] rounded-xl px-4 py-3 pl-11 cursor-not-allowed"
+                                                className="w-full bg-slate-100 dark:bg-slate-900/50 border border-control text-slate-400 text-[15px] rounded-xl px-4 py-3 pl-11 cursor-not-allowed"
                                             />
                                         </div>
                                     </div>
@@ -324,7 +326,7 @@ export default function Profile() {
                                     initial={{ opacity: 0, height: 0 }}
                                     animate={{ opacity: 1, height: "auto" }}
                                     exit={{ opacity: 0, height: 0 }}
-                                    className="bg-white dark:bg-slate-900 border-2 border-ink dark:border-slate-600 shadow-[5px_5px_0_var(--hard-shadow)] p-6 overflow-hidden"
+                                    className="bg-white dark:bg-slate-900 p-6 overflow-hidden"
                                 >
                                     <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-6 flex items-center gap-2.5">
                                         <HiOutlineHome className="w-5 h-5 text-primary dark:text-gold" /> 
@@ -354,7 +356,7 @@ export default function Profile() {
                                                     required
                                                     className={inputClass.replace(" pl-11", "")}
                                                 />
-                                                <p className="text-[11px] text-slate-400 mt-1">Must be exactly 10 digits.</p>
+                                                <p className="text-[14px] text-slate-400 mt-1">Must be exactly 10 digits.</p>
                                             </div>
                                         </div>
 
@@ -403,7 +405,7 @@ export default function Profile() {
                                                     required
                                                     className={inputClass.replace(" pl-11", "")}
                                                 />
-                                                <p className="text-[11px] text-slate-400 mt-1">6 digits numeric.</p>
+                                                <p className="text-[14px] text-slate-400 mt-1">6 digits numeric.</p>
                                             </div>
                                             <div>
                                                 <label className={labelClass}>Country</label>
@@ -422,7 +424,7 @@ export default function Profile() {
                                             <button 
                                                 type="button" 
                                                 onClick={() => setShowForm(false)}
-                                                className="px-5 py-2.5 rounded-xl text-sm font-bold border border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-900 cursor-pointer"
+                                                className="px-5 py-2.5 rounded-xl text-sm font-bold border border-line text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-900 cursor-pointer"
                                             >
                                                 Cancel
                                             </button>
@@ -439,7 +441,7 @@ export default function Profile() {
                         </AnimatePresence>
 
                         {/* Saved Addresses list */}
-                        <div className="bg-white dark:bg-slate-950 border border-slate-100 dark:border-slate-900 rounded-2xl p-6 sm:p-8 shadow-sm">
+                        <div className="bg-white dark:bg-slate-950 border border-line rounded-2xl p-6 sm:p-8 shadow-sm">
                             <div className="flex items-center justify-between mb-6">
                                 <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
                                     <HiOutlineHome className="w-5.5 h-5.5 text-primary dark:text-gold" /> Delivery Addresses
@@ -455,7 +457,7 @@ export default function Profile() {
                             </div>
 
                             {addresses.length === 0 ? (
-                                <div className="text-center py-10 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+                                <div className="text-center py-10 border border-line rounded-xl">
                                     <HiOutlineHome className="w-10 h-10 text-slate-300 dark:text-slate-700 mx-auto mb-3" />
                                     <p className="text-sm text-slate-500 dark:text-slate-400">No saved addresses yet.</p>
                                 </div>
@@ -467,7 +469,7 @@ export default function Profile() {
                                             className={`p-5 rounded-xl border transition-all ${
                                                 addr.isDefault 
                                                     ? "border-primary dark:border-gold bg-primary/5 dark:bg-gold/5" 
-                                                    : "border-slate-200/60 dark:border-slate-800/80 hover:bg-slate-50/50 dark:hover:bg-slate-900/50"
+                                                    : "border-line  hover:bg-slate-50/50 dark:hover:bg-slate-900/50"
                                             }`}
                                         >
                                             <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
@@ -475,7 +477,7 @@ export default function Profile() {
                                                     <div className="flex items-center gap-2.5 flex-wrap">
                                                         <span className="font-bold text-slate-800 dark:text-white text-[15px]">{addr.name}</span>
                                                         {addr.isDefault && (
-                                                            <span className="bg-primary dark:bg-gold text-white dark:text-slate-900 text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                                                            <span className="bg-primary dark:bg-gold text-white dark:text-slate-900 text-[14px] font-medium px-2 py-0.5 rounded-full uppercase tracking-wider">
                                                                 Default
                                                             </span>
                                                         )}
@@ -485,7 +487,7 @@ export default function Profile() {
                                                         {addr.city}, {addr.state} - {addr.pincode}<br />
                                                         {addr.country}
                                                     </p>
-                                                    <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-[13px] pt-1.5">
+                                                    <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-[14px] pt-1.5">
                                                         <HiOutlinePhone className="w-4 h-4" />
                                                         <span>{addr.phone}</span>
                                                     </div>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import PageHero from "../components/PageHero";
+import usePageTitle from "../hooks/usePageTitle";
 
 const CHARTS = {
     shirts: {
@@ -38,6 +39,7 @@ const MEASURE_TIPS = [
 ];
 
 export default function SizeGuide() {
+    usePageTitle("Size guide");
     const [active, setActive] = useState("shirts");
     const chart = CHARTS[active];
 
@@ -51,17 +53,17 @@ export default function SizeGuide() {
                 <section aria-labelledby="chart-heading" className="lg:col-span-8">
                     <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
                         <h2 id="chart-heading" className="display text-[34px] sm:text-[44px] text-slate-900 dark:text-white">{chart.label} chart</h2>
-                        <div className="inline-flex border-2 border-ink dark:border-slate-600" role="group" aria-label="Choose a chart">
+                        <div className="inline-flex border border-line" role="group" aria-label="Choose a chart">
                             {Object.entries(CHARTS).map(([key, c]) => (
                                 <button
                                     key={key}
                                     type="button"
                                     onClick={() => setActive(key)}
                                     aria-pressed={active === key}
-                                    className={`min-h-[44px] px-5 text-[15px] font-extrabold transition-colors ${active === key
+                                    className={`min-h-[44px] px-5 text-[15px] font-medium transition-colors ${active === key
                                         ? "bg-primary text-white dark:bg-sign dark:text-ink"
                                         : "bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"}`}
-                                    style={{ fontStretch: "110%" }}
+                                    
                                 >
                                     {c.label}
                                 </button>
@@ -69,20 +71,20 @@ export default function SizeGuide() {
                         </div>
                     </div>
 
-                    <div className="border-2 border-ink dark:border-slate-600 bg-white dark:bg-slate-900 shadow-[6px_6px_0_var(--hard-shadow)] overflow-x-auto">
+                    <div className="border border-line bg-white dark:bg-slate-900 overflow-x-auto">
                         <table className="w-full text-center min-w-[420px]">
                             <caption className="sr-only">{chart.label} measurements in inches</caption>
                             <thead>
                                 <tr className="bg-ink text-white">
-                                    <th scope="col" className="px-3 sm:px-6 py-4 text-[13px] sm:text-[14px] font-black uppercase">Size</th>
+                                    <th scope="col" className="px-3 sm:px-6 py-4 text-[14px] sm:text-[14px] font-medium uppercase">Size</th>
                                     {chart.cols.map(([, label]) => (
-                                        <th key={label} scope="col" className="px-3 sm:px-6 py-4 text-[13px] sm:text-[14px] font-black uppercase">{label}</th>
+                                        <th key={label} scope="col" className="px-3 sm:px-6 py-4 text-[14px] sm:text-[14px] font-medium uppercase">{label}</th>
                                     ))}
                                 </tr>
                             </thead>
                             <tbody>
                                 {chart.rows.map((row) => (
-                                    <tr key={row.size} className="border-t-2 border-slate-200 dark:border-slate-700 hover:bg-sign/40 dark:hover:bg-slate-800">
+                                    <tr key={row.size} className="border-t border-line hover:bg-sign/40 dark:hover:bg-slate-800">
                                         <th scope="row" className="px-3 sm:px-6 py-4">
                                             <span className="price-tag text-[16px] sm:text-[18px] min-w-[3rem] justify-center">{row.size}</span>
                                         </th>
@@ -103,17 +105,17 @@ export default function SizeGuide() {
                     <h2 id="measure-heading" className="display text-[30px] sm:text-[36px] text-slate-900 dark:text-white mb-6">How to measure</h2>
                     <ol className="flex flex-col">
                         {MEASURE_TIPS.map((tip, i) => (
-                            <li key={tip.title} className="grid grid-cols-[3rem_1fr] gap-3 py-4 border-t-2 border-ink dark:border-slate-600 last:border-b-2">
-                                <span className="h-10 flex items-center justify-center bg-sign text-ink border-2 border-ink text-[15px] font-black tabular-nums">{i + 1}</span>
+                            <li key={tip.title} className="grid grid-cols-[3rem_1fr] gap-3 py-4 border-t border-line last:border-b">
+                                <span className="h-10 flex items-center justify-center bg-sign text-ink border border-line text-[15px] font-medium tabular-nums">{i + 1}</span>
                                 <div>
-                                    <h3 className="text-[17px] font-black text-slate-900 dark:text-white">{tip.title}</h3>
+                                    <h3 className="text-[17px] font-medium text-slate-900 dark:text-white">{tip.title}</h3>
                                     <p className="mt-1 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400">{tip.body}</p>
                                 </div>
                             </li>
                         ))}
                     </ol>
                     <p className="mt-6 text-[15px] text-slate-700 dark:text-slate-300">
-                        Not sure? Call <a href="tel:+918184836764" className="font-black text-primary dark:text-sign underline underline-offset-4 whitespace-nowrap">81848 36764</a> and ask the counter.
+                        Not sure? Call <a href="tel:+918184836764" className="font-medium text-primary dark:text-sign underline underline-offset-4 whitespace-nowrap">81848 36764</a> and ask the counter.
                     </p>
                 </section>
             </div>

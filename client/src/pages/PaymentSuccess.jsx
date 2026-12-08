@@ -7,8 +7,10 @@ import API from "../services/api";
 import { generateInvoicePDF } from "../utils/invoiceGenerator";
 import Receipt, { ReceiptHead, ReceiptLine, ReceiptRule } from "../components/brand/Receipt";
 import { inr } from "../utils/priceBands";
+import usePageTitle from "../hooks/usePageTitle";
 
 export default function PaymentSuccess() {
+    usePageTitle("Payment received");
     const location = useLocation();
     const dispatch = useDispatch();
     // Arrives either from the in-page Checkout (router state) or from the bank redirect (query string)
@@ -52,7 +54,7 @@ export default function PaymentSuccess() {
         <main id="main-content" className="bg-sign text-ink">
             <div className="page-wrap py-12 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
                 <div className="lg:col-span-6 lg:sticky lg:top-36">
-                    <span className="inline-flex items-center justify-center w-16 h-16 bg-ink text-sign border-2 border-ink mb-6 -rotate-3" aria-hidden="true">
+                    <span className="inline-flex items-center justify-center w-16 h-16 bg-ink text-sign border border-line mb-6" aria-hidden="true">
                         <HiOutlineCheck className="w-10 h-10" />
                     </span>
                     <h1 className="display text-[48px] sm:text-[84px]">Paid. Packing it now.</h1>
@@ -66,7 +68,7 @@ export default function PaymentSuccess() {
                             Track my order
                         </Link>
                         {order && (
-                            <button type="button" onClick={handleDownload} disabled={downloading} className="inline-flex items-center justify-center gap-2 min-h-[44px] px-6 text-[16px] font-extrabold border-2 border-ink bg-white text-ink hover:bg-ink hover:text-sign active:translate-y-px transition-colors disabled:opacity-60" style={{ fontStretch: "110%" }}>
+                            <button type="button" onClick={handleDownload} disabled={downloading} className="inline-flex items-center justify-center gap-2 min-h-[44px] px-6 text-[16px] font-medium border border-line bg-white text-ink hover:bg-ink hover:text-sign transition-colors disabled:opacity-60" >
                                 <HiOutlineDownload className="w-5 h-5" aria-hidden="true" />
                                 {downloading ? "Preparing PDF..." : "Download invoice"}
                             </button>
@@ -77,15 +79,15 @@ export default function PaymentSuccess() {
                     )}
                     <p className="mt-8 text-[15px] font-medium">
                         Your invoice is also on your Orders page.{" "}
-                        <Link to="/" className="font-extrabold underline underline-offset-4 hover:no-underline">Keep shopping</Link>
+                        <Link to="/" className="font-medium underline underline-offset-4 hover:no-underline">Keep shopping</Link>
                     </p>
                 </div>
 
                 {/* The bill */}
-                <div className="lg:col-span-5 lg:col-start-8 w-full max-w-[460px] lg:rotate-1">
+                <div className="lg:col-span-5 lg:col-start-8 w-full max-w-[460px]">
                     <Receipt aria-live="polite">
                         <ReceiptHead />
-                        <p className="mt-1 text-center text-[12px] font-semibold text-slate-600 dark:text-slate-300">GSTIN 36AN2PL8138D1ZP</p>
+                        <p className="mt-1 text-center text-[14px] font-semibold text-slate-600 dark:text-slate-300">GSTIN 36AN2PL8138D1ZP</p>
                         <ReceiptRule />
                         {invoice && <ReceiptLine label="Invoice" value={invoice} />}
                         {paidOn && <ReceiptLine label="Paid on" value={paidOn.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} className="mt-1" />}
@@ -114,7 +116,7 @@ export default function PaymentSuccess() {
                                         <li key={i} className="flex justify-between gap-4 text-[15px]">
                                             <span className="min-w-0">
                                                 <span className="block font-bold leading-snug line-clamp-2">{it.name}</span>
-                                                <span className="text-[13px] text-slate-600 dark:text-slate-300">{it.size ? `Size ${it.size} · ` : ""}{it.quantity} × {inr(it.price)}</span>
+                                                <span className="text-[14px] text-slate-600 dark:text-slate-300">{it.size ? `Size ${it.size} · ` : ""}{it.quantity} × {inr(it.price)}</span>
                                             </span>
                                             <span className="tabular-nums font-bold shrink-0">{inr(it.price * it.quantity)}</span>
                                         </li>
@@ -133,7 +135,7 @@ export default function PaymentSuccess() {
                                 <dl><ReceiptLine label="Total paid" value={inr((order.totalAmount || 0) + (order.shipping || 0))} strong /></dl>
                             </>
                         )}
-                        <p className="mt-5 text-center text-[12px] font-bold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">Thank you, visit again</p>
+                        <p className="mt-5 text-center text-[14px] font-bold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">Thank you, visit again</p>
                     </Receipt>
                 </div>
             </div>

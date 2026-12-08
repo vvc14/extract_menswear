@@ -14,8 +14,8 @@ const STATUS_BADGES = {
     delivered: "bg-indigo-50 text-indigo-700 border-indigo-100 border",
     "return-requested": "bg-amber-50 text-amber-700 border-amber-100 border",
     "exchange-requested": "bg-orange-50 text-orange-700 border-orange-100 border",
-    returned: "bg-slate-100 text-slate-600 border-slate-200 border",
-    exchanged: "bg-slate-100 text-slate-600 border-slate-200 border",
+    returned: "bg-slate-100 text-slate-600 border-line border",
+    exchanged: "bg-slate-100 text-slate-600 border-line border",
     cancelled: "bg-rose-50 text-rose-700 border-rose-100 border",
     failed: "bg-rose-50 text-rose-700 border-rose-100 border",
 };
@@ -83,7 +83,7 @@ export default function AdminDashboard() {
     if (loading) {
         return (
             <div className="flex items-center justify-center min-h-[50vh]">
-                <div className="w-10 h-10 border-4 border-slate-200 border-t-primary rounded-full animate-spin" />
+                <div className="w-10 h-10 border border-line border-t-primary rounded-full animate-spin" />
             </div>
         );
     }
@@ -93,7 +93,7 @@ export default function AdminDashboard() {
             {/* Welcome header */}
             <div style={{ marginBottom: "40px" }}>
                 <h1 style={{ fontSize: "36px", fontWeight: 800, letterSpacing: "-0.025em", color: "#0f172a", marginBottom: "8px" }}>Dashboard</h1>
-                <p style={{ fontSize: "16px", color: "#64748b" }}>Here's what's happening with your store today.</p>
+                <p style={{ fontSize: "16px", color: "#4a4a4a" }}>Here's what's happening with your store today.</p>
             </div>
 
             {/* Stat cards */}
@@ -102,16 +102,16 @@ export default function AdminDashboard() {
                     <Link
                         to={card.link}
                         key={card.label}
-                        className="group bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-7 hover:shadow-xl hover:shadow-slate-200/50 transition-all duration-300 hover:-translate-y-0.5 cursor-pointer"
+                        className="group bg-white rounded-2xl border border-line p-6 sm:p-7 hover:shadow-xl hover:shadow-slate-200/50 transition-all duration-300 cursor-pointer"
                     >
                         <div className="flex items-start justify-between mb-5">
-                            <div className={`w-13 h-13 bg-primary border-2 border-ink flex items-center justify-center`} style={{ width: 52, height: 52 }}>
+                            <div className={`w-13 h-13 bg-primary border border-line flex items-center justify-center`} style={{ width: 52, height: 52 }}>
                                 <card.icon className="w-6 h-6 text-white" />
                             </div>
-                            <HiOutlineArrowRight className="w-5 h-5 text-slate-300 group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
+                            <HiOutlineArrowRight className="w-5 h-5 text-slate-300 group-hover:text-primary transition-all" />
                         </div>
                         <p className="text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-2">{card.label}</p>
-                        <p className="text-[36px] sm:text-[40px] font-extrabold text-slate-900 leading-none">{card.value}</p>
+                        <p className="text-[36px] sm:text-[40px] font-medium text-slate-900 leading-none">{card.value}</p>
                     </Link>
                 ))}
             </div>
@@ -121,31 +121,31 @@ export default function AdminDashboard() {
                 <div>
                     <div style={{ display: "flex", alignItems: "center", justifyItems: "center", justifyContent: "space-between", marginBottom: "20px" }}>
                         <h2 className="text-[20px] font-bold text-slate-900">Recent Orders</h2>
-                        <Link to={`/${ADMIN_PATH}/orders`} className="text-[14px] font-semibold text-primary hover:underline flex items-center gap-1">
+                        <Link to={`/${ADMIN_PATH}/orders`} className="tap text-[14px] font-semibold text-primary hover:underline flex items-center gap-1">
                             Manage <HiOutlineArrowRight className="w-4 h-4" />
                         </Link>
                     </div>
-                    <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden overflow-x-auto">
+                    <div className="bg-white rounded-2xl border border-line overflow-hidden overflow-x-auto">
                         <table className="w-full text-[14px]">
                             <thead>
-                                <tr className="border-b border-slate-100">
-                                    <th className="text-left px-3 sm:px-5 py-3.5 text-[12px] font-bold text-slate-400 uppercase tracking-wider">Invoice</th>
-                                    <th className="text-left px-5 py-3.5 text-[12px] font-bold text-slate-400 uppercase tracking-wider hidden sm:table-cell">Customer</th>
-                                    <th className="text-center px-1 sm:px-5 py-3.5 text-[12px] font-bold text-slate-400 uppercase tracking-wider">Status</th>
-                                    <th className="text-right px-3 sm:px-5 py-3.5 text-[12px] font-bold text-slate-400 uppercase tracking-wider">Total</th>
+                                <tr className="border-b border-line">
+                                    <th className="text-left px-3 sm:px-5 py-3.5 text-[14px] font-bold text-slate-400 uppercase tracking-wider">Invoice</th>
+                                    <th className="text-left px-5 py-3.5 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden sm:table-cell">Customer</th>
+                                    <th className="text-center px-1 sm:px-5 py-3.5 text-[14px] font-bold text-slate-400 uppercase tracking-wider">Status</th>
+                                    <th className="text-right px-3 sm:px-5 py-3.5 text-[14px] font-bold text-slate-400 uppercase tracking-wider">Total</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {ordersStats.recentOrders.map((o) => (
-                                    <tr key={o._id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60 transition-colors">
-                                        <td className="px-3 sm:px-5 py-3 font-bold text-slate-900 whitespace-nowrap text-[13px] sm:text-[14px]">{o.invoiceNumber || "Pending"}</td>
+                                    <tr key={o._id} className="border-b border-line last:border-0 hover:bg-slate-50/60 transition-colors">
+                                        <td className="px-3 sm:px-5 py-3 font-bold text-slate-900 whitespace-nowrap text-[14px] sm:text-[14px]">{o.invoiceNumber || "Pending"}</td>
                                         <td className="px-5 py-3 text-slate-600 hidden sm:table-cell">{o.userName || "Guest"}</td>
                                         <td className="px-1 sm:px-5 py-3 text-center">
-                                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${STATUS_BADGES[o.status] || "bg-slate-100"}`}>
+                                            <span className={`px-2 py-0.5 rounded text-[14px] font-bold uppercase tracking-wider whitespace-nowrap ${STATUS_BADGES[o.status] || "bg-slate-100"}`}>
                                                 {o.status}
                                             </span>
                                         </td>
-                                        <td className="px-3 sm:px-5 py-3 text-right font-bold text-slate-900 whitespace-nowrap text-[13px] sm:text-[14px]">₹{((o.totalAmount || 0) + (o.shipping || 0)).toLocaleString("en-IN")}</td>
+                                        <td className="px-3 sm:px-5 py-3 text-right font-bold text-slate-900 whitespace-nowrap text-[14px] sm:text-[14px]">₹{((o.totalAmount || 0) + (o.shipping || 0)).toLocaleString("en-IN")}</td>
                                     </tr>
                                 ))}
                                 {ordersStats.recentOrders.length === 0 && (
@@ -162,22 +162,22 @@ export default function AdminDashboard() {
                 <div>
                     <div style={{ display: "flex", alignItems: "center", justifyItems: "center", justifyContent: "space-between", marginBottom: "20px" }}>
                         <h2 className="text-[20px] font-bold text-slate-900">Recently Added Products</h2>
-                        <Link to={`/${ADMIN_PATH}/products`} className="text-[14px] font-semibold text-primary hover:underline flex items-center gap-1">
+                        <Link to={`/${ADMIN_PATH}/products`} className="tap text-[14px] font-semibold text-primary hover:underline flex items-center gap-1">
                             Manage <HiOutlineArrowRight className="w-4 h-4" />
                         </Link>
                     </div>
-                    <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden overflow-x-auto">
+                    <div className="bg-white rounded-2xl border border-line overflow-hidden overflow-x-auto">
                         <table className="w-full text-[14px]">
                             <thead>
-                                <tr className="border-b border-slate-100">
-                                    <th className="text-left px-3 sm:px-5 py-3.5 text-[12px] font-bold text-slate-400 uppercase tracking-wider">Product</th>
-                                    <th className="text-left px-5 py-3.5 text-[12px] font-bold text-slate-400 uppercase tracking-wider hidden sm:table-cell">Category</th>
-                                    <th className="text-right px-3 sm:px-5 py-3.5 text-[12px] font-bold text-slate-400 uppercase tracking-wider">Price</th>
+                                <tr className="border-b border-line">
+                                    <th className="text-left px-3 sm:px-5 py-3.5 text-[14px] font-bold text-slate-400 uppercase tracking-wider">Product</th>
+                                    <th className="text-left px-5 py-3.5 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden sm:table-cell">Category</th>
+                                    <th className="text-right px-3 sm:px-5 py-3.5 text-[14px] font-bold text-slate-400 uppercase tracking-wider">Price</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {stats.recentProducts.map((p) => (
-                                    <tr key={p._id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60 transition-colors">
+                                    <tr key={p._id} className="border-b border-line last:border-0 hover:bg-slate-50/60 transition-colors">
                                         <td className="px-3 sm:px-5 py-3">
                                             <div className="flex items-center gap-3">
                                                 <div className="w-8 h-10 bg-slate-100 rounded overflow-hidden shrink-0">
@@ -187,7 +187,7 @@ export default function AdminDashboard() {
                                             </div>
                                         </td>
                                         <td className="px-5 py-3 hidden sm:table-cell">
-                                            <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2 py-1 rounded capitalize">{p.category}</span>
+                                            <span className="text-[14px] font-bold text-slate-500 bg-slate-100 px-2 py-1 rounded capitalize">{p.category}</span>
                                         </td>
                                         <td className="px-3 sm:px-5 py-3 text-right font-bold text-slate-900 whitespace-nowrap">₹{p.price?.toLocaleString("en-IN")}</td>
                                     </tr>

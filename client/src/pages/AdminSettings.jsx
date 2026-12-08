@@ -49,7 +49,7 @@ export default function AdminSettings() {
     if (loading) {
         return (
             <div className="flex items-center justify-center min-h-[400px]">
-                <div className="w-8 h-8 border-4 border-slate-900 border-t-transparent rounded-full animate-spin" />
+                <div className="w-8 h-8 border border-line border-t-transparent rounded-full animate-spin" />
             </div>
         );
     }
@@ -59,10 +59,10 @@ export default function AdminSettings() {
             {/* Header */}
             <div style={{ marginBottom: "32px" }}>
                 <h1 style={{ fontSize: "36px", fontWeight: 800, letterSpacing: "-0.025em", color: "#0f172a", marginBottom: "8px" }}>Settings</h1>
-                <p style={{ fontSize: "16px", color: "#64748b" }}>Manage storefront configurations and settings.</p>
+                <p style={{ fontSize: "16px", color: "#4a4a4a" }}>Manage storefront configurations and settings.</p>
             </div>
 
-            <div className="max-w-2xl bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 sm:p-8">
+            <div className="max-w-2xl bg-white rounded-2xl border border-line shadow-sm p-6 sm:p-8">
                 <form onSubmit={handleSave} className="space-y-6">
                     <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: "20px" }}>
                         <div style={{ width: 40, height: 40, background: "var(--accent-soft)", borderRadius: 10, display: "flex", alignItems: "center", justify: "center" }}>
@@ -70,7 +70,7 @@ export default function AdminSettings() {
                         </div>
                         <div>
                             <h2 style={{ fontSize: 18, fontWeight: 700, color: "#0f172a", margin: 0 }}>New Arrivals Timeframe</h2>
-                            <p style={{ fontSize: 13, color: "#64748b", margin: 0 }}>Configure how long products are tagged as "New Arrivals".</p>
+                            <p style={{ fontSize: 14, color: "#4a4a4a", margin: 0 }}>Configure how long products are tagged as "New Arrivals".</p>
                         </div>
                     </div>
 
@@ -86,9 +86,9 @@ export default function AdminSettings() {
                             value={newArrivalsDays}
                             onChange={(e) => setNewArrivalsDays(e.target.value)}
                             required
-                            className="w-full bg-slate-50 border border-slate-200 px-4 py-3 text-[16px] text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary focus:bg-white transition-all placeholder:text-slate-400"
+                            className="w-full bg-slate-50 border border-control px-4 py-3 text-[16px] text-slate-900 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary focus:bg-white transition-all placeholder:text-slate-400"
                         />
-                        <p className="text-[13px] text-slate-500 leading-relaxed">
+                        <p className="text-[14px] text-slate-500 leading-relaxed">
                             Specify the number of days a product is highlighted as a "New Arrival" after it is added or updated in the store.
                         </p>
                     </div>

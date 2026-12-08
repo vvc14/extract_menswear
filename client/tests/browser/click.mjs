@@ -30,8 +30,9 @@ try {
     const hits = await p.$$eval('[role="dialog"] a[href^="/product/"]', (a) => a.length);
     ok("Search overlay opens and returns products for 'cotton'", hits > 0, `${hits} results`);
     await p.keyboard.press("Escape");
-    await wait(300);
-    ok("Escape closes search", !(await p.$("#site-search")));
+    // the overlay fades out, so wait for it to leave rather than checking at a fixed moment
+    const closed = await p.waitForSelector("#site-search", { hidden: true, timeout: 1500 }).then(() => true, () => false);
+    ok("Escape closes search", closed);
 
     const darkBefore = await p.evaluate(() => document.documentElement.classList.contains("dark"));
     await p.click("button.theme-toggle");

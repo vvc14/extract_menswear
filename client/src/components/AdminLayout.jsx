@@ -73,9 +73,9 @@ export default function AdminLayout() {
             {/* Sidebar: always visible on desktop, a sheet on phones */}
             <aside
                 id="admin-sidebar"
-                className={`board fixed top-0 bottom-0 left-0 z-50 w-[240px] flex flex-col border-r-2 border-ink overflow-y-auto transition-transform duration-200 lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
+                className={`board fixed top-0 bottom-0 left-0 z-50 w-[240px] flex flex-col border-r border-line overflow-y-auto transition-transform duration-200 lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
             >
-                <div className="h-[72px] flex items-center justify-between px-4 border-b-2 border-ink">
+                <div className="h-[72px] flex items-center justify-between px-4 border-b border-line">
                     <Link to={`/${ADMIN_PATH}/dashboard`} aria-label="Admin dashboard">
                         <Logo size="sm" />
                     </Link>
@@ -92,7 +92,7 @@ export default function AdminLayout() {
                 <nav className="flex-1 px-3 py-4" aria-label="Admin navigation">
                     {NAV_GROUPS.map((group) => (
                         <div key={group.label} className="mb-5">
-                            <p className="px-3 mb-1.5 text-[12px] font-black uppercase text-white/60">{group.label}</p>
+                            <p className="px-3 mb-1.5 text-[14px] font-medium uppercase text-white/80">{group.label}</p>
                             <ul>
                                 {group.items.map(({ to, label, icon: Icon }) => {
                                     const active = pathname.startsWith(to);
@@ -101,8 +101,8 @@ export default function AdminLayout() {
                                             <Link
                                                 to={to}
                                                 aria-current={active ? "page" : undefined}
-                                                className={`flex items-center gap-3 min-h-[44px] px-3 text-[15px] font-extrabold border-2 transition-colors ${active
-                                                    ? "bg-sign text-ink border-ink shadow-[3px_3px_0_#111111]"
+                                                className={`flex items-center gap-3 min-h-[44px] px-3 text-[15px] font-medium border transition-colors ${active
+                                                    ? "bg-sign text-ink border-line "
                                                     : "text-white border-transparent hover:bg-white/10"
                                                     }`}
                                             >
@@ -117,15 +117,15 @@ export default function AdminLayout() {
                     ))}
                 </nav>
 
-                <div className="border-t-2 border-ink px-3 py-4">
+                <div className="border-t border-line px-3 py-4">
                     {user && (
                         <div className="flex items-center gap-3 px-3 mb-2">
-                            <span className="w-9 h-9 flex items-center justify-center bg-white text-primary border-2 border-ink font-black" aria-hidden="true">
+                            <span className="w-9 h-9 flex items-center justify-center bg-white text-primary border border-line font-medium" aria-hidden="true">
                                 {displayName.charAt(0).toUpperCase()}
                             </span>
                             <div className="min-w-0">
                                 <p className="text-[15px] font-bold text-white truncate">{displayName}</p>
-                                <p className="text-[12px] font-semibold text-white/70">Administrator</p>
+                                <p className="text-[14px] font-semibold text-white/70">Administrator</p>
                             </div>
                         </div>
                     )}
@@ -139,12 +139,12 @@ export default function AdminLayout() {
             </aside>
 
             <div className="flex flex-col min-h-screen lg:pl-[240px]">
-                <header className="sticky top-0 z-30 h-[72px] flex items-center gap-3 px-4 sm:px-6 bg-white border-b-2 border-ink">
+                <header className="sticky top-0 z-30 h-[72px] flex items-center gap-3 px-4 sm:px-6 bg-white border-b border-line">
                     <button
                         ref={toggleRef}
                         type="button"
                         onClick={() => setSidebarOpen(true)}
-                        className="lg:hidden w-11 h-11 flex items-center justify-center border-2 border-ink text-ink hover:bg-sign"
+                        className="lg:hidden w-11 h-11 flex items-center justify-center border border-line text-ink hover:bg-sign"
                         aria-label="Open admin menu"
                         aria-expanded={sidebarOpen}
                         aria-controls="admin-sidebar"

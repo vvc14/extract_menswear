@@ -8,6 +8,17 @@ import tailwindcss from '@tailwindcss/vite'
 //                         otherwise phones keep failing to connect and the page reloads repeatedly.
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      output: {
+        // Libraries change less often than shop code, so they get their own long-cached file.
+        manualChunks: {
+          react: ["react", "react-dom", "react-dom/client", "react-router-dom", "react-redux", "@reduxjs/toolkit"],
+          motion: ["framer-motion"],
+        },
+      },
+    },
+  },
   server: {
     // Listen on all interfaces (IPv4 too) so tunnels like ngrok — including ngrok in Docker —
     // can reach the dev server. Dev-only: this does not affect the production build.

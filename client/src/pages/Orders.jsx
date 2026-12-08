@@ -8,6 +8,7 @@ import { stockForSize } from "../utils/stock";
 import { generateInvoicePDF } from "../utils/invoiceGenerator";
 import { usePrompt } from "../context/ConfirmContext";
 import Receipt, { ReceiptHead, ReceiptRule } from "../components/brand/Receipt";
+import usePageTitle from "../hooks/usePageTitle";
 
 // Status stamps: white = paid, mid grey = moving, black = done, light grey = closed, red = cancelled
 const STATUS_STYLES = {
@@ -22,6 +23,7 @@ const STATUS_STYLES = {
 };
 
 export default function Orders() {
+    usePageTitle("My orders");
     const navigate = useNavigate();
     const prompt = usePrompt();
     const location = useLocation();
@@ -153,7 +155,7 @@ export default function Orders() {
         return (
             <main id="main-content" className="page-wrap py-16 min-h-[70vh]">
                 <div className="flex flex-col items-center justify-center min-h-[50vh]">
-                    <div className="w-12 h-12 border-4 border-slate-200 border-t-primary rounded-full animate-spin" />
+                    <div className="w-12 h-12 border border-line border-t-primary rounded-full animate-spin" />
                     <p className="mt-4 text-[15px] text-slate-500 font-semibold">Loading your orders...</p>
                 </div>
             </main>
@@ -191,14 +193,14 @@ export default function Orders() {
         <main id="main-content" className="page-wrap py-10 sm:py-16">
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
                 {/* Breadcrumb */}
-                <nav aria-label="Breadcrumb" style={{ marginBottom: "32px" }} className="flex items-center gap-4">
-                    <button onClick={() => navigate(-1)} className="flex items-center gap-1.5 text-[14px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0">
+                <nav aria-label="Breadcrumb" style={{ marginBottom: "21px" }} className="flex items-center gap-4">
+                    <button type="button" onClick={() => navigate(-1)} className="flex items-center min-h-[44px] gap-1.5 text-[14px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0">
                         <HiOutlineArrowLeft className="w-4 h-4" /> Back
                     </button>
-                    <span className="text-slate-300 dark:text-slate-600">|</span>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">|</span>
                     <ol className="flex items-center gap-2 text-[15px]">
-                        <li><Link to="/" className="text-slate-400 hover:text-primary dark:hover:text-gold transition-colors">Home</Link></li>
-                        <li className="text-slate-300 dark:text-slate-600">/</li>
+                        <li><Link to="/" className="text-slate-400 hover:text-primary dark:hover:text-gold transition-colors tap">Home</Link></li>
+                        <li aria-hidden="true" className="text-slate-300 dark:text-slate-600">/</li>
                         <li className="text-slate-900 dark:text-white font-semibold">My Orders</li>
                     </ol>
                 </nav>
@@ -219,46 +221,46 @@ export default function Orders() {
                                 key={order._id}
                                 initial={{ opacity: 0, y: 12 }}
                                 animate={{ opacity: 1, y: 0 }}
-                                className="bg-white dark:bg-slate-900 border-2 border-ink dark:border-slate-600 shadow-[5px_5px_0_var(--hard-shadow)]"
+                                className="bg-white dark:bg-slate-900"
                             >
                                 {/* Order header: the top of the bill */}
-                                <div className="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-4 bg-slate-50 dark:bg-[#121212] border-b-2 border-dashed border-slate-300 dark:border-slate-600">
+                                <div className="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-4 bg-slate-50 dark:bg-[#121212] border-b border-line">
                                     <div className="flex flex-wrap items-center gap-4">
                                         <div>
-                                            <p className="text-[12px] text-slate-400 font-semibold uppercase tracking-wider">Invoice</p>
+                                            <p className="text-[14px] text-slate-400 font-semibold uppercase tracking-wider">Invoice</p>
                                             <p className="text-[15px] font-bold text-slate-900 dark:text-white">{order.invoiceNumber || "Pending"}</p>
                                         </div>
                                         <div className="hidden sm:block w-px h-8 bg-slate-200 dark:bg-slate-700" />
                                         <div>
-                                            <p className="text-[12px] text-slate-400 font-semibold uppercase tracking-wider">Date</p>
+                                            <p className="text-[14px] text-slate-400 font-semibold uppercase tracking-wider">Date</p>
                                             <p className="text-[15px] font-semibold text-slate-700 dark:text-slate-300">{orderDate}</p>
                                         </div>
                                         <div className="hidden sm:block w-px h-8 bg-slate-200 dark:bg-slate-700" />
                                         <div>
-                                            <p className="text-[12px] text-slate-400 font-semibold uppercase tracking-wider">Total</p>
-                                            <p className="text-[15px] font-extrabold text-slate-900 dark:text-white">₹{(order.totalAmount + (order.shipping || 0)).toLocaleString("en-IN")}</p>
+                                            <p className="text-[14px] text-slate-400 font-semibold uppercase tracking-wider">Total</p>
+                                            <p className="text-[15px] font-medium text-slate-900 dark:text-white">₹{(order.totalAmount + (order.shipping || 0)).toLocaleString("en-IN")}</p>
                                         </div>
                                         {order.trackingNumber && (
                                             <>
                                                 <div className="hidden sm:block w-px h-8 bg-slate-200 dark:bg-slate-700" />
                                                 <div>
-                                                    <p className="text-[12px] text-slate-400 font-semibold uppercase tracking-wider">Tracking</p>
+                                                    <p className="text-[14px] text-slate-400 font-semibold uppercase tracking-wider">Tracking</p>
                                                     <p className="text-[14px] font-bold text-slate-800 dark:text-slate-200">
-                                                        {order.carrierName}: <span className="font-mono text-[13px]">{order.trackingNumber}</span>
+                                                        {order.carrierName}: <span className="font-mono text-[14px]">{order.trackingNumber}</span>
                                                     </p>
                                                 </div>
                                             </>
                                         )}
                                     </div>
-                                    <span className={`px-3 py-1 border-2 border-ink text-[13px] font-black uppercase -rotate-2 shadow-[2px_2px_0_#111111] ${status.bg} ${status.text}`} style={{ fontStretch: "112%" }}>
+                                    <span className={`px-3 py-1 border border-line text-[14px] font-medium uppercase   ${status.bg} ${status.text}`} >
                                         {status.label}
                                     </span>
                                 </div>
 
                                 {/* Order Tracking Progress Timeline */}
                                 {["paid", "shipped", "delivered"].includes(order.status) && (
-                                    <div className="px-6 py-5 bg-slate-50/50 dark:bg-slate-800/20 border-b border-slate-100 dark:border-slate-700/80">
-                                        <div className="max-w-md mx-auto relative flex items-center justify-between text-[11px] sm:text-[12px] font-bold text-slate-400 dark:text-slate-500">
+                                    <div className="px-6 py-5 bg-slate-50/50 dark:bg-slate-800/20 border-b border-line">
+                                        <div className="max-w-md mx-auto relative flex items-center justify-between text-[14px] sm:text-[14px] font-bold text-slate-400 dark:text-slate-500">
                                             {/* Connector line */}
                                             <div className="absolute left-[15%] right-[15%] top-1/2 -translate-y-1/2 h-1 bg-slate-200 dark:bg-slate-700 -z-10 rounded-full overflow-hidden">
                                                 <div 
@@ -277,10 +279,10 @@ export default function Orders() {
                                             ].map((step, idx) => (
                                                 <div key={idx} className="flex flex-col items-center gap-1.5 px-2 relative z-10">
                                                     <div
-                                                        className={`w-7 h-7 flex items-center justify-center border-2 transition-all duration-300 ${
+                                                        className={`w-7 h-7 flex items-center justify-center border transition-all duration-300 ${
                                                             step.active
-                                                                ? "border-ink bg-sign text-ink rotate-[-4deg]"
-                                                                : "border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900"
+                                                                ? "border-line bg-sign text-ink "
+                                                                : "border-line  bg-white dark:bg-slate-900"
                                                         }`}
                                                         aria-hidden="true"
                                                     >
@@ -296,10 +298,10 @@ export default function Orders() {
                                 )}
 
                                 {/* Order items */}
-                                <div className="divide-y divide-slate-100 dark:divide-slate-700">
+                                <div className="divide-y divide-line">
                                     {order.items.map((item, idx) => (
                                         <div key={idx} className="flex items-center gap-4 px-6 py-4">
-                                            <div className="w-[56px] h-[70px] bg-slate-100 dark:bg-slate-900 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0">
+                                            <div className="w-[56px] h-[70px] bg-slate-100 dark:bg-slate-900 rounded-lg overflow-hidden border border-line shrink-0">
                                                 {item.imageUrl ? (
                                                     <img src={item.images && item.images.length > 0 ? item.images[0] : item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
                                                 ) : (
@@ -310,7 +312,7 @@ export default function Orders() {
                                             </div>
                                             <div className="flex-1 min-w-0">
                                                 <p className="text-[15px] font-semibold text-slate-900 dark:text-white truncate">{item.name}</p>
-                                                <p className="text-[13px] text-slate-500 dark:text-slate-400">{item.size ? `Size ${item.size} · ` : ""}Qty: {item.quantity} × ₹{Number(item.price || 0).toLocaleString("en-IN")}</p>
+                                                <p className="text-[14px] text-slate-500 dark:text-slate-400">{item.size ? `Size ${item.size} · ` : ""}Qty: {item.quantity} × ₹{Number(item.price || 0).toLocaleString("en-IN")}</p>
                                             </div>
                                             <p className="text-[15px] font-bold text-slate-900 dark:text-white shrink-0">
                                                 ₹{(item.price * item.quantity).toLocaleString("en-IN")}
@@ -320,7 +322,7 @@ export default function Orders() {
                                 </div>
 
                                 {/* Order actions */}
-                                <div className="flex flex-wrap items-center gap-3 px-5 sm:px-6 py-4 border-t-2 border-dashed border-slate-300 dark:border-slate-600">
+                                <div className="flex flex-wrap items-center gap-3 px-5 sm:px-6 py-4 border-t border-line">
                                     <button
                                         onClick={() => handleDownload(order)}
                                         type="button"
@@ -333,14 +335,14 @@ export default function Orders() {
                                         <>
                                             {!order.returnRejected && <button
                                                 onClick={() => openModal("return", order)}
-                                                className="inline-flex items-center gap-2 min-h-[44px] px-4 border-2 border-ink dark:border-slate-500 text-[14px] font-extrabold text-slate-900 dark:text-white hover:bg-sign hover:text-ink active:translate-y-px transition-colors"
+                                                className="inline-flex items-center gap-2 min-h-[44px] px-4 border border-line text-[14px] font-medium text-slate-900 dark:text-white hover:bg-sign hover:text-ink transition-colors"
                                             >
                                                 <HiOutlineReply className="w-4 h-4" />
                                                 Request Return
                                             </button>}
                                             {!order.exchangeRejected && <button
                                                 onClick={() => openModal("exchange", order)}
-                                                className="inline-flex items-center gap-2 min-h-[44px] px-4 border-2 border-ink dark:border-slate-500 text-[14px] font-extrabold text-slate-900 dark:text-white hover:bg-sign hover:text-ink active:translate-y-px transition-colors"
+                                                className="inline-flex items-center gap-2 min-h-[44px] px-4 border border-line text-[14px] font-medium text-slate-900 dark:text-white hover:bg-sign hover:text-ink transition-colors"
                                             >
                                                 <HiOutlineRefresh className="w-4 h-4" />
                                                 Request Exchange
@@ -350,20 +352,20 @@ export default function Orders() {
                                     {canCancel(order) && (
                                         <button
                                             onClick={() => handleCancelOrder(order._id)}
-                                            className="inline-flex items-center gap-2 min-h-[44px] px-4 border-2 border-hot dark:border-rose-400 text-[14px] font-extrabold text-hot dark:text-rose-400 hover:bg-hot hover:text-white active:translate-y-px transition-colors"
+                                            className="inline-flex items-center gap-2 min-h-[44px] px-4 border border-hot dark:border-rose-400 text-[14px] font-medium text-hot dark:text-rose-400 hover:bg-hot hover:text-white transition-colors"
                                         >
                                             <HiOutlineX className="w-4 h-4" />
                                             Cancel Order
                                         </button>
                                     )}
                                     {!canAct && ["return-requested", "exchange-requested"].includes(order.status) && (
-                                        <p className="text-[13px] text-amber-600 dark:text-amber-400 font-semibold">Your request is being processed</p>
+                                        <p className="text-[14px] text-slate-600 dark:text-slate-300 font-semibold">Your request is being processed</p>
                                     )}
                                     {order.status === "cancelled" && (
-                                        <p className="text-[13px] text-rose-500 font-semibold">This order has been cancelled{order.cancelReason ? `: ${order.cancelReason}` : ""}</p>
+                                        <p className="text-[14px] text-rose-500 font-semibold">This order has been cancelled{order.cancelReason ? `: ${order.cancelReason}` : ""}</p>
                                     )}
                                     {order.refund?.status && (
-                                        <p className={`text-[13px] font-semibold ${order.refund.status === "processed" ? "text-emerald" : order.refund.status === "failed" ? "text-rose-500" : "text-amber-600"}`}>
+                                        <p className={`text-[14px] font-semibold ${order.refund.status === "processed" ? "text-emerald" : order.refund.status === "failed" ? "text-rose-500" : "text-slate-600 dark:text-slate-300"}`}>
                                             {order.refund.status === "processed"
                                                 ? `Refund of ₹${Number(order.refund.amount || 0).toLocaleString("en-IN")} completed`
                                                 : order.refund.status === "failed"
@@ -372,7 +374,7 @@ export default function Orders() {
                                         </p>
                                     )}
                                     {order.exchangeItems?.length > 0 && ["exchange-requested", "exchanged"].includes(order.status) && (
-                                        <p className="text-[13px] text-slate-500 dark:text-slate-400 font-semibold w-full">
+                                        <p className="text-[14px] text-slate-500 dark:text-slate-400 font-semibold w-full">
                                             Exchange: {order.exchangeItems.map((x) => `${x.name} ${x.fromSize || ""} → ${x.toSize}`).join(", ")}
                                         </p>
                                     )}
@@ -415,7 +417,7 @@ export default function Orders() {
                             onClick={(e) => e.stopPropagation()}
                         >
                             <div className="flex items-center justify-between mb-6">
-                                <h3 className="text-[20px] font-extrabold text-slate-900 dark:text-white">
+                                <h3 className="text-[20px] font-medium text-slate-900 dark:text-white">
                                     Request {modal.type === "return" ? "Return" : "Exchange"}
                                 </h3>
                                 <button onClick={() => setModal(null)} className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
@@ -429,7 +431,7 @@ export default function Orders() {
                             </p>
                             {modal.type === "exchange" && (
                                 <div className="mb-5 space-y-3">
-                                    <p className="text-[13px] font-bold text-slate-500 uppercase tracking-wider">Choose new sizes</p>
+                                    <p className="text-[14px] font-bold text-slate-500 uppercase tracking-wider">Choose new sizes</p>
                                     {(modal.items || []).map((item) => {
                                         const product = exchangeProducts[item.productId];
                                         const sizes = (product?.sizes || []).filter((sz) => sz !== item.size);
@@ -439,7 +441,7 @@ export default function Orders() {
                                                 <select
                                                     value={exchangeSel[item._id] || ""}
                                                     onChange={(e) => setExchangeSel((prev) => ({ ...prev, [item._id]: e.target.value }))}
-                                                    className="border border-slate-200 dark:border-slate-600 rounded-lg px-2 py-1.5 text-[14px] bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                                                    className="border border-control rounded-lg px-2 py-1.5 text-[14px] bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                                                     disabled={!product || sizes.length === 0}
                                                 >
                                                     <option value="">{product === undefined ? "Loading…" : sizes.length ? "Keep" : "Not available"}</option>
@@ -458,12 +460,12 @@ export default function Orders() {
                                 onChange={(e) => setReason(e.target.value)}
                                 placeholder={modal.type === "return" ? "e.g. Size doesn't fit, damaged product..." : "e.g. Wrong size, prefer different color..."}
                                 rows={4}
-                                className="w-full border border-slate-200 dark:border-slate-600 rounded-xl p-4 text-[14px] text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-900 resize-none focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all mb-6"
+                                className="w-full border border-control rounded-xl p-4 text-[14px] text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-900 resize-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all mb-6"
                             />
                             <div className="flex gap-3">
                                 <button
                                     onClick={() => setModal(null)}
-                                    className="flex-1 py-3 rounded-xl border border-slate-200 dark:border-slate-600 text-[14px] font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                                    className="flex-1 py-3 rounded-xl border border-line text-[14px] font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
                                 >
                                     Cancel
                                 </button>

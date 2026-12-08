@@ -8,6 +8,7 @@ import API from "../services/api";
 import { motion, AnimatePresence } from "framer-motion";
 import { HiOutlineEye, HiOutlineEyeOff, HiOutlineArrowLeft, HiOutlineMail, HiOutlineLockClosed, HiOutlineUser, HiOutlineShieldCheck } from "react-icons/hi";
 import { GoogleLogin } from "@react-oauth/google";
+import usePageTitle from "../hooks/usePageTitle";
 
 const STEP_EMAIL = "email";
 const STEP_PASSWORD = "password";
@@ -17,6 +18,7 @@ const STEP_FORGOT_OTP = "forgot_otp";
 const STEP_RESET_PASSWORD = "reset_password";
 
 export default function Login() {
+    usePageTitle("Sign in");
     const [step, setStep] = useState(STEP_EMAIL);
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -293,7 +295,7 @@ export default function Login() {
         setEmailVerificationToken("");
     };
 
-    const inputClass = "w-full bg-white/[0.08] border-2 border-white/30 text-white text-[16px] px-5 py-4 pl-12 focus:outline-none focus:border-sign transition-colors placeholder:text-white/55";
+    const inputClass = "w-full bg-white/[0.08] border border-white/30 text-white text-[16px] px-5 py-4 pl-12 focus:outline-none focus:border-sign transition-colors placeholder:text-white/70";
 
     return (
         <main id="main-content" className="board min-h-screen relative flex items-center justify-center overflow-hidden py-12">
@@ -306,13 +308,13 @@ export default function Login() {
             >
                 {/* Logo */}
                 <div className="text-center mb-8">
-                    <Link to="/" className="inline-block" aria-label="Extract Menswear home">
+                    <Link to="/" className="inline-block" aria-label="EXTRACT Premium Wear home">
                         <Logo size="lg" />
                     </Link>
                 </div>
 
                 {/* Card */}
-                <div className="border-2 border-black bg-ink p-7 sm:p-9 shadow-[8px_8px_0_#ffffff]">
+                <div className="border border-line bg-ink p-7 sm:p-9">
                     <AnimatePresence mode="wait">
                         {/* ──────── STEP 1: EMAIL ──────── */}
                         {step === STEP_EMAIL && (
@@ -320,7 +322,7 @@ export default function Login() {
                                 className="flex flex-col gap-6"
                             >
                                 <div className="text-center">
-                                    <h1 className="text-[28px] sm:text-[32px] font-extrabold text-white tracking-tight mb-2">Welcome Back</h1>
+                                    <h1 className="text-[28px] sm:text-[32px] font-medium text-white tracking-tight mb-2">Welcome Back</h1>
                                     <p className="text-[16px] text-white/80">Sign in or create your account</p>
                                 </div>
 
@@ -340,17 +342,17 @@ export default function Login() {
                                 {/* Divider */}
                                 <div className="flex items-center gap-4">
                                     <div className="flex-1 h-px bg-white/10" />
-                                    <span className="text-[13px] text-white/70 font-semibold">or continue with email</span>
+                                    <span className="text-[14px] text-white/70 font-semibold">or continue with email</span>
                                     <div className="flex-1 h-px bg-white/10" />
                                 </div>
 
                                 {error && (
-                                    <div role="alert" className="bg-rose-500/15 border-2 border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
+                                    <div role="alert" className="bg-rose-500/15 border border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
                                 )}
 
                                 <form onSubmit={handleEmailContinue} className="flex flex-col gap-5">
                                     <div>
-                                        <label htmlFor="auth-email" className="block text-[14px] font-bold text-white/60 mb-2.5">Email address</label>
+                                        <label htmlFor="auth-email" className="block text-[14px] font-bold text-white/80 mb-2.5">Email address</label>
                                         <div className="relative">
                                             <HiOutlineMail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/70" />
                                             <input
@@ -375,8 +377,8 @@ export default function Login() {
                                     </button>
                                 </form>
 
-                                <p className="text-[12px] text-white/70 text-center mt-2 leading-relaxed">
-                                    By continuing, you agree to Extract's Terms of Use and Privacy Policy.
+                                <p className="text-[14px] text-white/70 text-center mt-2 leading-relaxed">
+                                    By continuing, you agree to EXTRACT's Terms of Use and Privacy Policy.
                                 </p>
                             </motion.div>
                         )}
@@ -390,19 +392,19 @@ export default function Login() {
                                     <button onClick={goBack} className="flex items-center gap-2 text-[14px] font-semibold text-white/70 hover:text-white/70 transition-colors mb-4 cursor-pointer">
                                         <HiOutlineArrowLeft className="w-4 h-4" /> Change email
                                     </button>
-                                    <h1 className="text-[28px] sm:text-[32px] font-extrabold text-white tracking-tight mb-2">
+                                    <h1 className="text-[28px] sm:text-[32px] font-medium text-white tracking-tight mb-2">
                                         Welcome back{userName ? `, ${userName.split(" ")[0]}` : ""}
                                     </h1>
                                     <p className="text-[15px] text-white/80"><span className="font-semibold text-white/70">{email}</span></p>
                                 </div>
 
                                 {error && (
-                                    <div role="alert" className="bg-rose-500/15 border-2 border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
+                                    <div role="alert" className="bg-rose-500/15 border border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
                                 )}
 
                                 <form onSubmit={handleLogin} className="flex flex-col gap-5">
                                                                    <div>
-                                        <label htmlFor="auth-password" className="block text-[14px] font-bold text-white/60 mb-2.5">Password</label>
+                                        <label htmlFor="auth-password" className="block text-[14px] font-bold text-white/80 mb-2.5">Password</label>
                                         <div className="relative">
                                             <HiOutlineLockClosed className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/70" />
                                             <input
@@ -416,7 +418,7 @@ export default function Login() {
                                                 placeholder="Enter your password"
                                                 className={inputClass + " pr-12"}
                                             />
-                                            <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-white/70 hover:text-white/60 transition-colors p-1 cursor-pointer">
+                                            <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-white/70 hover:text-white/80 transition-colors p-1 cursor-pointer">
                                                 {showPassword ? <HiOutlineEyeOff className="w-5 h-5" /> : <HiOutlineEye className="w-5 h-5" />}
                                             </button>
                                         </div>
@@ -425,7 +427,7 @@ export default function Login() {
                                                 type="button"
                                                 onClick={handleForgotPasswordRequest}
                                                 disabled={loading}
-                                                className="text-[13px] font-bold text-sign hover:underline underline-offset-4 transition-colors cursor-pointer"
+                                                className="text-[14px] font-bold text-sign hover:underline underline-offset-4 transition-colors cursor-pointer"
                                             >
                                                 Forgot password?
                                             </button>
@@ -452,7 +454,7 @@ export default function Login() {
                                         <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: "var(--blue)" }}>
                                             <HiOutlineShieldCheck className="w-5 h-5 text-white" />
                                         </div>
-                                        <h1 className="text-[28px] sm:text-[32px] font-extrabold text-white tracking-tight">Verify your email</h1>
+                                        <h1 className="text-[28px] sm:text-[32px] font-medium text-white tracking-tight">Verify your email</h1>
                                     </div>
                                     <p className="text-[15px] text-white/80 mt-2">
                                         We've sent a 6-digit code to <span className="font-semibold text-white/70">{email}</span>
@@ -460,12 +462,12 @@ export default function Login() {
                                 </div>
 
                                 {error && (
-                                    <div role="alert" className="bg-rose-500/15 border-2 border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
+                                    <div role="alert" className="bg-rose-500/15 border border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
                                 )}
 
                                 <form onSubmit={handleVerifyOtp} className="flex flex-col gap-5">
                                     <div>
-                                        <label className="block text-[14px] font-bold text-white/60 mb-3">Enter verification code</label>
+                                        <label className="block text-[14px] font-bold text-white/80 mb-3">Enter verification code</label>
                                         <div className="flex gap-2.5 justify-center" onPaste={handleOtpPaste}>
                                             {otp.map((digit, i) => (
                                                 <input
@@ -477,7 +479,7 @@ export default function Login() {
                                                     value={digit}
                                                     onChange={(e) => handleOtpChange(i, e.target.value)}
                                                     onKeyDown={(e) => handleOtpKeyDown(i, e)}
-                                                    className="w-12 h-14 sm:w-14 sm:h-16 text-center text-[22px] font-bold text-white bg-white/[0.08] border-2 border-white/30 focus:outline-none focus:border-sign transition-colors"
+                                                    className="w-12 h-14 sm:w-14 sm:h-16 text-center text-[22px] font-bold text-white bg-white/[0.08] border border-white/30 focus:outline-none focus:border-sign transition-colors"
                                                     autoFocus={i === 0}
                                                 />
                                             ))}
@@ -491,7 +493,7 @@ export default function Login() {
                                 </form>
 
                                 <div className="text-center">
-                                    <p className="text-[13px] text-white/70">
+                                    <p className="text-[14px] text-white/70">
                                         Didn't receive the code?{" "}
                                         {resendCooldown > 0 ? (
                                             <span className="text-white/70 font-semibold">Resend in {resendCooldown}s</span>
@@ -518,7 +520,7 @@ export default function Login() {
                                     <button onClick={goBack} className="flex items-center gap-2 text-[14px] font-semibold text-white/70 hover:text-white/70 transition-colors mb-4 cursor-pointer">
                                         <HiOutlineArrowLeft className="w-4 h-4" /> Change email
                                     </button>
-                                    <h1 className="text-[28px] sm:text-[32px] font-extrabold text-white tracking-tight mb-2">Create your account</h1>
+                                    <h1 className="text-[28px] sm:text-[32px] font-medium text-white tracking-tight mb-2">Create your account</h1>
                                     <div className="flex items-center gap-2 mt-1">
                                         <HiOutlineShieldCheck className="w-4 h-4 text-emerald-400" />
                                         <p className="text-[14px] text-emerald-400 font-semibold">{email} verified</p>
@@ -526,12 +528,12 @@ export default function Login() {
                                 </div>
 
                                 {error && (
-                                    <div role="alert" className="bg-rose-500/15 border-2 border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
+                                    <div role="alert" className="bg-rose-500/15 border border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
                                 )}
 
                                 <form onSubmit={handleCreate} className="flex flex-col gap-5">
                                     <div>
-                                        <label htmlFor="auth-name" className="block text-[14px] font-bold text-white/60 mb-2.5">Your name</label>
+                                        <label htmlFor="auth-name" className="block text-[14px] font-bold text-white/80 mb-2.5">Your name</label>
                                         <div className="relative">
                                             <HiOutlineUser className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/70" />
                                             <input id="auth-name" type="text" value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" autoFocus placeholder="First and last name"
@@ -539,16 +541,16 @@ export default function Login() {
                                         </div>
                                     </div>
                                     <div>
-                                        <label htmlFor="create-password" className="block text-[14px] font-bold text-white/60 mb-2.5">Create password</label>
+                                        <label htmlFor="create-password" className="block text-[14px] font-bold text-white/80 mb-2.5">Create password</label>
                                         <div className="relative">
                                             <HiOutlineLockClosed className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/70" />
                                             <input id="create-password" type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="new-password" placeholder="At least 6 characters"
                                                 className={inputClass + " pr-12"} />
-                                            <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-white/70 hover:text-white/60 transition-colors p-1 cursor-pointer">
+                                            <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-white/70 hover:text-white/80 transition-colors p-1 cursor-pointer">
                                                 {showPassword ? <HiOutlineEyeOff className="w-5 h-5" /> : <HiOutlineEye className="w-5 h-5" />}
                                             </button>
                                         </div>
-                                        <p className="text-[12px] text-white/70 mt-2">Must be at least 6 characters</p>
+                                        <p className="text-[14px] text-white/70 mt-2">Must be at least 6 characters</p>
                                     </div>
                                     <button type="submit" disabled={loading}
                                         className="btn-buy w-full text-[16px] py-4 mt-1">
@@ -571,7 +573,7 @@ export default function Login() {
                                         <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: "var(--blue)" }}>
                                             <HiOutlineShieldCheck className="w-5 h-5 text-white" />
                                         </div>
-                                        <h1 className="text-[28px] sm:text-[32px] font-extrabold text-white tracking-tight">Verify Reset Code</h1>
+                                        <h1 className="text-[28px] sm:text-[32px] font-medium text-white tracking-tight">Verify Reset Code</h1>
                                     </div>
                                     <p className="text-[15px] text-white/80 mt-2">
                                         We've sent a 6-digit verification code to <span className="font-semibold text-white/70">{email}</span>
@@ -579,12 +581,12 @@ export default function Login() {
                                 </div>
 
                                 {error && (
-                                    <div role="alert" className="bg-rose-500/15 border-2 border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
+                                    <div role="alert" className="bg-rose-500/15 border border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
                                 )}
 
                                 <form onSubmit={handleVerifyForgotOtp} className="flex flex-col gap-5">
                                     <div>
-                                        <label className="block text-[14px] font-bold text-white/60 mb-3">Enter reset code</label>
+                                        <label className="block text-[14px] font-bold text-white/80 mb-3">Enter reset code</label>
                                         <div className="flex gap-2.5 justify-center" onPaste={handleOtpPaste}>
                                             {otp.map((digit, i) => (
                                                 <input
@@ -596,7 +598,7 @@ export default function Login() {
                                                     value={digit}
                                                     onChange={(e) => handleOtpChange(i, e.target.value)}
                                                     onKeyDown={(e) => handleOtpKeyDown(i, e)}
-                                                    className="w-12 h-14 sm:w-14 sm:h-16 text-center text-[22px] font-bold text-white bg-white/[0.08] border-2 border-white/30 focus:outline-none focus:border-sign transition-colors"
+                                                    className="w-12 h-14 sm:w-14 sm:h-16 text-center text-[22px] font-bold text-white bg-white/[0.08] border border-white/30 focus:outline-none focus:border-sign transition-colors"
                                                     autoFocus={i === 0}
                                                 />
                                             ))}
@@ -610,7 +612,7 @@ export default function Login() {
                                 </form>
 
                                 <div className="text-center">
-                                    <p className="text-[13px] text-white/70">
+                                    <p className="text-[14px] text-white/70">
                                         Didn't receive the code?{" "}
                                         {resendCooldown > 0 ? (
                                             <span className="text-white/70 font-semibold">Resend in {resendCooldown}s</span>
@@ -637,7 +639,7 @@ export default function Login() {
                                     <button onClick={goBack} className="flex items-center gap-2 text-[14px] font-semibold text-white/70 hover:text-white/70 transition-colors mb-4 cursor-pointer">
                                         <HiOutlineArrowLeft className="w-4 h-4" /> Cancel reset
                                     </button>
-                                    <h1 className="text-[28px] sm:text-[32px] font-extrabold text-white tracking-tight mb-2">Set New Password</h1>
+                                    <h1 className="text-[28px] sm:text-[32px] font-medium text-white tracking-tight mb-2">Set New Password</h1>
                                     <div className="flex items-center gap-2 mt-1">
                                         <HiOutlineShieldCheck className="w-4 h-4 text-emerald-400" />
                                         <p className="text-[14px] text-emerald-400 font-semibold">{email} verified</p>
@@ -645,28 +647,28 @@ export default function Login() {
                                 </div>
 
                                 {error && (
-                                    <div role="alert" className="bg-rose-500/15 border-2 border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
+                                    <div role="alert" className="bg-rose-500/15 border border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
                                 )}
 
                                 <form onSubmit={handleResetPasswordSubmit} className="flex flex-col gap-5">
                                     <div>
-                                        <label htmlFor="reset-new-password" className="block text-[14px] font-bold text-white/60 mb-2.5">New password</label>
+                                        <label htmlFor="reset-new-password" className="block text-[14px] font-bold text-white/80 mb-2.5">New password</label>
                                         <div className="relative">
                                             <HiOutlineLockClosed className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/70" />
                                             <input id="reset-new-password" type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="new-password" placeholder="At least 6 characters"
                                                 className={inputClass + " pr-12"} />
-                                            <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-white/70 hover:text-white/60 transition-colors p-1 cursor-pointer">
+                                            <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-white/70 hover:text-white/80 transition-colors p-1 cursor-pointer">
                                                 {showPassword ? <HiOutlineEyeOff className="w-5 h-5" /> : <HiOutlineEye className="w-5 h-5" />}
                                             </button>
                                         </div>
                                     </div>
                                     <div>
-                                        <label htmlFor="reset-confirm-password" className="block text-[14px] font-bold text-white/60 mb-2.5">Confirm password</label>
+                                        <label htmlFor="reset-confirm-password" className="block text-[14px] font-bold text-white/80 mb-2.5">Confirm password</label>
                                         <div className="relative">
                                             <HiOutlineLockClosed className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/70" />
                                             <input id="reset-confirm-password" type={showConfirmPassword ? "text" : "password"} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required autoComplete="new-password" placeholder="Confirm your new password"
                                                 className={inputClass + " pr-12"} />
-                                            <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-white/70 hover:text-white/60 transition-colors p-1 cursor-pointer">
+                                            <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-white/70 hover:text-white/80 transition-colors p-1 cursor-pointer">
                                                 {showConfirmPassword ? <HiOutlineEyeOff className="w-5 h-5" /> : <HiOutlineEye className="w-5 h-5" />}
                                             </button>
                                         </div>

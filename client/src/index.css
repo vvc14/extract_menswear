@@ -1,111 +1,135 @@
 @import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource-variable/newsreader/opsz.css";
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* EXTRACT signboard design system, black and white edition. The reason for each choice is in DESIGN.md.
-   Token names (--blue, --yellow) are kept from the colour edition: --blue is the black board, --yellow the white plate. */
+/* EXTRACT tailoring edition: warm ivory and ink, a serif for headings, hairline rules, no hard shadows or tilts.
+   Modelled on how premium menswear houses present clothes: the product and the type do the work, the chrome stays quiet.
+   Token names (--blue, --yellow) are kept from earlier editions so every component picks the new values up. */
 
 :root {
-  --blue: #111111;
+  --blue: #1c1a17;
   --blue-deep: #000000;
-  --yellow: #ffffff;
-  --yellow-press: #e6e6e6;
-  --red: #b3362c;
-  --red-edge: #5a5a5a;
-  --ink: #111111;
+  --yellow: #1c1a17;
+  --yellow-press: #3a3732;
+  --red: #9c2a21;
+  --red-edge: transparent;
+  --ink: #1c1a17;
 
-  --page: #ffffff;
-  --page-alt: #f4f4f4;
+  --page: #f7f5f0;
+  --page-alt: #efebe3;
   --surface: #ffffff;
-  --line: #111111;
+  --line: #e6e1d7;
+  --line-strong: #1c1a17;
+  /* form fields keep a 3:1 edge so they read as places to type */
+  --control: #8a847a;
 
-  /* accent = the colour that marks the key moment in each theme */
-  --accent: #111111;
+  --accent: #1c1a17;
   --accent-strong: #000000;
-  --accent-soft: #ededed;
-  --hard-shadow: #111111;
-  --focus: #111111;
+  --accent-soft: #ebe6dc;
+  --hard-shadow: transparent;
+  --focus: #1c1a17;
+
+  /* buttons have their own pair so the header's colour swap never touches them */
+  --btn-bg: #1c1a17;
+  --btn-fg: #f7f5f0;
+  --btn-hover: #000000;
 }
 
 .dark {
-  --page: #0b0b0b;
-  --page-alt: #121212;
-  --surface: #1a1a1a;
-  --line: #3a3a3a;
+  --page: #12110f;
+  --page-alt: #1a1916;
+  --surface: #1f1d1a;
+  --line: #2c2925;
+  --line-strong: #ece8e1;
+  --control: #7a746c;
+  --yellow: #ece8e1;
+  --yellow-press: #d6d1c8;
 
-  /* white is the key-moment colour on the dark page */
-  --accent: #ffffff;
-  --accent-strong: #e6e6e6;
-  --accent-soft: rgba(255, 255, 255, 0.1);
-  --hard-shadow: #000000;
-  --focus: #ffffff;
+  --accent: #ece8e1;
+  --accent-strong: #ffffff;
+  --accent-soft: rgba(236, 232, 225, 0.08);
+  --focus: #ece8e1;
+
+  --btn-bg: #ece8e1;
+  --btn-fg: #12110f;
+  --btn-hover: #ffffff;
 }
 
 @theme {
-  --font-sans: "Archivo Variable", "Arial Narrow", system-ui, sans-serif;
-  --font-serif: "Archivo Variable", system-ui, sans-serif;
+  --font-sans: "Archivo Variable", "Helvetica Neue", system-ui, sans-serif;
+  --font-serif: "Newsreader Variable", Georgia, "Times New Roman", serif;
 
   /* brand */
-  --color-primary: #111111;
+  --color-primary: #1c1a17;
   --color-primary-dark: #000000;
-  --color-sign: #ffffff;
-  --color-hot: #b3362c;
-  --color-ink: #111111;
-  --color-night: #0b0b0b;
+  --color-sign: #f7f5f0;
+  --color-hot: #9c2a21;
+  --color-ink: #1c1a17;
+  --color-night: #12110f;
+
+  /* the two edges in the system: a soft hairline for structure, a readable edge for form fields */
+  --color-line: var(--line);
+  --color-control: var(--control);
 
   /* legacy accent name kept so existing pages pick up the new accent */
   --color-gold: var(--accent);
   --color-amber: var(--accent);
 
-  /* neutral greys (light-theme values; dark overrides below) */
-  --color-slate-50: #f4f4f4;
-  --color-slate-100: #ebebeb;
-  --color-slate-200: #dcdcdc;
-  --color-slate-300: #bdbdbd;
-  --color-slate-400: #6a6a6a;
-  --color-slate-500: #5c5c5c;
-  --color-slate-600: #474747;
-  --color-slate-700: #333333;
-  --color-slate-800: #1f1f1f;
-  --color-slate-900: #111111;
-  --color-slate-950: #0b0b0b;
+  /* warm neutrals (light-theme values; dark overrides below). 400-600 are text greys and stay at 7:1 or more on ivory */
+  --color-slate-50: #f2efe8;
+  --color-slate-100: #ebe6dc;
+  --color-slate-200: #ddd7cb;
+  --color-slate-300: #c9c2b4;
+  --color-slate-400: #4d4943;
+  --color-slate-500: #4d4943;
+  --color-slate-600: #45413b;
+  --color-slate-700: #34312c;
+  --color-slate-800: #24221e;
+  --color-slate-900: #1c1a17;
+  --color-slate-950: #12110f;
 
   /* sale / danger uses the sign red */
   --color-rose-50: #fdeceb;
   --color-rose-100: #fad6d4;
   --color-rose-400: #ef5d55;
-  --color-rose-500: #b3362c;
-  --color-rose-600: #962d24;
+  --color-rose-500: #9c2a21;
+  --color-rose-600: #84241c;
+  --color-emerald-600: #14532d;
+  --color-orange-700: #8a3b0a;
+  --color-emerald-700: #14532d;
 
   --color-emerald: #111111; /* success = ink; colour is kept for sales only */
 
-  /* small radii: signs and tags have crisp corners */
-  --radius-sm: 0.125rem;
-  --radius-md: 0.25rem;
-  --radius-lg: 0.25rem;
-  --radius-xl: 0.375rem;
-  --radius-2xl: 0.5rem;
-  --radius-3xl: 0.75rem;
+  /* square corners, like a folded shirt box */
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+  --radius-3xl: 0;
 
-  /* elevation = hard offset, like a sticker lifted off the board */
-  --shadow-md: 3px 3px 0 0 rgb(17 17 17 / 0.9);
-  --shadow-lg: 4px 4px 0 0 rgb(17 17 17 / 0.95);
-  --shadow-xl: 6px 6px 0 0 rgb(17 17 17);
-  --shadow-2xl: 8px 8px 0 0 rgb(17 17 17);
+  /* elevation is soft and rare: only menus and dialogs float */
+  --shadow-sm: 0 1px 2px rgb(28 26 23 / 0.05);
+  --shadow-md: 0 2px 8px rgb(28 26 23 / 0.06);
+  --shadow-lg: 0 10px 30px rgb(28 26 23 / 0.08);
+  --shadow-xl: 0 16px 40px rgb(28 26 23 / 0.10);
+  --shadow-2xl: 0 24px 60px rgb(28 26 23 / 0.12);
 }
 
-/* Dark theme: lighten the text greys so they keep AA contrast on the night background */
+/* Dark theme: warm greys that reach 7:1 (easy reading for older eyes) on the night background */
 .dark {
-  --color-emerald: #ffffff;
-  --color-slate-200: #d4d4d4;
-  --color-slate-300: #c4c4c4;
-  --color-slate-400: #ababab;
-  --color-slate-500: #9a9a9a;
-  --color-slate-700: #333333;
-  --color-slate-800: #1f1f1f;
-  --color-slate-900: #161616;
-  --color-slate-950: #0b0b0b;
+  --color-emerald: #ece8e1;
+  --color-slate-200: #d9d4cb;
+  --color-slate-300: #cac4ba;
+  --color-slate-400: #c2bdb4;
+  --color-slate-500: #b8b2a8;
+  --color-rose-400: #ff8f86;
+  --color-slate-700: #34312c;
+  --color-slate-800: #24221e;
+  --color-slate-900: #1a1916;
+  --color-slate-950: #12110f;
 }
 
 /* ─── Base ─── */
@@ -150,27 +174,29 @@ body {
 }
 
 .dark body {
-  color: #ffffff;
+  color: #ece8e1;
 }
 
-/* Headings get the sign voice: slightly expanded and tight */
+/* Headings are set in the serif: the voice of a tailor's label, not a shop sign */
 @layer base {
   h1,
   h2,
   h3 {
-    font-stretch: 112%;
-    letter-spacing: -0.015em;
+    font-family: var(--font-serif);
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
   }
 }
 
 :focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
 }
 
 ::selection {
-  background: var(--yellow);
-  color: var(--ink);
+  background: var(--ink);
+  color: var(--page);
 }
 
 ::-webkit-scrollbar {
@@ -194,19 +220,19 @@ input[type="range"]::-webkit-slider-thumb {
   appearance: none;
   width: 20px;
   height: 20px;
-  border-radius: 2px;
-  background: var(--yellow);
+  border-radius: 999px;
+  background: var(--btn-bg);
   cursor: pointer;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--page);
 }
 
 input[type="range"]::-moz-range-thumb {
   width: 20px;
   height: 20px;
-  border-radius: 2px;
-  background: var(--yellow);
+  border-radius: 999px;
+  background: var(--btn-bg);
   cursor: pointer;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--page);
 }
 
 /* Component classes live in the components layer so Tailwind utilities (hidden, px-8...) can override them */
@@ -214,95 +240,75 @@ input[type="range"]::-moz-range-thumb {
 
 /* ─── Signboard type ─── */
 
-/* Poster headline: wide, black, uppercase. Used once per screen as the focal point. */
+/* Editorial headline: the serif at a large size, sentence case. Used once per screen as the focal point. */
 .display {
-  font-stretch: 125%;
-  font-weight: 900;
-  text-transform: uppercase;
-  line-height: 0.92;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  text-transform: none;
+  line-height: 1.04;
   letter-spacing: -0.02em;
 }
 
-/* The banner lettering: white with a grey offset edge. Only on the black board. */
+/* Lettering on the header and footer: same serif, no outline */
 .sign-type {
+  font-family: var(--font-serif);
   color: var(--yellow);
-  text-shadow:
-    2px 2px 0 var(--red-edge),
-    4px 4px 0 var(--red-edge);
+  text-shadow: none;
 }
 
+/* Wordmark: widely spaced serif capitals, the way a label is woven */
 .logo-word {
-  font-stretch: 125%;
-  font-weight: 900;
-  letter-spacing: -0.01em;
+  font-family: var(--font-serif);
+  font-weight: 500;
+  letter-spacing: 0.32em;
+  margin-right: -0.32em;
   color: var(--yellow);
-  text-shadow: 1.5px 1.5px 0 var(--red-edge), 2.5px 2.5px 0 var(--red-edge);
-  line-height: 0.95;
+  text-shadow: none;
+  line-height: 1;
 }
 
 .logo-tag {
-  font-stretch: 125%;
-  font-weight: 800;
-  color: #ffffff;
-  letter-spacing: 0.18em;
-  margin-top: 3px;
+  font-weight: 500;
+  color: var(--yellow);
+  letter-spacing: 0.3em;
+  margin-top: 5px;
 }
 
-/* Label above section headings: an inverted strip, ink on light pages, white on dark */
+/* Label above section headings: small spaced capitals in the text grey */
 .section-label {
   display: inline-block;
-  font-size: 0.8125rem;
-  font-weight: 800;
-  font-stretch: 112%;
+  font-size: 0.875rem;
+  font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--yellow);
-  background: var(--ink);
-  padding: 0.15rem 0.5rem;
+  letter-spacing: 0.2em;
+  color: var(--color-slate-500);
   margin-bottom: 1rem;
-  transform: rotate(-1.5deg);
 }
 
-.dark .section-label {
-  color: var(--ink);
-  background: #ffffff;
-}
-
-/* Price sticker: the one thing a shopper scans for */
+/* Price: plain figures, set a touch heavier than the name */
 .price-tag {
   display: inline-flex;
   align-items: baseline;
-  gap: 0.25rem;
-  background: var(--yellow);
-  color: var(--ink);
-  font-weight: 900;
-  font-stretch: 112%;
-  padding: 0.1rem 0.45rem;
-  border: 2px solid var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
+  gap: 0.35rem;
+  color: inherit;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   line-height: 1.25;
 }
 
-.dark .price-tag {
-  border-color: #000;
-  box-shadow: 2px 2px 0 #000;
-}
-
-/* Discount stamp */
+/* Discount label: a small flat oxblood tag */
 .stamp {
   display: inline-block;
   background: var(--red);
   color: #ffffff;
-  font-weight: 900;
-  font-stretch: 112%;
+  font-size: 0.875rem;
+  font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.02em;
-  padding: 0.2rem 0.5rem;
-  transform: rotate(-3deg);
-  box-shadow: 2px 2px 0 var(--ink);
+  letter-spacing: 0.12em;
+  padding: 0.2rem 0.55rem;
 }
 
-/* ─── Buttons: pressable sign plates ─── */
+/* ─── Buttons: flat, square, spaced capitals ─── */
 
 .btn-buy,
 .btn-primary,
@@ -311,66 +317,28 @@ input[type="range"]::-moz-range-thumb {
   align-items: center;
   justify-content: center;
   gap: 0.6rem;
-  font-size: 0.9375rem;
-  font-weight: 800;
-  font-stretch: 110%;
-  padding: 0.8rem 1.75rem;
-  min-height: 44px;
-  border-radius: 0.25rem;
-  border: 2px solid var(--ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  padding: 0.95rem 2rem;
+  min-height: 48px;
+  border-radius: 0;
+  border: 1px solid var(--btn-bg);
   cursor: pointer;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
-/* White plate: the purchase action */
-.btn-buy {
-  background: var(--yellow);
-  color: var(--ink);
-  box-shadow: 4px 4px 0 var(--hard-shadow);
-}
-
-.btn-buy:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: 5px 5px 0 var(--hard-shadow);
-}
-
-.btn-buy:active {
-  transform: translate(3px, 3px);
-  box-shadow: 1px 1px 0 var(--hard-shadow);
-  background: var(--yellow-press);
-}
-
-.dark .btn-buy {
-  border-color: #000;
-}
-
-/* Black plate: the default action */
+.btn-buy,
 .btn-primary {
-  background: var(--blue);
-  color: #ffffff;
-  box-shadow: 4px 4px 0 var(--hard-shadow);
+  background: var(--btn-bg);
+  color: var(--btn-fg);
 }
 
+.btn-buy:hover,
 .btn-primary:hover {
-  background: var(--blue-deep);
-  transform: translate(-1px, -1px);
-  box-shadow: 5px 5px 0 var(--hard-shadow);
-}
-
-.btn-primary:active {
-  transform: translate(3px, 3px);
-  box-shadow: 1px 1px 0 var(--hard-shadow);
-}
-
-/* on the dark page a black plate disappears, so the default action turns white */
-html.dark .btn-primary {
-  background: var(--yellow);
-  color: var(--ink);
-  border-color: #000;
-}
-
-html.dark .btn-primary:hover {
-  background: var(--yellow);
+  background: var(--btn-hover);
+  border-color: var(--btn-hover);
 }
 
 .btn-outline {
@@ -380,37 +348,27 @@ html.dark .btn-primary:hover {
 }
 
 .btn-outline:hover {
-  background: var(--accent-soft);
-}
-
-.btn-outline:active {
-  transform: translate(1px, 1px);
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  border-color: var(--btn-bg);
 }
 
 .btn-buy:disabled,
 .btn-primary:disabled,
 .btn-outline:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: not-allowed !important;
-  transform: none;
-  box-shadow: none;
 }
 
 /* ─── Cards ─── */
 
-/* Hover lifts the card off the board with a hard shadow; border goes to ink so the edge reads */
+/* Hover only firms up the hairline; the photograph does the talking */
 .card-hover {
-  transition: box-shadow 0.18s ease, transform 0.18s ease, border-color 0.18s;
+  transition: border-color 0.25s ease;
 }
 
 .card-hover:hover {
-  transform: translate(-3px, -3px);
-  box-shadow: 6px 6px 0 var(--hard-shadow);
   border-color: var(--line);
-}
-
-.dark .card-hover:hover {
-  border-color: var(--yellow);
 }
 
 /* ─── Ticker (announcement strip). Runs on a loop, so it has a pause control and honours reduced motion ─── */
@@ -477,34 +435,30 @@ html.dark .btn-primary:hover {
   color: var(--accent);
 }
 
-/* Board: the black surface used for hero, nav and footer */
+/* Board: the surface used for hero, nav and footer. Written for white-on-dark; light mode swaps it below. */
 .board {
   background-color: var(--blue);
-  color: #ffffff;
+  color: #ece8e1;
 }
 
-/* Light mode: the board is a white sign with black lettering, so the two themes differ from the first screen.
-   Swapping white and ink inside it flips every white utility, plate and lettering at once. */
+/* Light mode: the board is ivory with ink lettering. Swapping white and ink inside it flips every
+   white utility and plate at once, so components written for the dark board need no light variants. */
 :root:not(.dark) .board {
-  background-color: #ffffff;
+  background-color: var(--page);
   color: var(--ink);
 }
 
 :root:not(.dark) .board > * {
-  --color-white: #111111;
-  --color-ink: #ffffff;
-  --color-sign: #111111;
-  --yellow: #111111;
-  --yellow-press: #333333;
-  --ink: #ffffff;
-}
-
-:root:not(.dark) .board .logo-tag {
-  color: #111111;
+  --color-white: #1c1a17;
+  --color-ink: #f7f5f0;
+  --color-sign: #1c1a17;
+  --yellow: #1c1a17;
+  --yellow-press: #3a3732;
+  --ink: #f7f5f0;
 }
 
 .dark .board {
-  background-color: #161616;
+  background-color: #12110f;
 }
 
 /* ─── Skip Link ─── */
@@ -512,12 +466,12 @@ html.dark .btn-primary:hover {
   position: absolute;
   top: -48px;
   left: 0;
-  background: var(--yellow);
-  color: var(--ink);
+  background: var(--btn-bg);
+  color: var(--btn-fg);
   padding: 10px 16px;
   z-index: 100;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 500;
   transition: top 0.2s;
 }
 
@@ -600,7 +554,7 @@ html.dark .btn-primary:hover {
 .divider-gold::after {
   content: '';
   flex: 1;
-  height: 2px;
+  height: 1px;
   background: currentColor;
 }
 
@@ -629,100 +583,43 @@ html.dark .btn-primary:hover {
 }
 
 /* ═════════════════════════════════════════════════════
-   SHOP-FLOOR MOTIFS
-   Every page borrows one object from the real counter on NTR Road, so the site
-   reads as this shop and not a template: swing tags (prices), the clothing rail
-   (stock), the printed bill (money), the rolling shutter (closed / missing),
-   the tailor's tape (sizes). React wrappers live in components/brand/.
+   SHOP OBJECTS, QUIETED
+   Earlier editions drew the counter on NTR Road literally (swing tags on strings, a chrome rail,
+   a torn bill, a rolling shutter, screws). The class names stay so every page keeps working,
+   but each now renders as a plain, well-made surface: a hairline card, a rule, a calm panel.
    ═════════════════════════════════════════════════════ */
 
-/* Swing tag: card with clipped top corners and a punched eyelet.
-   The outline and hard shadow come from drop-shadow on the wrapper, because a
-   clip-path would cut a normal border off the angled corners. */
+/* Tag: a plain filled card, no frame */
 .hang-tag-wrap {
-  --tag-line: var(--ink);
-  /* string length; raise it (style={{ "--string": "80px" }}) to hang a tag lower off the same rail */
-  --string: 40px;
+  --tag-line: var(--line);
+  --string: 0px;
   position: relative;
   display: block;
-  padding-top: calc(var(--string) - 14px);
-  filter:
-    drop-shadow(2px 0 0 var(--tag-line)) drop-shadow(-2px 0 0 var(--tag-line))
-    drop-shadow(0 2px 0 var(--tag-line)) drop-shadow(0 -2px 0 var(--tag-line))
-    drop-shadow(5px 5px 0 var(--hard-shadow));
-  transform-origin: 50% 0;
-  transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
-}
-
-.dark .hang-tag-wrap {
-  --tag-line: #000;
-}
-
-/* the string the tag hangs from */
-.hang-tag-wrap::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 0;
-  width: 2px;
-  height: var(--string);
-  margin-left: -1px;
-  background: var(--tag-line);
-  z-index: 2;
 }
 
 .hang-tag {
   position: relative;
-  clip-path: polygon(26% 0, 74% 0, 100% 34px, 100% 100%, 0 100%, 0 34px);
-  padding: 44px 1.25rem 1.25rem;
+  background-color: var(--surface);
+  padding: 1.5rem 1.25rem 1.25rem;
 }
 
-/* eyelet */
-.hang-tag::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 12px;
-  width: 16px;
-  height: 16px;
-  margin-left: -8px;
-  border-radius: 999px;
-  /* set --tag-hole to whatever the tag hangs in front of */
-  background: var(--tag-hole, var(--page));
-  box-shadow: inset 0 0 0 3px var(--tag-line, var(--ink));
+a.hang-tag-wrap .hang-tag {
+  transition: box-shadow 0.25s ease;
 }
 
-a.hang-tag-wrap:hover,
-.hang-tag-wrap.swing:hover {
-  transform: rotate(-3deg);
+a.hang-tag-wrap:hover .hang-tag {
+  box-shadow: var(--shadow-lg);
 }
 
-a.hang-tag-wrap:active {
-  transform: rotate(1deg) translateY(2px);
-}
-
-/* Clothing rail: a chrome rod with ink ends, products hang off it */
+/* Rail: a single hairline; the hangers are not drawn */
 .rail-rod {
-  height: 12px;
-  border: 2px solid var(--ink);
-  border-radius: 999px;
-  background: linear-gradient(180deg, #ffffff 0%, #cfcfcf 45%, #8f8f8f 100%);
-  box-shadow: 0 4px 0 rgb(17 17 17 / 0.35);
+  height: 1px;
+  background: var(--line);
 }
 
-.dark .rail-rod {
-  border-color: #000;
-}
-
-/* Rail with three hangers, sized from the column width so the rod always runs through the hook.
-   Hanger viewBox units: hook curl at y 14, shoulders end at y 66. */
 .hang-rail {
   --pad: 4px;
   --gap: 8px;
-  --rod: 9px;
-  --col: calc((100cqw - 2 * var(--pad) - 2 * var(--gap)) / 3);
-  --unit: calc(var(--col) * 0.8 / 120); /* one hanger viewBox unit */
-  container-type: inline-size;
   position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -732,158 +629,76 @@ a.hang-tag-wrap:active {
 
 @media (min-width: 640px) {
   .hang-rail {
-    --pad: 24px;
+    --pad: 0px;
     --gap: 24px;
-    --rod: 12px;
   }
 }
 
-.hang-rail > .rail-rod {
-  position: absolute;
-  inset-inline: 0;
-  top: calc(var(--unit) * 14 - var(--rod) / 2);
-  height: var(--rod);
-  z-index: 0;
-}
-
+.hang-rail > .rail-rod,
 .hang-rail .hanger {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: calc(var(--col) * 0.8);
-  height: auto;
-  margin-inline: auto;
+  display: none;
 }
 
-/* the garment covers the hanger's bottom bar, the way a shirt does */
 .hang-rail .hung {
   position: relative;
-  z-index: 2;
-  margin-top: calc(var(--unit) * -16);
 }
 
-/* Printed bill: zigzag tear on top and bottom (mask), paper stays readable in both themes */
-/* outline traced with drop-shadows so it follows the torn edge (a border would be masked away) */
+/* Bill: a plain filled panel, no frame */
 .receipt-wrap {
-  --paper-line: var(--ink);
-  filter:
-    drop-shadow(1.5px 0 0 var(--paper-line)) drop-shadow(-1.5px 0 0 var(--paper-line))
-    drop-shadow(0 1.5px 0 var(--paper-line)) drop-shadow(0 -1.5px 0 var(--paper-line))
-    drop-shadow(5px 5px 0 var(--hard-shadow));
-}
-
-.dark .receipt-wrap {
-  --paper-line: #000;
+  --paper-line: var(--line);
 }
 
 .receipt {
-  --z: 9px;
   background: var(--surface);
-  padding: calc(var(--z) + 1.5rem) 1.5rem calc(var(--z) + 1.5rem);
-  -webkit-mask:
-    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / calc(2 * var(--z)) 51% repeat-x,
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(2 * var(--z)) 51% repeat-x;
-  mask:
-    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / calc(2 * var(--z)) 51% repeat-x,
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(2 * var(--z)) 51% repeat-x;
+  padding: 1.75rem 1.5rem;
 }
 
-/* dotted rule between bill lines */
 .receipt-rule {
   border: 0;
-  border-top: 2px dashed var(--color-slate-300);
+  border-top: 1px solid var(--line);
   margin: 0.9rem 0;
 }
 
-/* Rolling shutter: the shop is shut on pages that do not exist */
+/* Closed / missing pages: a calm stone panel */
 .shutter {
-  background:
-    repeating-linear-gradient(180deg,
-      #c8c8c8 0 14px,
-      #9e9e9e 14px 16px,
-      #e5e5e5 16px 18px);
-  border-left: 10px solid #5f5f5f;
-  border-right: 10px solid #5f5f5f;
+  background: var(--page-alt);
+  border: 0;
 }
 
-/* colour of a slat, for tags hung in front of the shutter (their eyelet shows it) */
 :root {
-  --shutter-slat: #c8c8c8;
+  --shutter-slat: var(--page-alt);
 }
 
-.dark {
-  --shutter-slat: #3a3a3a;
-}
-
-.dark .shutter {
-  background:
-    repeating-linear-gradient(180deg,
-      #3a3a3a 0 14px,
-      #242424 14px 16px,
-      #4a4a4a 16px 18px);
-  border-color: #1a1a1a;
-}
-
-/* Tailor's tape: white band with inch ticks, used on the size guide */
+/* Size guide ruler: fine ticks on a hairline */
 .tape {
-  height: 44px;
-  background-color: var(--yellow);
+  height: 28px;
+  background-color: transparent;
   background-image:
-    repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 48px),
-    repeating-linear-gradient(90deg, var(--ink) 0 1px, transparent 1px 12px);
-  background-size: 100% 20px, 100% 11px;
+    repeating-linear-gradient(90deg, var(--line-strong) 0 1px, transparent 1px 48px),
+    repeating-linear-gradient(90deg, var(--color-slate-300) 0 1px, transparent 1px 12px);
+  background-size: 100% 14px, 100% 7px;
   background-repeat: repeat-x;
-  background-position: 0 0, 0 0;
-  border-top: 2px solid var(--ink);
-  border-bottom: 2px solid var(--ink);
+  background-position: 0 100%, 0 100%;
+  border-bottom: 1px solid var(--line-strong);
 }
 
-/* Bolted sign frame: four screw heads in the corners of a board panel */
 .bolted {
   position: relative;
 }
 
-.bolted::before,
-.bolted::after {
-  content: "";
-  position: absolute;
-  top: 10px;
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  background: radial-gradient(circle at 35% 35%, #ffffff, #9e9e9e 60%, #5f5f5f);
-  box-shadow: 0 0 0 1.5px var(--ink);
-}
-
-.bolted::before {
-  left: 10px;
-}
-
-.bolted::after {
-  right: 10px;
-}
-
-/* gentle settle-in swing for things that hang (MOTION 2: draws the eye once, then stops) */
-@keyframes hang-settle {
-  0% { transform: rotate(7deg); }
-  35% { transform: rotate(-4deg); }
-  65% { transform: rotate(2deg); }
-  100% { transform: rotate(0deg); }
-}
-
+/* nothing hangs, so nothing swings */
 .hang-settle {
-  transform-origin: 50% 0;
-  animation: hang-settle 1.1s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+  animation: none;
 }
 
-/* page-top buffer bar: a white strip with an ink edge, sliding while the shop waits on the server */
+/* page-top loading line: thin ink rule that slides while the shop waits on the server */
 .loading-bar {
   position: fixed;
   inset: 0 0 auto 0;
   z-index: 100;
-  height: 4px;
+  height: 2px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--yellow) 30%, transparent);
+  background: transparent;
   pointer-events: none;
 }
 
@@ -891,8 +706,7 @@ a.hang-tag-wrap:active {
   position: absolute;
   inset: 0 auto 0 0;
   width: 40%;
-  background: var(--yellow);
-  box-shadow: 0 1px 0 var(--ink);
+  background: var(--accent);
   animation: loading-slide 1.1s cubic-bezier(0.45, 0, 0.3, 1) infinite;
 }
 
@@ -945,4 +759,36 @@ select:disabled {
     width: 100%;
     animation: none !important;
   }
+}
+
+/* Bigger tap area for small links and icons that sit inside tight bars (breadcrumbs, the ticker),
+   so a thumb can hit them without the bar growing. */
+.tap {
+  position: relative;
+}
+.tap::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+
+/* Placeholder hints dark enough to read (4.5:1); a field's own placeholder: class still wins */
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-slate-500);
+  opacity: 1;
+}
+
+/* Form fields: a readable edge (3:1) wherever a field uses the soft hairline, ink when focused.
+   Unlayered on purpose so it wins over the border-line utility; error colours (border-hot) are untouched. */
+:is(input, select, textarea):is(.border-line, .border-control):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  border-color: var(--control);
+}
+
+:is(input, select, textarea):is(.border-line, .border-control):focus {
+  border-color: var(--focus);
 }

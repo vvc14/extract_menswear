@@ -16,8 +16,11 @@ import Receipt, { ReceiptHead, ReceiptLine, ReceiptRule } from "../components/br
 import Hanger from "../components/brand/Hanger";
 import { motion, AnimatePresence } from "framer-motion";
 import { useConfirm } from "../context/ConfirmContext";
+import usePageTitle from "../hooks/usePageTitle";
+import { srcSetFor } from "../utils/imageSrcSet";
 
 export default function Cart() {
+    usePageTitle("Your bag");
     const items = useSelector((s) => s.cart.items);
     const user = useSelector((s) => s.auth.user);
     const dispatch = useDispatch();
@@ -380,9 +383,9 @@ export default function Cart() {
         }
     };
 
-    const inputClass = "w-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white text-[15px] px-4 py-2.5 outline-none focus:border-primary dark:focus:border-sign focus:shadow-[3px_3px_0_#111111] dark:focus:shadow-[3px_3px_0_#ffffff] transition-shadow";
-    const labelClass = "block text-[13px] font-extrabold text-slate-700 dark:text-slate-300 mb-1.5";
-    const hintClass = "text-[12px] text-slate-600 dark:text-slate-400 mt-1";
+    const inputClass = "w-full bg-white dark:bg-slate-900  text-slate-900 dark:text-white text-[15px] px-4 py-2.5 outline-none focus:border-primary dark:focus:border-sign   transition-shadow";
+    const labelClass = "block text-[14px] font-medium text-slate-700 dark:text-slate-300 mb-1.5";
+    const hintClass = "text-[14px] text-slate-600 dark:text-slate-400 mt-1";
     const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
     const total = subtotal - actualDiscount + shipping;
 
@@ -419,7 +422,7 @@ export default function Cart() {
                     </button>
                     <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">|</span>
                     <ol className="flex items-center gap-2 text-[15px]">
-                        <li><Link to="/" className="text-slate-600 dark:text-slate-400 hover:text-primary dark:hover:text-sign transition-colors">Home</Link></li>
+                        <li><Link to="/" className="text-slate-600 dark:text-slate-400 hover:text-primary dark:hover:text-sign transition-colors tap">Home</Link></li>
                         <li className="text-slate-300 dark:text-slate-600" aria-hidden="true">/</li>
                         <li className="text-slate-900 dark:text-white font-semibold" aria-current="page">Your bag</li>
                     </ol>
@@ -439,7 +442,7 @@ export default function Cart() {
                                 type="button"
                                 onClick={() => setAddDropdownOpen(!addDropdownOpen)}
                                 onKeyDown={(e) => e.key === "Escape" && setAddDropdownOpen(false)}
-                                className="flex items-center gap-2 min-h-[44px] px-4 border-2 border-ink dark:border-slate-500 text-slate-900 dark:text-white hover:bg-sign hover:text-ink text-[14px] font-extrabold transition-colors active:translate-y-px"
+                                className="flex items-center gap-2 min-h-[44px] px-4 border border-line text-slate-900 dark:text-white hover:bg-sign hover:text-ink text-[14px] font-medium transition-colors"
                                 aria-expanded={addDropdownOpen}
                                 aria-haspopup="true"
                             >
@@ -452,7 +455,7 @@ export default function Cart() {
                                         animate={{ opacity: 1, y: 0 }}
                                         exit={{ opacity: 0, y: 8 }}
                                         transition={{ duration: 0.15 }}
-                                        className="absolute right-0 top-full mt-2 w-44 bg-white dark:bg-slate-900 border-2 border-ink dark:border-slate-500 shadow-[4px_4px_0_var(--hard-shadow)] z-50"
+                                        className="absolute right-0 top-full mt-2 w-44 bg-white dark:bg-slate-900 z-50"
                                     >
                                         {[["/shirts", "Shirts rack"], ["/trousers", "Trousers rack"]].map(([to, label]) => (
                                             <Link key={to} to={to} onClick={() => setAddDropdownOpen(false)} className="flex items-center min-h-[44px] px-4 text-[14px] font-bold text-slate-900 dark:text-white hover:bg-sign hover:text-ink">
@@ -468,7 +471,7 @@ export default function Cart() {
                             onClick={async () => {
                                 if (await confirm("Take every piece out of your bag?")) dispatch(clearCart());
                             }}
-                            className="flex items-center gap-2 min-h-[44px] px-4 border-2 border-hot text-hot dark:text-rose-400 dark:border-rose-400 hover:bg-hot hover:text-white dark:hover:text-white text-[14px] font-extrabold transition-colors active:translate-y-px"
+                            className="flex items-center gap-2 min-h-[44px] px-4 border border-hot text-hot dark:text-rose-400 dark:border-rose-400 hover:bg-hot hover:text-white dark:hover:text-white text-[14px] font-medium transition-colors"
                         >
                             <HiOutlineTrash className="w-4 h-4" aria-hidden="true" /> Empty bag
                         </button>
@@ -478,11 +481,11 @@ export default function Cart() {
                 <div className="flex flex-col lg:flex-row gap-10 lg:gap-14">
                     <div className="flex-1 min-w-0 space-y-10">
                         {/* Pieces */}
-                        <ul className="bg-white dark:bg-slate-900 border-2 border-ink dark:border-slate-600 divide-y-2 divide-slate-200 dark:divide-slate-700" aria-label="Pieces in your bag">
+                        <ul className="bg-white dark:bg-slate-900 divide-y divide-line" aria-label="Pieces in your bag">
                             {items.map((item) => (
                                 <li key={`${item._id}-${item.size || ""}`} className="flex gap-3 sm:gap-5 p-3 sm:p-6">
                                     <Link to={`/product/${item._id}`} className="shrink-0" tabIndex={-1} aria-hidden="true">
-                                        <img src={item.images && item.images.length > 0 ? item.images[0] : item.imageUrl} alt="" width="110" height="140" className="w-[85px] h-[110px] sm:w-[110px] sm:h-[140px] object-cover object-top border-2 border-ink dark:border-slate-600 bg-slate-50" />
+                                        <img src={item.images?.[0] || item.imageUrl} srcSet={srcSetFor(item.images?.[0] || item.imageUrl)} sizes="110px" alt="" width="110" height="140" className="w-[85px] h-[110px] sm:w-[110px] sm:h-[140px] object-cover object-top border border-line bg-slate-50" />
                                     </Link>
 
                                     <div className="flex-1 flex flex-col justify-between min-w-0 py-0.5">
@@ -490,22 +493,22 @@ export default function Cart() {
                                             <Link to={`/product/${item._id}`} className="text-[15px] sm:text-[17px] font-bold text-slate-900 dark:text-white hover:text-primary dark:hover:text-sign transition-colors line-clamp-2">
                                                 {item.name}
                                             </Link>
-                                            <p className="mt-1.5 flex flex-wrap gap-1.5 text-[13px]">
-                                                {item.size && <span className="px-2 py-0.5 border-2 border-ink dark:border-slate-500 font-black text-slate-900 dark:text-white">Size {item.size}</span>}
+                                            <p className="mt-1.5 flex flex-wrap gap-1.5 text-[14px]">
+                                                {item.size && <span className="px-2 py-0.5 border border-line font-medium text-slate-900 dark:text-white">Size {item.size}</span>}
                                                 {item.fabric && <span className="px-2 py-0.5 text-slate-600 dark:text-slate-400 font-semibold">{item.fabric}</span>}
                                                 {item.style && <span className="px-2 py-0.5 text-slate-600 dark:text-slate-400 font-semibold">{item.style}</span>}
                                             </p>
                                             {item.stock !== undefined && item.stock === 0 ? (
-                                                <p className="mt-2 w-fit text-[12px] font-extrabold uppercase bg-hot text-white px-2 py-1">Sold out: remove it to pay</p>
+                                                <p className="mt-2 w-fit text-[14px] font-medium uppercase bg-hot text-white px-2 py-1">Sold out: remove it to pay</p>
                                             ) : item.stock !== undefined && item.quantity > item.stock ? (
-                                                <p className="mt-2 w-fit text-[12px] font-extrabold uppercase border-2 border-hot text-hot dark:text-rose-400 dark:border-rose-400 px-2 py-0.5">Only {item.stock} left: lower the quantity</p>
+                                                <p className="mt-2 w-fit text-[14px] font-medium uppercase border border-hot text-hot dark:text-rose-400 dark:border-rose-400 px-2 py-0.5">Only {item.stock} left: lower the quantity</p>
                                             ) : item.stock !== undefined && item.stock <= 5 ? (
-                                                <p className="mt-2 w-fit text-[12px] font-extrabold uppercase text-hot dark:text-rose-400">Only {item.stock} left</p>
+                                                <p className="mt-2 w-fit text-[14px] font-medium uppercase text-hot dark:text-rose-400">Only {item.stock} left</p>
                                             ) : null}
                                         </div>
 
                                         <div className="flex flex-wrap items-center justify-between mt-3 sm:mt-4 gap-3">
-                                            <div className="flex items-center border-2 border-ink dark:border-slate-500 bg-white dark:bg-slate-900 h-11" role="group" aria-label={`Quantity of ${item.name}`}>
+                                            <div className="flex items-center border border-line bg-white dark:bg-slate-900 h-11" role="group" aria-label={`Quantity of ${item.name}`}>
                                                 <button
                                                     type="button"
                                                     onClick={() => {
@@ -517,7 +520,7 @@ export default function Cart() {
                                                 >
                                                     <HiMinus className="w-4 h-4" aria-hidden="true" />
                                                 </button>
-                                                <span className="min-w-[40px] h-full flex items-center justify-center text-[16px] font-black tabular-nums text-slate-900 dark:text-white border-x-2 border-ink dark:border-slate-500" aria-live="polite">
+                                                <span className="min-w-[40px] h-full flex items-center justify-center text-[16px] font-medium tabular-nums text-slate-900 dark:text-white border-x border-line" aria-live="polite">
                                                     {item.quantity}
                                                 </span>
                                                 <button
@@ -550,14 +553,14 @@ export default function Cart() {
 
                         {/* Delivery address */}
                         {user ? (
-                            <section aria-labelledby="address-heading" className="bg-white dark:bg-slate-900 border-2 border-ink dark:border-slate-600 p-5 sm:p-8">
+                            <section aria-labelledby="address-heading" className="bg-white dark:bg-slate-900 p-5 sm:p-8">
                                 <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-                                    <h2 id="address-heading" className="flex items-center gap-2.5 text-[22px] font-black text-slate-900 dark:text-white">
+                                    <h2 id="address-heading" className="flex items-center gap-2.5 text-[22px] font-medium text-slate-900 dark:text-white">
                                         <HiOutlineHome className="w-6 h-6 text-primary dark:text-sign" aria-hidden="true" />
                                         {editAddressIdx !== null ? "Edit address" : "Deliver to"}
                                     </h2>
                                     {!showForm && (
-                                        <button type="button" onClick={() => setShowForm(true)} className="flex items-center gap-1.5 min-h-[44px] px-3 border-2 border-ink dark:border-slate-500 text-[14px] font-extrabold text-slate-900 dark:text-white hover:bg-sign hover:text-ink active:translate-y-px">
+                                        <button type="button" onClick={() => setShowForm(true)} className="flex items-center gap-1.5 min-h-[44px] px-3 border border-line text-[14px] font-medium text-slate-900 dark:text-white hover:bg-sign hover:text-ink">
                                             <HiOutlinePlus className="w-4 h-4" aria-hidden="true" /> New address
                                         </button>
                                     )}
@@ -610,7 +613,7 @@ export default function Cart() {
                                                     <button
                                                         type="button"
                                                         onClick={() => { setShowForm(false); setEditAddressIdx(null); setAddressForm({ name: "", phone: "", street: "", city: "", state: "", pincode: "", country: "India" }); }}
-                                                        className="min-h-[44px] px-5 text-[14px] font-extrabold border-2 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:border-ink dark:hover:border-sign"
+                                                        className="min-h-[44px] px-5 text-[14px] font-medium border border-line text-slate-700 dark:text-slate-300 dark:hover:border-sign"
                                                     >
                                                         Cancel
                                                     </button>
@@ -626,18 +629,18 @@ export default function Cart() {
                                             {addresses.map((addr, idx) => {
                                                 const picked = selectedIdx === idx;
                                                 return (
-                                                    <div key={idx} className={`relative border-2 transition-colors ${picked ? "border-ink dark:border-sign bg-sign/25 dark:bg-sign/10 shadow-[4px_4px_0_var(--hard-shadow)]" : "border-slate-300 dark:border-slate-600 hover:border-ink dark:hover:border-slate-400"}`}>
+                                                    <div key={idx} className={`relative border transition-colors ${picked ? "border-line dark:border-sign bg-sign/25 dark:bg-sign/10 " : "border-line   dark:hover:border-slate-400"}`}>
                                                         <label className="flex gap-4 p-4 sm:p-5 pr-28 cursor-pointer break-words">
                                                             <input type="radio" name="delivery-address" checked={picked} onChange={() => setSelectedIdx(idx)} className="mt-1 w-5 h-5 shrink-0 accent-primary dark:accent-[#ffffff]" />
                                                             <span className="space-y-1 min-w-0">
                                                                 <span className="flex items-center gap-2 flex-wrap">
-                                                                    <span className="font-black text-slate-900 dark:text-white text-[16px] break-words min-w-0">{addr.name}</span>
-                                                                    {addr.isDefault && <span className="text-[11px] font-black uppercase px-1.5 py-0.5 bg-ink text-sign">Default</span>}
+                                                                    <span className="font-medium text-slate-900 dark:text-white text-[16px] break-words min-w-0">{addr.name}</span>
+                                                                    {addr.isDefault && <span className="text-[14px] font-medium uppercase px-1.5 py-0.5 bg-ink text-sign">Default</span>}
                                                                 </span>
                                                                 <span className="block text-slate-700 dark:text-slate-300 text-[14px] leading-relaxed">
                                                                     {addr.street}<br />{addr.city}, {addr.state} {addr.pincode}<br />{addr.country}
                                                                 </span>
-                                                                <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400 text-[13px] pt-1">
+                                                                <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400 text-[14px] pt-1">
                                                                     <HiOutlinePhone className="w-4 h-4" aria-hidden="true" />{addr.phone}
                                                                 </span>
                                                             </span>
@@ -658,11 +661,11 @@ export default function Cart() {
                                 </AnimatePresence>
                             </section>
                         ) : (
-                            <section className="board border-2 border-ink p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                            <section className="board border border-line p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                                 <div className="flex items-start gap-4">
                                     <HiOutlineUser className="w-10 h-10 text-sign shrink-0" aria-hidden="true" />
                                     <div>
-                                        <h2 className="text-[20px] font-black">Sign in to check out</h2>
+                                        <h2 className="text-[20px] font-medium">Sign in to check out</h2>
                                         <p className="mt-1 text-[15px] text-white/90 max-w-sm">We need an account to save your delivery address and send your bill.</p>
                                     </div>
                                 </div>
@@ -676,7 +679,7 @@ export default function Cart() {
                         <div className="lg:sticky lg:top-32">
                             <Receipt>
                                 <ReceiptHead />
-                                <h2 id="bill-heading" className="mt-3 text-center text-[13px] font-black uppercase tracking-[0.2em] text-slate-600 dark:text-slate-300">Your bill</h2>
+                                <h2 id="bill-heading" className="mt-3 text-center text-[14px] font-medium uppercase tracking-[0.2em] text-slate-600 dark:text-slate-300">Your bill</h2>
                                 <ReceiptRule />
                                 <dl className="flex flex-col gap-2.5">
                                     <ReceiptLine label={`${totalItems} piece${totalItems !== 1 ? "s" : ""}`} value={inr(subtotal)} />
@@ -686,7 +689,7 @@ export default function Cart() {
 
                                 <ReceiptRule />
                                 <div>
-                                    <label htmlFor="coupon-code" className="block text-[13px] font-extrabold text-slate-700 dark:text-slate-300 mb-1.5">Coupon code</label>
+                                    <label htmlFor="coupon-code" className="block text-[14px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Coupon code</label>
                                     <div className="flex gap-2">
                                         <input
                                             id="coupon-code"
@@ -699,19 +702,19 @@ export default function Cart() {
                                             className={`${inputClass} flex-1 min-w-0 uppercase tracking-[0.06em] font-bold disabled:opacity-60`}
                                         />
                                         {appliedCoupon ? (
-                                            <button type="button" onClick={handleRemoveCoupon} className="min-h-[44px] px-4 font-extrabold border-2 border-hot text-hot dark:text-rose-400 dark:border-rose-400 hover:bg-hot hover:text-white">Remove</button>
+                                            <button type="button" onClick={handleRemoveCoupon} className="min-h-[44px] px-4 font-medium border border-hot text-hot dark:text-rose-400 dark:border-rose-400 hover:bg-hot hover:text-white">Remove</button>
                                         ) : (
                                             <button type="button" onClick={() => handleApplyCoupon()} disabled={applyingCoupon || !couponInput.trim()} className="btn-primary px-5">
                                                 {applyingCoupon ? "..." : "Apply"}
                                             </button>
                                         )}
                                     </div>
-                                    {couponError && <p role="alert" className="text-hot dark:text-rose-400 text-[13px] font-bold mt-2">{couponError}</p>}
-                                    {couponSuccess && <p role="status" className="text-emerald text-[13px] font-bold mt-2">{couponSuccess}</p>}
+                                    {couponError && <p role="alert" className="text-hot dark:text-rose-400 text-[14px] font-bold mt-2">{couponError}</p>}
+                                    {couponSuccess && <p role="status" className="text-emerald text-[14px] font-bold mt-2">{couponSuccess}</p>}
 
                                     {availableCoupons.length > 0 && (
                                         <div className="mt-3">
-                                            <button type="button" onClick={() => setShowCoupons(!showCoupons)} aria-expanded={showCoupons} className="min-h-[44px] text-[14px] font-extrabold text-primary dark:text-sign underline underline-offset-4 hover:no-underline">
+                                            <button type="button" onClick={() => setShowCoupons(!showCoupons)} aria-expanded={showCoupons} className="min-h-[44px] text-[14px] font-medium text-primary dark:text-sign underline underline-offset-4 hover:no-underline">
                                                 {showCoupons ? "Hide coupons" : `See ${availableCoupons.length} coupon${availableCoupons.length !== 1 ? "s" : ""} for you`}
                                             </button>
                                             <AnimatePresence>
@@ -720,16 +723,16 @@ export default function Cart() {
                                                         {availableCoupons.map((c) => {
                                                             const isMinMet = subtotal >= c.minOrderValue;
                                                             return (
-                                                                <li key={c._id} className={`p-3 border-2 border-dashed text-[13px] flex items-center justify-between gap-3 ${isMinMet ? "border-ink dark:border-slate-400" : "border-slate-300 dark:border-slate-600 opacity-70"}`}>
+                                                                <li key={c._id} className={`p-3 border border-dashed text-[14px] flex items-center justify-between gap-3 ${isMinMet ? "border-line " : "border-line  opacity-70"}`}>
                                                                     <div className="min-w-0">
                                                                         <p className="flex items-center gap-2 flex-wrap">
-                                                                            <span className="font-black text-[12px] bg-sign text-ink px-1.5 py-0.5 border-2 border-ink tracking-[0.06em]">{c.code}</span>
-                                                                            <span className="font-extrabold text-slate-900 dark:text-white">{c.discountType === "percentage" ? `${c.discountValue}% off` : `${inr(c.discountValue)} off`}</span>
+                                                                            <span className="font-medium text-[14px] bg-sign text-ink px-1.5 py-0.5 border border-line tracking-[0.06em]">{c.code}</span>
+                                                                            <span className="font-medium text-slate-900 dark:text-white">{c.discountType === "percentage" ? `${c.discountValue}% off` : `${inr(c.discountValue)} off`}</span>
                                                                         </p>
-                                                                        <p className="text-[12px] text-slate-600 dark:text-slate-400 mt-1">On bills over {inr(c.minOrderValue)}{!isMinMet ? `: add ${inr(c.minOrderValue - subtotal)} more` : ""}</p>
+                                                                        <p className="text-[14px] text-slate-600 dark:text-slate-400 mt-1">On bills over {inr(c.minOrderValue)}{!isMinMet ? `: add ${inr(c.minOrderValue - subtotal)} more` : ""}</p>
                                                                     </div>
                                                                     {isMinMet && !appliedCoupon && (
-                                                                        <button type="button" onClick={() => handleApplyCoupon(c.code)} className="min-h-[44px] px-3 font-extrabold text-primary dark:text-sign underline underline-offset-4 hover:no-underline shrink-0">Apply</button>
+                                                                        <button type="button" onClick={() => handleApplyCoupon(c.code)} className="min-h-[44px] px-3 font-medium text-primary dark:text-sign underline underline-offset-4 hover:no-underline shrink-0">Apply</button>
                                                                     )}
                                                                 </li>
                                                             );
@@ -743,7 +746,7 @@ export default function Cart() {
 
                                 <ReceiptRule />
                                 <dl><ReceiptLine label="To pay" value={inr(total)} strong /></dl>
-                                {actualDiscount > 0 && <p className="mt-1 text-right text-[13px] font-extrabold text-hot dark:text-rose-400">You save {inr(actualDiscount)} with the coupon</p>}
+                                {actualDiscount > 0 && <p className="mt-1 text-right text-[14px] font-medium text-hot dark:text-rose-400">You save {inr(actualDiscount)} with the coupon</p>}
 
                                 <button
                                     type="button"
@@ -753,11 +756,11 @@ export default function Cart() {
                                 >
                                     {hasStockIssues ? "Fix the bag to pay" : placingOrder ? "Opening payment..." : `Pay ${inr(total)}`}
                                 </button>
-                                {checkoutError && <p role="alert" className="text-hot dark:text-rose-400 text-[13px] font-bold mt-3 text-center">{checkoutError}</p>}
+                                {checkoutError && <p role="alert" className="text-hot dark:text-rose-400 text-[14px] font-bold mt-3 text-center">{checkoutError}</p>}
                                 {hasStockIssues && (
-                                    <p className="mt-3 text-[13px] font-bold text-hot dark:text-rose-400 text-center">Some pieces are sold out or over the stock left. Remove or adjust them above.</p>
+                                    <p className="mt-3 text-[14px] font-bold text-hot dark:text-rose-400 text-center">Some pieces are sold out or over the stock left. Remove or adjust them above.</p>
                                 )}
-                                <p className="mt-4 flex items-center justify-center gap-2 text-[13px] font-semibold text-slate-600 dark:text-slate-400">
+                                <p className="mt-4 flex items-center justify-center gap-2 text-[14px] font-semibold text-slate-600 dark:text-slate-400">
                                     <HiOutlineShieldCheck className="w-4 h-4" aria-hidden="true" />
                                     Paid through Razorpay: UPI, cards, wallets
                                 </p>

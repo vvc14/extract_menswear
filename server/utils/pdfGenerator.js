@@ -228,7 +228,7 @@ export const generateInvoicePDFBuffer = async (order) => {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     doc.setTextColor(100, 116, 139);
-    doc.text("We truly appreciate your trust in Extract Premium Menswear.", pw / 2, tyY + 8, { align: "center" });
+    doc.text("We truly appreciate your trust in EXTRACT Premium Wear.", pw / 2, tyY + 8, { align: "center" });
 
     // ─── Footer band ───
     const footH = 16;
