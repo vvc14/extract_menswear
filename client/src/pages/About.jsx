@@ -1,191 +1,152 @@
-import { motion } from "framer-motion";
-import { Link, useNavigate } from "react-router-dom";
-import { HiOutlineArrowRight, HiOutlineSparkles, HiOutlineScissors, HiOutlineShieldCheck, HiOutlineTruck, HiOutlineArrowLeft } from "react-icons/hi";
+import { Link } from "react-router-dom";
+import { HiOutlinePhone, HiOutlineLocationMarker, HiOutlineExternalLink } from "react-icons/hi";
+import { Eagle } from "../components/brand/Logo";
+import Receipt, { ReceiptHead, ReceiptLine, ReceiptRule } from "../components/brand/Receipt";
+import useShopStock, { deliveryLine } from "../hooks/useShopStock";
+import usePageTitle from "../hooks/usePageTitle";
 
-const fadeUp = {
-    hidden: { opacity: 0, y: 20 },
-    visible: (i) => ({ opacity: 1, y: 0, transition: { delay: i * 0.09, duration: 0.42 } }),
-};
+const ADDRESS = "H.No. 5-360, NTR Road, 2nd Om Jend, Suraram Colony, Hyderabad 500055";
+const MAP_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("Extract Men's Wear, NTR Road, Suraram Colony, Hyderabad")}`;
+const PHONES = ["8184836764", "7337526629"];
+const GSTIN = "36AN2PL8138D1ZP";
+const fmt = (p) => `${p.slice(0, 5)} ${p.slice(5)}`;
 
-const VALUES = [
-    {
-        Icon: HiOutlineSparkles,
-        title: "Premium Fabrics",
-        desc: "Sourced from the world's finest mills — Linen, Oxford, Twill, and Satin."
-    },
-    {
-        Icon: HiOutlineScissors,
-        title: "Modern Tailoring",
-        desc: "Every piece is precision-cut for a fit that flatters and feels natural."
-    },
-    {
-        Icon: HiOutlineShieldCheck,
-        title: "Quality Guaranteed",
-        desc: "Crafted to last. We stand behind every stitch with confidence."
-    },
-    {
-        Icon: HiOutlineTruck,
-        title: "Fast Delivery",
-        desc: "Free shipping across India on orders above ₹999."
-    },
-];
-
-const STATS = [
-    { value: "4", label: "Premium Fabrics" },
-    { value: "500+", label: "Happy Customers" },
-    { value: "100%", label: "Quality Guaranteed" },
-    { value: "2", label: "Core Categories" },
-];
-
-export default function About() {
-    const navigate = useNavigate();
+/** The shopfront sign, rebuilt in HTML from the banner over the counter. */
+function ShopSign() {
     return (
-        <main id="main-content">
-            {/* Back bar */}
-            <div className="bg-slate-50 dark:bg-[#0d1321] border-b border-slate-200 dark:border-slate-800">
-                <div className="page-wrap py-4">
-                    <button onClick={() => navigate(-1)} className="flex items-center gap-1.5 text-[14px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors">
-                        <HiOutlineArrowLeft className="w-4 h-4" /> Back
-                    </button>
+        <figure aria-label="The EXTRACT shop sign" className="bolted board border border-line overflow-hidden">
+            <div className="grid grid-cols-[auto_1fr] items-center gap-4 sm:gap-8 px-5 pt-9 pb-6 sm:px-10 sm:pt-12 sm:pb-8">
+                <Eagle className="w-[72px] sm:w-[150px] lg:w-[190px] h-auto text-white" />
+                <div className="min-w-0 @container">
+                    <p className="logo-word text-[min(44px,11.5cqi)] min-[400px]:text-[min(54px,11.5cqi)] sm:text-[min(96px,11.5cqi)] lg:text-[min(128px,11.5cqi)] leading-[0.9]">EXTRACT</p>
+                    <p className="mt-2 sm:mt-3 text-[14px] sm:text-[20px] lg:text-[24px] font-medium uppercase tracking-[0.14em] text-white" >
+                        Premium Wear
+                    </p>
+                    <p className="mt-1 text-[14px] sm:text-[15px] lg:text-[17px] font-medium uppercase tracking-[0.3em] text-sign" >
+                        Wholesale &amp; retail
+                    </p>
                 </div>
             </div>
+            <div className="bg-white text-ink border-t-[3px] border-line px-5 py-3 sm:px-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-[14px] sm:text-[15px] font-bold">
+                <span>H.No. 5-360, NTR Road, Suraram Colony, Hyd-55</span>
+                <span className="tabular-nums">{PHONES.map(fmt).join(" · ")}</span>
+            </div>
+            <figcaption className="bg-ink text-white/85 px-5 sm:px-10 py-1.5 text-[14px] sm:text-[14px] font-bold tracking-[0.08em]">GSTIN {GSTIN}</figcaption>
+        </figure>
+    );
+}
 
-            {/* ── Hero ── */}
-            <section style={{ background: "#1a2744" }} className="py-24 md:py-32">
-                <div className="page-wrap">
-                    <motion.div
-                        initial={{ opacity: 0, y: 24 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.55 }}
-                        className="max-w-2xl"
-                    >
-                        <span className="inline-block text-[12px] font-bold tracking-[0.15em] uppercase px-4 py-1.5 rounded-full mb-8"
-                            style={{ background: "rgba(201,168,76,0.15)", color: "var(--gold)" }}>
-                            Our Story
-                        </span>
-                        <h1 className="text-[34px] sm:text-[50px] font-extrabold text-white leading-tight tracking-tight mb-7">
-                            Redefining Men's Fashion<br />Through Premium Fabrics
+export default function About() {
+    usePageTitle("About us");
+    const { products } = useShopStock();
+    const delivery = deliveryLine(products);
+
+    return (
+        <main id="main-content">
+            {/* Hero: the sign itself */}
+            <section className="bg-slate-50 dark:bg-[#121212] border-b border-line">
+                <div className="page-wrap pt-10 pb-16 sm:pt-14 sm:pb-24">
+                    <nav aria-label="Breadcrumb" className="mb-8 text-[14px] font-semibold text-slate-600 dark:text-slate-400">
+                        <Link to="/" className="hover:text-primary dark:hover:text-sign underline-offset-4 hover:underline tap">Home</Link>
+                        <span className="mx-2" aria-hidden="true">/</span>
+                        <span aria-current="page" className="text-slate-900 dark:text-white">Our shop</span>
+                    </nav>
+                    <div className="max-w-6xl">
+                        <ShopSign />
+                    </div>
+                    <div className="mt-14 grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
+                        <h1 className="lg:col-span-7 display text-[40px] sm:text-[64px] lg:text-[76px] text-slate-900 dark:text-white">
+                            This sign hangs on NTR Road.
+                            <span className="block text-primary dark:text-sign mt-1">Now it's on your phone.</span>
                         </h1>
-                        <p className="text-[17px] leading-[1.85]" style={{ color: "rgba(255,255,255,0.65)" }}>
-                            Extract Menswear was born from a simple belief — every man deserves clothing
-                            that fits impeccably and feels extraordinary against the skin.
+                        <p className="lg:col-span-5 text-[17px] sm:text-[18px] leading-relaxed text-slate-700 dark:text-slate-300">
+                            EXTRACT Premium Wear is a menswear store in Suraram Colony, Hyderabad. We sell shirts and trousers over the counter, in bulk to other shops, and through this website. Same racks, same prices.
                         </p>
-                    </motion.div>
-                </div>
-            </section>
-
-            {/* ── Values ── */}
-            <section className="bg-white dark:bg-[#0d1321] border-b border-slate-100 dark:border-slate-800">
-                <div className="page-wrap py-20 sm:py-28">
-                    <div style={{ marginBottom: "56px" }}>
-                        <p className="section-label">What We Stand For</p>
-                        <h2 className="text-[28px] sm:text-[36px] font-extrabold text-slate-900 dark:text-white tracking-tight">
-                            Our Core Values
-                        </h2>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                        {VALUES.map(({ Icon, title, desc }, i) => (
-                            <motion.div
-                                key={title}
-                                custom={i}
-                                initial="hidden"
-                                whileInView="visible"
-                                viewport={{ once: true }}
-                                variants={fadeUp}
-                                className="card-hover group bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700 p-8"
-                            >
-                                <div className="w-12 h-12 rounded-xl flex items-center justify-center mb-6 bg-[#f0f4fd] dark:bg-slate-700">
-                                    <Icon className="w-5 h-5 text-[#1a2744] dark:text-gold" />
-                                </div>
-                                <h3 className="text-[17px] font-bold text-slate-900 dark:text-white mb-3">{title}</h3>
-                                <p className="text-[15px] text-slate-500 dark:text-slate-400 leading-[1.75]">{desc}</p>
-                            </motion.div>
-                        ))}
                     </div>
                 </div>
             </section>
 
-            {/* ── Story section ── */}
-            <section className="bg-slate-50 dark:bg-[#0a0f1a] border-b border-slate-100 dark:border-slate-800">
-                <div className="page-wrap py-20 sm:py-28">
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20 items-center">
-                        <motion.div
-                            initial={{ opacity: 0, y: 20 }}
-                            whileInView={{ opacity: 1, y: 0 }}
-                            viewport={{ once: true }}
-                            transition={{ duration: 0.5 }}
-                        >
-                            <div className="rounded-2xl overflow-hidden" style={{ aspectRatio: "4/5" }}>
-                                <img
-                                    src="/images/site/about-workshop.jpg"
-                                    alt="Extract Menswear workshop"
-                                    className="w-full h-full object-cover"
-                                />
-                            </div>
-                        </motion.div>
-
-                        <motion.div
-                            initial={{ opacity: 0, y: 20 }}
-                            whileInView={{ opacity: 1, y: 0 }}
-                            viewport={{ once: true }}
-                            transition={{ duration: 0.5, delay: 0.1 }}
-                        >
-                            <p className="section-label">The Story</p>
-                            <h2 className="text-[28px] sm:text-[36px] font-extrabold text-slate-900 dark:text-white tracking-tight mb-8">
-                                Craftsmanship Meets<br />Modern Design
-                            </h2>
-                            <div className="space-y-5 text-[16px] text-slate-600 dark:text-slate-400 leading-[1.85]">
-                                <p>
-                                    We source the finest Linen, Oxford, Twill, and Satin fabrics from trusted mills
-                                    to create shirts that look and feel premium. Our trousers blend formal elegance
-                                    with casual comfort, designed for every setting in a modern man's life.
-                                </p>
-                                <p>
-                                    Every stitch, every seam, every button placement is considered with intention.
-                                    We don't follow fast fashion — we craft lasting wardrobe staples that elevate your everyday style.
-                                </p>
-                            </div>
-                            <Link
-                                to="/shirts"
-                                className="btn-primary inline-flex mt-10"
-                            >
-                                View Collection
-                                <HiOutlineArrowRight className="w-4 h-4" />
-                            </Link>
-                        </motion.div>
+            {/* Retail / Wholesale split */}
+            <section aria-labelledby="sell-heading" className="bg-white dark:bg-night">
+                <h2 id="sell-heading" className="sr-only">How we sell</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 border-b border-line">
+                    <div className="px-4 sm:px-8 lg:px-12 xl:px-16 py-14 sm:py-20 md:border-r border-line border-b md:border-b-0">
+                        <p className="section-label">One piece at a time</p>
+                        <h3 className="display text-[40px] sm:text-[56px] text-slate-900 dark:text-white">Retail</h3>
+                        <p className="mt-5 max-w-md text-[16px] leading-relaxed text-slate-600 dark:text-slate-400">
+                            Walk in and try things on, or order here and we ship it. Same racks, same prices, whichever way you buy.
+                        </p>
+                        <div className="mt-8 flex flex-wrap gap-3">
+                            <Link to="/shirts" className="btn-primary">Shop shirts</Link>
+                            <Link to="/trousers" className="btn-outline">Shop trousers</Link>
+                        </div>
+                    </div>
+                    <div className="px-4 sm:px-8 lg:px-12 xl:px-16 py-14 sm:py-20 bg-sign text-ink @container">
+                        <p className="inline-block text-[14px] font-medium uppercase bg-ink text-sign px-2 py-0.5 mb-4">By the bundle</p>
+                        <h3 className="display text-[min(40px,11cqi)] sm:text-[min(56px,11cqi)]">Wholesale</h3>
+                        <p className="mt-5 max-w-md text-[16px] leading-relaxed font-medium">
+                            Running a store, dressing a wedding party or ordering for a team? We sell in bulk. Rates depend on quantity and fabric, so call and tell us what you need.
+                        </p>
+                        <div className="mt-8 flex flex-wrap gap-3">
+                            {PHONES.map((p) => (
+                                <a key={p} href={`tel:+91${p}`} className="inline-flex items-center gap-2 min-h-[48px] px-5 bg-primary text-white border border-line font-medium tabular-nums text-[17px] transition-transform">
+                                    <HiOutlinePhone className="w-5 h-5 text-sign" aria-hidden="true" />
+                                    {fmt(p)}
+                                </a>
+                            ))}
+                        </div>
                     </div>
                 </div>
             </section>
 
-            {/* ── Stats ── */}
-            <section className="bg-white dark:bg-[#0d1321]">
-                <div className="page-wrap py-20 sm:py-28">
-                    <div style={{ marginBottom: "56px" }} className="text-center">
-                        <p className="section-label justify-center">By the Numbers</p>
-                        <h2 className="text-[28px] sm:text-[36px] font-extrabold text-slate-900 dark:text-white tracking-tight">
-                            Extract Menswear at a Glance
-                        </h2>
+            {/* What every online order comes with, printed as a bill */}
+            <section aria-labelledby="promise-heading" className="bg-slate-50 dark:bg-[#121212]">
+                <div className="page-wrap py-16 sm:py-24 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+                    <div className="lg:col-span-5">
+                        <p className="section-label">Buying online</p>
+                        <h2 id="promise-heading" className="display text-[40px] sm:text-[58px] text-slate-900 dark:text-white">Every order comes with this</h2>
+                        <p className="mt-5 max-w-md text-[16px] leading-relaxed text-slate-600 dark:text-slate-400">
+                            No small print. Each line links to the page that explains it.
+                        </p>
                     </div>
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 text-center">
-                        {STATS.map((stat, i) => (
-                            <motion.div
-                                key={stat.label}
-                                custom={i}
-                                initial="hidden"
-                                whileInView="visible"
-                                viewport={{ once: true }}
-                                variants={fadeUp}
-                                className="rounded-2xl border border-slate-200 dark:border-slate-700 py-10 px-6"
-                            >
-                                <p className="text-[40px] sm:text-[48px] font-extrabold mb-2 text-primary dark:text-gold">
-                                    {stat.value}
-                                </p>
-                                <p className="text-[13px] font-semibold text-slate-400 uppercase tracking-wider">
-                                    {stat.label}
-                                </p>
-                            </motion.div>
-                        ))}
+                    <div className="lg:col-span-6 lg:col-start-7 max-w-[480px] w-full">
+                        <Receipt>
+                            <ReceiptHead sub="Online order: what's included" />
+                            <ReceiptRule />
+                            <dl className="flex flex-col gap-3">
+                                {delivery && <ReceiptLine label="Delivery" value={delivery.free ? "₹0" : "Shown before you pay"} />}
+                                <ReceiptLine label="Returns or exchanges" value="7 days" />
+                                <ReceiptLine label="Cancel before dispatch" value="Full refund" />
+                                <ReceiptLine label="Tracking" value="On your Orders page" />
+                                <ReceiptLine label="Pay by" value="UPI, card, wallet" />
+                            </dl>
+                            <ReceiptRule />
+                            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[14px] font-bold">
+                                <li><Link to="/shipping" className="inline-flex min-h-[44px] items-center text-primary dark:text-sign underline underline-offset-4">Shipping</Link></li>
+                                <li><Link to="/returns" className="inline-flex min-h-[44px] items-center text-primary dark:text-sign underline underline-offset-4">Returns policy</Link></li>
+                                <li><Link to="/faq" className="inline-flex min-h-[44px] items-center text-primary dark:text-sign underline underline-offset-4">Payment questions</Link></li>
+                            </ul>
+                            <p className="mt-3 text-center text-[14px] font-bold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">Thank you, visit again</p>
+                        </Receipt>
                     </div>
+                </div>
+            </section>
+
+            {/* Find us */}
+            <section aria-labelledby="visit-heading" className="board border-t border-line">
+                <div className="page-wrap py-16 sm:py-20 flex flex-col md:flex-row md:items-end md:justify-between gap-8">
+                    <div>
+                        <h2 id="visit-heading" className="display sign-type text-[40px] sm:text-[60px]">Come see the racks</h2>
+                        <p className="mt-5 flex gap-3 max-w-md text-[17px] leading-relaxed text-white/90">
+                            <HiOutlineLocationMarker className="w-6 h-6 shrink-0 text-sign mt-0.5" aria-hidden="true" />
+                            {ADDRESS}
+                        </p>
+                    </div>
+                    <a href={MAP_URL} target="_blank" rel="noopener noreferrer" className="btn-buy text-[16px] self-start md:self-auto">
+                        Open in Google Maps
+                        <HiOutlineExternalLink className="w-5 h-5" aria-hidden="true" />
+                        <span className="sr-only">(opens in a new tab)</span>
+                    </a>
                 </div>
             </section>
         </main>

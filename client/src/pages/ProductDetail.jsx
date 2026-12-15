@@ -7,8 +7,13 @@ import { showAlert } from "../redux/alertSlice";
 import API, { apiErrorMessage } from "../services/api";
 import { stockForSize } from "../utils/stock";
 import { motion } from "framer-motion";
+import HangTag from "../components/brand/HangTag";
 import { HiOutlineShoppingCart, HiStar, HiOutlineStar, HiOutlineTruck, HiOutlineRefresh, HiOutlineShieldCheck, HiOutlineHeart, HiHeart, HiOutlineArrowLeft, HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlineExclamation, HiOutlineChatAlt2, HiOutlinePhotograph, HiOutlineX, HiOutlineTrash } from "react-icons/hi";
 import ProductCard from "../components/ProductCard";
+import { swatchFor } from "../utils/colors";
+import usePageTitle from "../hooks/usePageTitle";
+import useDialog from "../hooks/useDialog";
+import { srcSetFor } from "../utils/imageSrcSet";
 
 export default function ProductDetail() {
     const { id } = useParams();
@@ -18,6 +23,7 @@ export default function ProductDetail() {
     const wishlistItems = useSelector((s) => s.wishlist.items);
     const cartItems = useSelector((s) => s.cart.items);
     const [product, setProduct] = useState(null);
+    usePageTitle(product?.name);
     const [loading, setLoading] = useState(true);
     const [added, setAdded] = useState(false);
     const [qty, setQty] = useState(1);
@@ -37,6 +43,8 @@ export default function ProductDetail() {
 
     const [lightboxZoomed, setLightboxZoomed] = useState(false);
     const [lightboxZoomPos, setLightboxZoomPos] = useState({ x: 50, y: 50 });
+    const closeLightbox = () => { setLightboxImg(""); setLightboxZoomed(false); };
+    const lightboxRef = useDialog(!!lightboxImg, closeLightbox);
 
     const handleLightboxMouseMove = (e) => {
         if (!lightboxZoomed) return;
@@ -210,7 +218,7 @@ export default function ProductDetail() {
         return (
             <div className="page-wrap py-12">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 animate-pulse">
-                    <div className="aspect-square bg-gradient-to-br from-slate-100 to-slate-50 dark:from-slate-800 dark:to-slate-900 rounded-2xl" />
+                    <div className="aspect-square bg-slate-100 dark:bg-slate-800 rounded-2xl" />
                     <div className="space-y-5 py-4">
                         <div className="h-4 bg-slate-100 dark:bg-slate-700 rounded-full w-1/4" />
                         <div className="h-8 bg-slate-100 dark:bg-slate-700 rounded-full w-3/4" />
@@ -226,8 +234,8 @@ export default function ProductDetail() {
     if (!product) {
         return (
             <div className="page-wrap py-28 text-center">
-                <div className="text-[56px] mb-4">😞</div>
-                <h2 className="text-[28px] font-extrabold text-slate-900 dark:text-white mb-3">Product not found</h2>
+                
+                <h2 className="text-[28px] font-medium text-slate-900 dark:text-white mb-3">Product not found</h2>
                 <Link to="/" className="text-primary dark:text-gold font-bold hover:underline">Back to Home</Link>
             </div>
         );
@@ -235,6 +243,9 @@ export default function ProductDetail() {
 
     const originalPrice = product.originalPrice || 0;
     const discount = product.discount || 0;
+    // Ratings shown on this page come only from reviews left on this site
+    const reviewCount = product.reviews?.length || 0;
+    const reviewAvg = reviewCount ? product.reviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) / reviewCount : null;
     const isSized = product.sizes?.length > 0;
     const selectedStock = isSized ? (selectedSize ? stockForSize(product, selectedSize) : null) : stockForSize(product, "");
     const maxQty = Math.max(1, addableFor(isSized ? selectedSize : ""));
@@ -242,18 +253,18 @@ export default function ProductDetail() {
     return (
         <main id="main-content">
             {/* Breadcrumb bar */}
-            <div className="bg-slate-50 dark:bg-[#0d1321] border-b border-slate-200 dark:border-slate-800">
-                <div className="page-wrap py-4">
+            <div className="bg-slate-50 dark:bg-night border-b border-line">
+                <div className="page-wrap py-[5px]">
                     <nav aria-label="Breadcrumb" className="flex items-center gap-3 sm:gap-4 min-w-0">
-                        <button onClick={() => navigate(-1)} className="flex items-center gap-1.5 text-[14px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0">
+                        <button type="button" onClick={() => navigate(-1)} className="flex items-center min-h-[44px] gap-1.5 text-[14px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0">
                             <HiOutlineArrowLeft className="w-4 h-4" /> Back
                         </button>
-                        <span className="text-slate-300 dark:text-slate-600">|</span>
+                        <span className="text-slate-400 dark:text-slate-500">|</span>
                         <ol className="flex items-center gap-2 text-[14px] sm:text-[15px] min-w-0">
-                            <li className="hidden sm:block shrink-0"><Link to="/" className="text-slate-400 hover:text-primary dark:hover:text-gold transition-colors">Home</Link></li>
-                            <li className="hidden sm:block shrink-0 text-slate-300 dark:text-slate-600">/</li>
-                            <li className="shrink-0"><Link to={product.category === "shirt" ? "/shirts" : "/trousers"} className="text-slate-400 hover:text-primary dark:hover:text-gold transition-colors capitalize">{product.category}s</Link></li>
-                            <li className="shrink-0 text-slate-300 dark:text-slate-600">/</li>
+                            <li className="hidden sm:block shrink-0 tap"><Link to="/" className="text-slate-400 hover:text-primary dark:hover:text-gold transition-colors">Home</Link></li>
+                            <li className="hidden sm:block shrink-0 text-slate-400 dark:text-slate-500">/</li>
+                            <li className="shrink-0"><Link to={product.category === "shirt" ? "/shirts" : "/trousers"} className="text-slate-400 hover:text-primary dark:hover:text-gold transition-colors capitalize tap">{product.category}s</Link></li>
+                            <li className="shrink-0 text-slate-400 dark:text-slate-500">/</li>
                             <li className="text-slate-900 dark:text-white font-semibold truncate min-w-0">{product.name}</li>
                         </ol>
                     </nav>
@@ -277,9 +288,8 @@ export default function ProductDetail() {
 
                             return (
                                 <>
-                                    <div 
-                                        className="aspect-square overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-800 dark:to-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 relative flex items-center justify-center bg-black cursor-pointer"
-                                        onClick={() => !isCurrentVideo && setLightboxImg(currentMedia)}
+                                    <div
+                                        className="aspect-[4/5] sm:aspect-square overflow-hidden bg-white border border-line relative flex items-center justify-center cursor-zoom-in"
                                     >
                                         {isCurrentVideo ? (
                                             product.videoUrl.includes("youtube.com") || product.videoUrl.includes("youtu.be") ? (
@@ -309,6 +319,9 @@ export default function ProductDetail() {
                                                 className="w-full h-full object-cover bg-white dark:bg-transparent group-hover:scale-105 transition-transform duration-700" 
                                             />
                                         )}
+                                        {!isCurrentVideo && (
+                                            <button type="button" onClick={() => setLightboxImg(currentMedia)} className="absolute inset-0 cursor-zoom-in" aria-label="Open the full-size photo" />
+                                        )}
                                         
                                         {allMedia.length > 1 && (
                                             <>
@@ -317,31 +330,31 @@ export default function ProductDetail() {
                                                         e.stopPropagation();
                                                         setActiveImg((prev) => (prev - 1 + allMedia.length) % allMedia.length);
                                                     }} 
-                                                    className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm rounded-full flex items-center justify-center shadow-lg hover:bg-white dark:hover:bg-slate-700 transition-colors z-10 cursor-pointer" 
-                                                    aria-label="Previous item"
+                                                    className="absolute left-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/90 text-ink shadow-sm flex items-center justify-center hover:bg-white transition-colors z-10 cursor-pointer"
+                                                    aria-label="Previous photo"
                                                 >
-                                                    <HiOutlineChevronLeft className="w-5 h-5 text-slate-700 dark:text-slate-300" />
+                                                    <HiOutlineChevronLeft className="w-5 h-5" aria-hidden="true" />
                                                 </button>
                                                 <button 
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         setActiveImg((prev) => (prev + 1) % allMedia.length);
                                                     }} 
-                                                    className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm rounded-full flex items-center justify-center shadow-lg hover:bg-white dark:hover:bg-slate-700 transition-colors z-10 cursor-pointer" 
-                                                    aria-label="Next item"
+                                                    className="absolute right-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/90 text-ink shadow-sm flex items-center justify-center hover:bg-white transition-colors z-10 cursor-pointer"
+                                                    aria-label="Next photo"
                                                 >
-                                                    <HiOutlineChevronRight className="w-5 h-5 text-slate-700 dark:text-slate-300" />
+                                                    <HiOutlineChevronRight className="w-5 h-5" aria-hidden="true" />
                                                 </button>
                                             </>
                                         )}
                                     </div>
                                     {allMedia.length > 1 && (
-                                        <div className="flex gap-3 mt-4 overflow-x-auto pb-1 scrollbar-hide">
+                                        <div className="flex gap-3 mt-6 overflow-x-auto pt-1 pl-1 pb-2 scrollbar-hide">
                                             {allMedia.map((media, idx) => {
                                                 const isVideoThumb = product.videoUrl && media === product.videoUrl;
                                                 return (
-                                                    <button key={idx} onClick={() => setActiveImg(idx)} className={`relative shrink-0 w-20 h-20 rounded-xl overflow-hidden border-2 transition-all ${activeImg === idx ? "border-primary shadow-md" : "border-slate-200 dark:border-slate-700 hover:border-slate-400"}`}>
-                                                        <img src={isVideoThumb ? allImages[0] : media} alt={`Thumbnail ${idx + 1}`} className="w-full h-full object-cover" />
+                                                    <button key={idx} type="button" onClick={() => setActiveImg(idx)} aria-pressed={activeImg === idx} aria-label={isVideoThumb ? "Show the video" : `Show photo ${idx + 1}`} className={`relative shrink-0 w-20 h-20 overflow-hidden border transition-all ${activeImg === idx ? "border-line dark:border-sign   -translate-y-0.5" : "border-line   dark:hover:border-sign"}`}>
+                                                        <img src={isVideoThumb ? allImages[0] : media} srcSet={srcSetFor(isVideoThumb ? allImages[0] : media)} sizes="80px" alt="" className="w-full h-full object-cover" />
                                                         {isVideoThumb && (
                                                             <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
                                                                 <svg className="w-8 h-8 text-white drop-shadow-md" fill="currentColor" viewBox="0 0 24 24">
@@ -359,11 +372,10 @@ export default function ProductDetail() {
                         })()}
                         <div className="absolute top-4 left-4 flex gap-2 z-10">
                             {discount > 0 && (
-                                <span className="text-[12px] font-extrabold text-white bg-emerald px-3 py-1.5 rounded-lg shadow-md">{discount}% OFF</span>
+                                <span className="stamp text-[14px]">{discount}% off</span>
                             )}
                             {product.stock <= 5 && product.stock > 0 && (
-                                <span className="text-[12px] font-bold text-white bg-rose px-3 py-1.5 rounded-lg shadow-md flex items-center gap-1.5">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                                <span className="self-start bg-white text-hot border border-hot text-[14px] font-medium uppercase px-2 py-1">
                                     Only {product.stock} left
                                 </span>
                             )}
@@ -375,66 +387,72 @@ export default function ProductDetail() {
                         {/* Badges */}
                         <div className="flex flex-wrap items-center gap-2.5 mb-3">
                             {product.fabric && (
-                                <span className="text-[13px] font-bold text-primary dark:text-blue-300 bg-primary-light dark:bg-blue-900/30 px-3.5 py-2 rounded-xl">{product.fabric}</span>
+                                <span className="text-[14px] font-medium uppercase text-ink bg-sign border border-line px-2.5 py-1">{product.fabric}</span>
                             )}
                             {product.style && (
-                                <span className="text-[13px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3.5 py-2 rounded-xl">{product.style}</span>
+                                <span className="text-[14px] font-medium uppercase text-slate-700 dark:text-slate-200 border border-line px-2.5 py-1">{product.style}</span>
                             )}
-                            <span className="text-[13px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3.5 py-2 rounded-xl capitalize">{product.category}</span>
+                            {product.color && (
+                                <span className="inline-flex items-center gap-2 text-[14px] font-medium uppercase text-slate-700 dark:text-slate-200 border border-line px-2.5 py-1">
+                                    {swatchFor(product.color) && <span className="w-3.5 h-3.5 border border-line" style={{ background: swatchFor(product.color) }} aria-hidden="true" />}
+                                    {product.color}
+                                </span>
+                            )}
+                            <span className="text-[14px] font-medium uppercase text-slate-700 dark:text-slate-200 border border-line px-2.5 py-1">{product.category}</span>
                         </div>
 
                         {/* Name */}
-                        <h1 className="text-[26px] sm:text-[32px] lg:text-[38px] font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight mb-2.5">
+                        <h1 className="text-[26px] sm:text-[32px] lg:text-[36px] font-medium text-slate-900 dark:text-white leading-tight mb-3">
                             {product.name}
                         </h1>
 
-                        {/* Ratings */}
-                        <div className="flex items-center gap-3 mb-4">
-                            <button 
-                                onClick={() => {
-                                    const element = document.getElementById("reviews-section");
-                                    if (element) element.scrollIntoView({ behavior: "smooth" });
-                                }}
-                                className="flex items-center gap-1 bg-emerald text-white text-[15px] font-bold px-3 py-1.5 rounded-xl cursor-pointer hover:opacity-90 transition-opacity"
-                            >
-                                {product.ratings ? product.ratings.toFixed(1) : "0.0"} <HiStar className="w-3.5 h-3.5" />
-                            </button>
+                        {/* Ratings: only shown when there are reviews on this site to back them up */}
+                        {reviewAvg !== null ? (
                             <button
-                                onClick={() => {
-                                    const element = document.getElementById("reviews-section");
-                                    if (element) element.scrollIntoView({ behavior: "smooth" });
-                                }}
-                                className="flex items-center gap-1 hover:underline cursor-pointer"
+                                type="button"
+                                onClick={() => document.getElementById("reviews-section")?.scrollIntoView({ behavior: "smooth" })}
+                                className="flex items-center gap-3 mb-4 min-h-[44px] group"
+                                aria-label={`Rated ${reviewAvg.toFixed(1)} out of 5 from ${reviewCount} reviews. Go to reviews`}
                             >
-                                <div className="flex gap-0.5">
-                                    {[...Array(5)].map((_, i) => {
-                                        const ratingVal = product.ratings || 0;
-                                        return (
-                                            <HiStar
-                                                key={i}
-                                                className={`w-4 h-4 ${i < Math.round(ratingVal) ? "text-amber-500" : "text-slate-200 dark:text-slate-700"}`}
-                                            />
-                                        );
-                                    })}
-                                </div>
-                                <span className="text-[15px] font-semibold text-slate-500 dark:text-slate-400 ml-1">
-                                    ({product.reviews?.length || 0} customer review{(product.reviews?.length || 0) !== 1 ? "s" : ""})
+                                <span className="flex items-center gap-1 bg-primary text-white dark:bg-sign dark:text-ink border border-line text-[15px] font-medium px-3 min-h-[36px]">
+                                    {reviewAvg.toFixed(1)} <HiStar className="w-3.5 h-3.5" aria-hidden="true" />
+                                </span>
+                                <span className="flex gap-0.5" aria-hidden="true">
+                                    {[...Array(5)].map((_, i) => (
+                                        <HiStar key={i} className={`w-4 h-4 ${i < Math.round(reviewAvg) ? "text-primary dark:text-sign" : "text-slate-300 dark:text-slate-600"}`} />
+                                    ))}
+                                </span>
+                                <span className="text-[15px] font-semibold text-slate-600 dark:text-slate-400 group-hover:underline underline-offset-4">
+                                    {reviewCount} review{reviewCount !== 1 ? "s" : ""}
                                 </span>
                             </button>
-                        </div>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => document.getElementById("reviews-section")?.scrollIntoView({ behavior: "smooth" })}
+                                className="mb-4 min-h-[44px] text-[15px] font-semibold text-slate-600 dark:text-slate-400 underline underline-offset-4 hover:text-primary dark:hover:text-sign"
+                            >
+                                No reviews yet. Bought it? Be the first.
+                            </button>
+                        )}
 
                         {/* Price */}
-                        <div className="bg-slate-50 dark:bg-slate-800/50 rounded-2xl p-5 sm:p-6 mb-4">
-                            <div className="flex items-baseline gap-3 mb-2">
-                                <span className="text-[36px] sm:text-[44px] font-extrabold text-slate-900 dark:text-white">₹{product.price.toLocaleString("en-IN")}</span>
+                        <div className="mb-5">
+                            <div className="flex flex-wrap items-center gap-3 mb-2">
+                                <span className="price-tag text-[32px] sm:text-[40px]">₹{product.price.toLocaleString("en-IN")}</span>
                                 {originalPrice > 0 && (
-                                    <span className="text-[20px] text-slate-400 line-through">₹{originalPrice.toLocaleString("en-IN")}</span>
+                                    <span className="text-[20px] text-slate-500 dark:text-slate-400 line-through">₹{originalPrice.toLocaleString("en-IN")}</span>
                                 )}
                                 {discount > 0 && (
-                                    <span className="text-[17px] font-bold text-emerald">{discount}% off</span>
+                                    <span className="stamp text-[15px]">{discount}% off</span>
                                 )}
                             </div>
-                            <p className="text-[15px] text-slate-500 dark:text-slate-400">Inclusive of all taxes</p>
+                            <p className="text-[15px] text-slate-600 dark:text-slate-400">
+                                Inclusive of all taxes
+                                {originalPrice > product.price && (
+                                    <> · <strong className="font-medium text-hot dark:text-rose-400">You save ₹{(originalPrice - product.price).toLocaleString("en-IN")}</strong></>
+                                )}
+                            </p>
                         </div>
 
                         {/* Stock */}
@@ -442,13 +460,13 @@ export default function ProductDetail() {
                             <p className="text-[15px] font-bold text-rose mb-4">Out of Stock</p>
                         ) : selectedStock === null ? (
                             <p className="text-[15px] font-bold text-emerald mb-4 flex items-center gap-2">
-                                <span className="w-2.5 h-2.5 rounded-full bg-emerald inline-block animate-pulse"></span>
-                                In Stock — select a size to see availability
+                                <span className="w-2.5 h-2.5 rounded-full bg-emerald inline-block" aria-hidden="true"></span>
+                                In stock: pick a size to see how many
                             </p>
                         ) : selectedStock > 0 ? (
                             <p className="text-[15px] font-bold text-emerald mb-4 flex items-center gap-2">
-                                <span className="w-2.5 h-2.5 rounded-full bg-emerald inline-block animate-pulse"></span>
-                                In Stock — {selectedStock} available{isSized ? ` in size ${selectedSize}` : ""}
+                                <span className="w-2.5 h-2.5 rounded-full bg-emerald inline-block" aria-hidden="true"></span>
+                                In stock: {selectedStock} left{isSized ? ` in size ${selectedSize}` : ""}
                             </p>
                         ) : (
                             <p className="text-[15px] font-bold text-rose mb-4">Size {selectedSize} is out of stock</p>
@@ -458,8 +476,8 @@ export default function ProductDetail() {
                         {product.sizes && product.sizes.length > 0 && (
                             <div className="mb-6">
                                 <div className="flex items-center justify-between mb-2.5">
-                                    <label className="text-[15px] font-bold text-slate-700 dark:text-slate-300">Select Size:</label>
-                                    <Link to="/size-guide" className="text-[13px] font-semibold text-primary dark:text-blue-400 hover:underline">Size Guide</Link>
+                                    <p className="text-[15px] font-medium text-slate-900 dark:text-white">Pick a size</p>
+                                    <Link to="/size-guide" className="min-h-[44px] inline-flex items-center text-[14px] font-bold text-primary dark:text-sign underline underline-offset-4">Size guide</Link>
                                 </div>
                                 <div className="flex flex-wrap gap-2.5">
                                     {product.sizes.map((s) => (
@@ -468,10 +486,11 @@ export default function ProductDetail() {
                                             type="button"
                                             onClick={() => { setSelectedSize(s); setQty(1); }}
                                             title={stockForSize(product, s) <= 0 ? "Out of stock" : undefined}
-                                            className={`min-w-[46px] h-[46px] px-3 rounded-xl text-[14px] font-bold border transition-all cursor-pointer ${stockForSize(product, s) <= 0 ? "line-through opacity-50 " : ""}${
+                                            aria-pressed={selectedSize === s}
+                                            className={`min-w-[52px] h-[48px] px-3 text-[15px] font-medium border transition-colors cursor-pointer ${stockForSize(product, s) <= 0 ? "line-through opacity-50 " : ""}${
                                                 selectedSize === s
-                                                    ? "bg-slate-900 border-slate-900 text-white dark:bg-white dark:border-white dark:text-slate-900 shadow-md scale-[1.02]"
-                                                    : "bg-white border-slate-200 text-slate-700 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-500"
+                                                    ? "bg-primary border-line text-white dark:bg-sign  dark:text-ink  "
+                                                    : "bg-white border-line text-slate-900 dark:bg-slate-900  dark:text-white  dark:hover:border-sign"
                                             }`}
                                         >
                                             {s}
@@ -484,21 +503,21 @@ export default function ProductDetail() {
                         {/* Quantity */}
                         {selectedStock > 0 && (
                             <div className="flex items-center gap-4 mb-4">
-                                <label className="text-[15px] font-bold text-slate-700 dark:text-slate-300">Quantity:</label>
-                                <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden bg-white dark:bg-slate-800">
+                                <p className="text-[15px] font-medium text-slate-900 dark:text-white" id="qty-label">Quantity</p>
+                                <div className="flex items-center border border-line bg-white dark:bg-slate-900" role="group" aria-labelledby="qty-label">
                                     <button
                                         disabled={qty <= 1}
                                         onClick={() => setQty(Math.max(1, qty - 1))}
-                                        className="px-4 py-2 text-[15px] font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                        className="w-11 h-11 text-[18px] font-medium text-slate-900 dark:text-white dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                         aria-label="Decrease quantity"
                                     >−</button>
-                                    <span className="px-6 py-2 text-[14px] font-extrabold text-slate-900 dark:text-white border-x border-slate-200 dark:border-slate-700 min-w-[48px] text-center bg-white dark:bg-transparent">
+                                    <span className="px-5 leading-[44px] text-[16px] font-medium tabular-nums text-slate-900 dark:text-white border-x border-line min-w-[52px] text-center" aria-live="polite">
                                         {qty}
                                     </span>
                                     <button
                                         disabled={qty >= maxQty}
                                         onClick={() => setQty(Math.min(maxQty, qty + 1))}
-                                        className="px-4 py-2 text-[15px] font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                        className="w-11 h-11 text-[18px] font-medium text-slate-900 dark:text-white dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                         aria-label="Increase quantity"
                                     >+</button>
                                 </div>
@@ -510,26 +529,21 @@ export default function ProductDetail() {
                             <button
                                 onClick={handleAdd}
                                 disabled={product.stock === 0}
-                                className={`flex-1 flex items-center justify-center gap-2.5 text-[15px] font-bold py-4 rounded-xl transition-all duration-300 cursor-pointer ${added
-                                    ? "bg-emerald text-white scale-[0.98]"
-                                    : "bg-slate-900 text-white hover:bg-primary active:scale-[0.97]"
-                                    } disabled:opacity-40 disabled:cursor-not-allowed`}
-                                aria-label={`Add ${product.name} to cart`}
+                                className={`btn-primary flex-1 text-[16px] py-4 ${added ? "!bg-emerald !text-white dark:!text-ink" : ""}`}
                             >
-                                {added ? "✓ Added to Cart" : (
+                                {added ? "Added to bag" : (
                                     <>
-                                        <HiOutlineShoppingCart className="w-5 h-5" />
-                                        Add to Cart
+                                        <HiOutlineShoppingCart className="w-5 h-5" aria-hidden="true" />
+                                        Add to bag
                                     </>
                                 )}
                             </button>
                             <button
                                 onClick={handleBuyNow}
                                 disabled={product.stock === 0}
-                                className="flex-1 flex items-center justify-center gap-2.5 text-[15px] font-bold py-4 rounded-xl transition-all duration-300 cursor-pointer bg-amber-600 hover:bg-amber-700 text-white active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed"
-                                aria-label={`Buy ${product.name} now`}
+                                className="btn-buy flex-1 text-[16px] py-4"
                             >
-                                Buy Now
+                                Buy now
                             </button>
                             <button
                                 onClick={() => {
@@ -539,47 +553,47 @@ export default function ProductDetail() {
                                     }
                                     dispatch(toggleWishlist(product));
                                 }}
-                                className={`flex items-center justify-center py-4 px-5 rounded-xl border-2 transition-colors cursor-pointer ${isWishlisted
-                                    ? "border-rose-400 text-rose-500 bg-rose-50 dark:bg-rose-500/10 dark:border-rose-500"
-                                    : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-rose-400 hover:text-rose-500 dark:hover:border-rose-400 dark:hover:text-rose-500"
-                                    }`}
-                                aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
+                                aria-pressed={isWishlisted}
+                                className={`flex items-center justify-center min-h-[52px] px-5 border border-line  transition-colors cursor-pointer ${isWishlisted ? "bg-hot text-white" : "bg-white dark:bg-slate-900 text-slate-900 dark:text-white hover:bg-sign hover:text-ink"}`}
+                                aria-label="Save to wishlist"
                             >
-                                {isWishlisted ? <HiHeart className="w-5.5 h-5.5" /> : <HiOutlineHeart className="w-5.5 h-5.5" />}
+                                {isWishlisted ? <HiHeart className="w-5.5 h-5.5" aria-hidden="true" /> : <HiOutlineHeart className="w-5.5 h-5.5" aria-hidden="true" />}
                             </button>
                         </div>
 
-                        {/* Trust features */}
-                        <div className="border border-slate-200 dark:border-slate-700 rounded-2xl divide-y divide-slate-100 dark:divide-slate-700">
-                            {[
-                                { icon: HiOutlineTruck, text: "Standard & Express Delivery", sub: "Shipping dynamically calculated at checkout" },
-                                { icon: HiOutlineRefresh, text: "7-day easy return & exchange", sub: "No questions asked" },
-                                { icon: HiOutlineShieldCheck, text: "100% genuine product guarantee", sub: "Quality checked by our experts" },
-                            ].map((item) => (
-                                <div key={item.text} className="flex items-start gap-5 px-6 py-5">
-                                    <div className="w-11 h-11 rounded-xl bg-slate-50 dark:bg-slate-800 flex items-center justify-center shrink-0 mt-0.5">
-                                        <item.icon className="w-5 h-5 text-slate-500 dark:text-slate-400" />
+                        {/* The shop tag tied to every piece: this piece's real delivery charge and the store's policies */}
+                        <HangTag tone="white" className="max-w-[440px] mt-2" tagClassName="pt-12">
+                            <p className="text-[14px] font-medium uppercase tracking-[0.1em] text-[#474747]" >Shop tag</p>
+                            <dl className="mt-2 divide-y divide-line">
+                                {[
+                                    { icon: HiOutlineTruck, label: "Delivery", value: Number(product.shippingCost) > 0 ? `₹${Number(product.shippingCost).toLocaleString("en-IN")} per piece` : "Free on this piece", to: "/shipping" },
+                                    { icon: HiOutlineRefresh, label: "Returns", value: "7 days from delivery, return or swap the size", to: "/returns" },
+                                    { icon: HiOutlineShieldCheck, label: "Sold by", value: "EXTRACT Premium Wear, NTR Road, Hyderabad", to: "/about" },
+                                ].map((row) => (
+                                    <div key={row.label} className="flex items-start gap-3 py-3">
+                                        <dt className="flex items-center gap-2 w-[92px] shrink-0 text-[14px] font-medium text-ink">
+                                            <row.icon className="w-5 h-5 text-primary" aria-hidden="true" />{row.label}
+                                        </dt>
+                                        <dd className="text-[15px] font-semibold text-ink">
+                                            <Link to={row.to} className="hover:underline underline-offset-4 tap">{row.value}</Link>
+                                        </dd>
                                     </div>
-                                    <div>
-                                        <p className="text-[15px] font-bold text-slate-900 dark:text-white leading-[1.5]">{item.text}</p>
-                                        <p className="text-[14px] text-slate-400 mt-1">{item.sub}</p>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
+                                ))}
+                            </dl>
+                        </HangTag>
                     </div>
                 </motion.div>
 
                 {/* ════════════════════ SIMILAR PRODUCTS (You Might Also Like) ════════════════════ */}
                 {similarProducts.length > 0 && (
-                    <div className="mt-16 border-t border-slate-200 dark:border-slate-700 pt-12">
+                    <div className="mt-16 border-t border-line pt-12">
                         {product.stock <= 0 && (
-                            <div className="flex items-center gap-3 mb-6 bg-amber-50 dark:bg-amber-900/20 p-4.5 rounded-xl border border-amber-200/50">
-                                <HiOutlineExclamation className="w-5 h-5 text-amber-500 shrink-0" />
-                                <p className="text-[14px] font-bold text-amber-600 dark:text-amber-400">This product is currently out of stock, but you might like these similar items.</p>
+                            <div className="flex items-center gap-3 mb-6 bg-sign text-ink p-4 border border-line">
+                                <HiOutlineExclamation className="w-5 h-5 shrink-0" aria-hidden="true" />
+                                <p className="text-[15px] font-bold">This product is currently out of stock, but you might like these similar items.</p>
                             </div>
                         )}
-                        <h2 className="text-[24px] sm:text-[30px] font-extrabold text-slate-900 dark:text-white tracking-tight mb-8">
+                        <h2 className="display text-[34px] sm:text-[48px] text-slate-900 dark:text-white mb-8">
                             You Might Also Like
                         </h2>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -592,31 +606,30 @@ export default function ProductDetail() {
 
                 {/* ════════════════════ RATINGS & REVIEWS ════════════════════ */}
                 {showReviews && (
-                    <div id="reviews-section" className="mt-16 border-t border-slate-200 dark:border-slate-700 pt-12">
-                        <h2 className="text-[24px] sm:text-[30px] font-extrabold text-slate-900 dark:text-white tracking-tight mb-8">
+                    <div id="reviews-section" className="mt-16 border-t border-line pt-12">
+                        <h2 className="display text-[34px] sm:text-[48px] text-slate-900 dark:text-white mb-8">
                             Customer Ratings & Reviews
                         </h2>
 
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
                             {/* Overall Stats */}
-                            <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 h-fit">
-                                <div className="text-center pb-6 border-b border-slate-200 dark:border-slate-700">
-                                    <p className="text-[48px] font-extrabold text-slate-900 dark:text-white leading-none mb-2">
-                                        {product.ratings ? product.ratings.toFixed(1) : "4.0"}
-                                    </p>
-                                    <div className="flex justify-center gap-1 mb-2">
-                                        {[...Array(5)].map((_, i) => {
-                                            const ratingVal = product.ratings || 4.0;
-                                            return (
-                                                <HiStar
-                                                    key={i}
-                                                    className={`w-5 h-5 ${i < Math.floor(ratingVal) ? "text-[#8a6616]" : "text-slate-200 dark:text-slate-700"}`}
-                                                />
-                                            );
-                                        })}
-                                    </div>
-                                    <p className="text-[14px] text-slate-500 dark:text-slate-400 font-semibold">
-                                        Based on {product.reviews?.length || 0} reviews
+                            <div className="bg-white dark:bg-slate-900 p-6 h-fit">
+                                <div className="text-center pb-6 border-b border-line">
+                                    {/* Average of the reviews on this site only; nothing shown until someone rates it */}
+                                    {reviewAvg !== null ? (
+                                        <p className="display text-[56px] text-slate-900 dark:text-white leading-none mb-2">{reviewAvg.toFixed(1)}</p>
+                                    ) : (
+                                        <p className="text-[20px] font-medium text-slate-900 dark:text-white mb-1">Not rated yet</p>
+                                    )}
+                                    {reviewAvg !== null && (
+                                        <div className="flex justify-center gap-1 mb-2" aria-hidden="true">
+                                            {[...Array(5)].map((_, i) => (
+                                                <HiStar key={i} className={`w-5 h-5 ${i < Math.round(reviewAvg) ? "text-[var(--accent)]" : "text-slate-300 dark:text-slate-600"}`} />
+                                            ))}
+                                        </div>
+                                    )}
+                                    <p className="text-[14px] text-slate-600 dark:text-slate-400 font-semibold">
+                                        {reviewCount ? `From ${reviewCount} review${reviewCount !== 1 ? "s" : ""}` : "No ratings on this piece yet"}
                                     </p>
                                 </div>
 
@@ -628,9 +641,9 @@ export default function ProductDetail() {
                                         return (
                                             <div key={stars} className="flex items-center gap-3 text-[14px]">
                                                 <span className="font-semibold text-slate-600 dark:text-slate-400 w-3">{stars}</span>
-                                                <HiStar className="w-4 h-4 text-[#8a6616] shrink-0" />
+                                                <HiStar className="w-4 h-4 text-[var(--accent)] shrink-0" />
                                                 <div className="flex-1 h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                                                    <div className="h-full bg-[#8a6616] rounded-full" style={{ width: `${percent}%` }} />
+                                                    <div className="h-full bg-[var(--accent)] rounded-full" style={{ width: `${percent}%` }} />
                                                 </div>
                                                 <span className="font-bold text-slate-500 w-6 text-right">{count}</span>
                                             </div>
@@ -648,8 +661,8 @@ export default function ProductDetail() {
                                         {showReviewForm ? "Close Rating Form" : "Rate this Product"}
                                     </button>
                                 ) : (
-                                    <div className="text-center pt-4 border-t border-slate-200 dark:border-slate-700">
-                                        <Link to={`/login?redirect=/product/${id}`} className="text-[14px] font-bold text-[#8a6616] hover:underline">
+                                    <div className="text-center pt-4 border-t border-line">
+                                        <Link to={`/login?redirect=/product/${id}`} className="inline-flex items-center min-h-[44px] text-[14px] font-bold text-[var(--accent)] hover:underline">
                                             Sign in to rate this product
                                         </Link>
                                     </div>
@@ -662,44 +675,51 @@ export default function ProductDetail() {
                                     <motion.div
                                         initial={{ opacity: 0, y: -10 }}
                                         animate={{ opacity: 1, y: 0 }}
-                                        className="bg-white dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 p-6 rounded-2xl shadow-sm"
+                                        className="bg-white dark:bg-slate-800/40 border border-line p-6 rounded-2xl shadow-sm"
                                     >
                                         <h3 className="text-[18px] font-bold text-slate-900 dark:text-white mb-4">Rate this Product</h3>
                                         <form onSubmit={handleReviewSubmit} className="space-y-5">
                                             <div>
-                                                <label className="block text-[13px] font-bold text-slate-400 uppercase tracking-wider mb-2">Select Stars</label>
-                                                <div className="flex gap-2">
-                                                    {[1, 2, 3, 4, 5].map((star) => (
-                                                        <button
-                                                            key={star}
-                                                            type="button"
-                                                            onClick={() => setReviewRating(star)}
-                                                            className="p-1 cursor-pointer focus:outline-none transition-transform hover:scale-110"
-                                                        >
-                                                            <HiStar
-                                                                className={`w-8 h-8 ${star <= reviewRating ? "text-amber-500" : "text-slate-200 dark:text-slate-700"}`}
-                                                            />
-                                                        </button>
-                                                    ))}
+                                                <p id="review-stars-label" className="block text-[14px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-2">Select Stars</p>
+                                                <div className="flex gap-2" role="group" aria-labelledby="review-stars-label">
+                                                    {[1, 2, 3, 4, 5].map((star) => {
+                                                        const Star = star <= reviewRating ? HiStar : HiOutlineStar;
+                                                        return (
+                                                            <button
+                                                                key={star}
+                                                                type="button"
+                                                                onClick={() => setReviewRating(star)}
+                                                                aria-label={`${star} star${star > 1 ? "s" : ""}`}
+                                                                aria-pressed={star === reviewRating}
+                                                                className="p-1 cursor-pointer transition-transform hover:scale-110"
+                                                            >
+                                                                <Star
+                                                                    aria-hidden="true"
+                                                                    className={`w-8 h-8 ${star <= reviewRating ? "text-primary dark:text-sign" : "text-slate-500 dark:text-slate-400"}`}
+                                                                />
+                                                            </button>
+                                                        );
+                                                    })}
                                                 </div>
                                             </div>
                                             <div>
-                                                <label className="block text-[13px] font-bold text-slate-400 uppercase tracking-wider mb-2">Comment</label>
+                                                <label htmlFor="review-comment" className="block text-[14px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-2">Comment</label>
                                                 <textarea
+                                                    id="review-comment"
                                                     value={reviewComment}
                                                     onChange={(e) => setReviewComment(e.target.value)}
                                                     required
                                                     rows={4}
                                                     placeholder="Share your thoughts about this product's style, fabric, or fit..."
-                                                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 text-[15px] text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#8a6616]/20"
+                                                    className="w-full bg-slate-50 dark:bg-slate-900 border border-control rounded-xl p-4 text-[15px] text-slate-900 dark:text-white focus:ring-2 focus:ring-[var(--accent)]/20"
                                                 />
                                             </div>
                                             
                                             {/* Review image uploader */}
                                             <div>
-                                                <label className="block text-[13px] font-bold text-slate-400 uppercase tracking-wider mb-2">Attach Photo (Optional)</label>
+                                                <label className="block text-[14px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-2">Attach Photo (Optional)</label>
                                                 {imagePreview ? (
-                                                    <div className="relative w-32 h-32 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 group mt-1">
+                                                    <div className="relative w-32 h-32 rounded-xl overflow-hidden border border-line group mt-1">
                                                         <img src={imagePreview} alt="Review upload preview" className="w-full h-full object-cover" />
                                                         <button
                                                             type="button"
@@ -711,11 +731,11 @@ export default function ProductDetail() {
                                                         </button>
                                                     </div>
                                                 ) : (
-                                                    <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-xl cursor-pointer bg-slate-50 dark:bg-slate-900 transition-colors py-4 mt-1">
+                                                    <label className="flex flex-col items-center justify-center w-full h-32 border border-dashed border-line dark:hover:border-slate-600 rounded-xl cursor-pointer bg-slate-50 dark:bg-slate-900 transition-colors py-4 mt-1">
                                                         <div className="flex flex-col items-center justify-center pt-2">
                                                             <HiOutlinePhotograph className="w-8 h-8 text-slate-400 mb-2" />
-                                                            <p className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">Click to upload photo</p>
-                                                            <p className="text-[11px] text-slate-400 mt-1">PNG, JPG or JPEG (Max 5MB)</p>
+                                                            <p className="text-[14px] font-semibold text-slate-500 dark:text-slate-400">Click to upload photo</p>
+                                                            <p className="text-[14px] text-slate-400 mt-1">PNG, JPG or JPEG (Max 5MB)</p>
                                                         </div>
                                                         <input
                                                             type="file"
@@ -728,7 +748,7 @@ export default function ProductDetail() {
                                             </div>
 
                                             {reviewSuccess && (
-                                                <p className="text-[14px] font-semibold text-emerald">✓ Rating submitted successfully!</p>
+                                                <p className="text-[14px] font-semibold text-emerald">Thanks, your rating is in.</p>
                                             )}
                                             <button
                                                 type="submit"
@@ -747,12 +767,12 @@ export default function ProductDetail() {
                                         product.reviews.map((review) => (
                                             <div
                                                 key={review._id}
-                                                className="bg-white dark:bg-slate-800/10 border border-slate-100 dark:border-slate-800/60 p-5 sm:p-6 rounded-2xl shadow-sm"
+                                                className="bg-white dark:bg-slate-800/10 border border-line p-5 sm:p-6 rounded-2xl shadow-sm"
                                             >
                                                 <div className="flex items-center justify-between gap-4 mb-3.5">
                                                     <div>
                                                         <p className="text-[15px] font-bold text-slate-900 dark:text-white">{review.userName}</p>
-                                                        <p className="text-[12px] text-slate-400 mt-0.5">
+                                                        <p className="text-[14px] text-slate-400 mt-0.5">
                                                             {new Date(review.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
                                                         </p>
                                                     </div>
@@ -761,7 +781,7 @@ export default function ProductDetail() {
                                                             {[...Array(5)].map((_, i) => (
                                                                 <HiStar
                                                                     key={i}
-                                                                    className={`w-4 h-4 ${i < review.rating ? "text-amber-500" : "text-slate-200 dark:text-slate-700"}`}
+                                                                    className={`w-4 h-4 ${i < review.rating ? "text-primary dark:text-sign" : "text-slate-200 dark:text-slate-700"}`}
                                                                 />
                                                             ))}
                                                         </div>
@@ -773,7 +793,7 @@ export default function ProductDetail() {
                                                     </div>
                                                 </div>
                                                 {review.verifiedPurchase && (
-                                                    <p className="text-[12px] font-bold text-emerald -mt-2 mb-2">✓ Verified purchase</p>
+                                                    <p className="text-[14px] font-bold text-emerald -mt-2 mb-2">Verified purchase</p>
                                                 )}
                                                 <p className="text-[15px] text-slate-600 dark:text-slate-300 leading-relaxed">
                                                     {review.comment}
@@ -784,21 +804,21 @@ export default function ProductDetail() {
                                                             src={review.imageUrl} 
                                                             alt="Review attachment" 
                                                             onClick={() => setLightboxImg(review.imageUrl)}
-                                                            className="w-24 h-24 sm:w-28 sm:h-28 object-cover rounded-xl border border-slate-200 dark:border-slate-700 hover:opacity-90 transition-opacity cursor-pointer"
+                                                            className="w-24 h-24 sm:w-28 sm:h-28 object-cover rounded-xl border border-line hover:opacity-90 transition-opacity cursor-pointer"
                                                         />
                                                     </div>
                                                 )}
                                             </div>
                                         ))
                                     ) : (
-                                        <div className="text-center py-12 bg-slate-50 dark:bg-slate-800/10 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
+                                        <div className="text-center py-12 bg-slate-50 dark:bg-slate-800/10 border border-line rounded-2xl">
                                             <HiOutlineChatAlt2 className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
                                             <p className="text-[16px] font-bold text-slate-700 dark:text-slate-300">No reviews yet</p>
                                             <p className="text-[14px] text-slate-400 dark:text-slate-500 mt-1">Be the first to share your experience with this product!</p>
                                             {user && !showReviewForm && (
                                                 <button
                                                     onClick={() => setShowReviewForm(true)}
-                                                    className="mt-4 text-[14px] font-bold text-[#8a6616] hover:underline cursor-pointer"
+                                                    className="mt-4 text-[14px] font-bold text-[var(--accent)] hover:underline cursor-pointer"
                                                 >
                                                     Write a Review Now
                                                 </button>
@@ -814,12 +834,9 @@ export default function ProductDetail() {
                 {lightboxImg && (
                     <div 
                         className="fixed inset-0 bg-black/90 z-[999] flex items-center justify-center p-4"
-                        onClick={() => {
-                            setLightboxImg("");
-                            setLightboxZoomed(false);
-                        }}
+                        onClick={closeLightbox}
                     >
-                        <div className="relative max-w-4xl max-h-[90vh] overflow-hidden" onClick={(e) => e.stopPropagation()}>
+                        <div ref={lightboxRef} role="dialog" aria-modal="true" aria-label={`${product.name}, full-size photo`} className="relative max-w-4xl max-h-[90vh] overflow-hidden" onClick={(e) => e.stopPropagation()}>
                             <div 
                                 className="overflow-hidden rounded-lg relative select-none"
                                 style={{ cursor: lightboxZoomed ? "zoom-out" : "zoom-in" }}
@@ -841,14 +858,12 @@ export default function ProductDetail() {
                                 />
                             </div>
                             <button 
-                                onClick={() => {
-                                    setLightboxImg("");
-                                    setLightboxZoomed(false);
-                                }}
-                                className="absolute top-4 right-4 bg-black/40 hover:bg-black/60 backdrop-blur-md text-white p-2 rounded-full transition-colors cursor-pointer shadow-md z-10"
+                                type="button"
+                                onClick={closeLightbox}
+                                className="absolute top-4 right-4 bg-black/40 hover:bg-black/60 text-white p-2 rounded-full transition-colors cursor-pointer shadow-md z-10"
                                 aria-label="Close image"
                             >
-                                <HiOutlineX className="w-5 h-5" />
+                                <HiOutlineX className="w-5 h-5" aria-hidden="true" />
                             </button>
                         </div>
                     </div>

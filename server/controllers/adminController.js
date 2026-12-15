@@ -40,11 +40,14 @@ const parseJsonArray = (value, label) => {
     }
 };
 
+// "s" and "S" must be one size in the shop filter
+const sizeName = (s) => s.trim().toUpperCase();
+
 const parseSizes = (raw) => {
     const sizes = parseJsonArray(raw, "sizes");
     if (!sizes || sizes.length === 0) throw httpError(400, "Sizes must be a non-empty array");
     if (sizes.some((s) => typeof s !== "string" || !s.trim())) throw httpError(400, "Each size must be a non-empty string");
-    const trimmed = sizes.map((s) => s.trim());
+    const trimmed = sizes.map(sizeName);
     if (new Set(trimmed).size !== trimmed.length) throw httpError(400, "Duplicate sizes are not allowed");
     return trimmed;
 };
@@ -79,6 +82,8 @@ const parseNumbers = (body) => {
 };
 
 const text = (value, max = 120) => (typeof value === "string" ? value.trim().slice(0, max) : undefined);
+// "navy blue" and "Navy Blue" must land in the same color filter
+const colorName = (value) => text(value, 40)?.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 
 export const addProduct = async (req, res) => {
     try {
@@ -112,6 +117,7 @@ export const addProduct = async (req, res) => {
             category,
             fabric: text(req.body.fabric),
             style: text(req.body.style),
+            color: colorName(req.body.color),
             price: numbers.price,
             originalPrice: numbers.originalPrice || 0,
             discount: numbers.discount || 0,
@@ -147,6 +153,7 @@ export const updateProduct = async (req, res) => {
         }
         if (req.body.fabric !== undefined) updates.fabric = text(req.body.fabric);
         if (req.body.style !== undefined) updates.style = text(req.body.style);
+        if (req.body.color !== undefined) updates.color = colorName(req.body.color);
 
         const numbers = parseNumbers({
             price: req.body.price ?? current.price,
@@ -320,17 +327,12 @@ export const getCategoryOptions = async (req, res) => {
             options = await CategoryOption.find().lean();
         }
 
-        const maxPrices = await Product.aggregate([{ $group: { _id: "$category", maxPrice: { $max: "$price" } } }]);
-        const priceMap = {};
-        maxPrices.forEach((p) => { priceMap[p._id] = p.maxPrice; });
-
         const result = {};
         options.forEach((o) => {
             result[o.category] = {
                 fabrics: o.fabrics,
                 styles: o.styles,
-                sizes: o.sizes || [],
-                maxPrice: priceMap[o.category] || 1000,
+                sizes: [...new Set((o.sizes || []).map(sizeName))],
             };
         });
         res.json(result);
@@ -352,7 +354,7 @@ export const updateCategoryOptions = async (req, res) => {
         const update = {};
         if (fabrics !== undefined) update.fabrics = clean(fabrics, "Fabrics");
         if (styles !== undefined) update.styles = clean(styles, "Styles");
-        if (sizes !== undefined) update.sizes = clean(sizes, "Sizes");
+        if (sizes !== undefined) update.sizes = [...new Set(clean(sizes, "Sizes").map(sizeName))];
 
         const option = await CategoryOption.findOneAndUpdate({ category }, { $set: update }, { new: true, upsert: true });
         res.json(option);

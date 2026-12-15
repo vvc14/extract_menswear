@@ -17,33 +17,40 @@ export function generateOtp() {
 
 export async function saveOtp(email, otp, purpose) {
     const key = keyFor(email, purpose);
-    const existing = await Otp.findOne({ key }).lean();
-    if (existing && existing.expiresAt > new Date() && Date.now() - new Date(existing.createdAt).getTime() < COOLDOWN_MS) {
-        return { error: "Please wait before requesting another code" };
+    const now = Date.now();
+    // Replace only an expired or cooled-down code. A live one makes the upsert hit the unique key,
+    // so two requests at the same moment can't both send a code.
+    try {
+        await Otp.updateOne(
+            { key, $or: [{ expiresAt: { $lte: new Date(now) } }, { createdAt: { $lte: new Date(now - COOLDOWN_MS) } }] },
+            { $set: { otpHash: hashOtp(otp), attempts: 0, createdAt: new Date(now), expiresAt: new Date(now + OTP_EXPIRY_MS) } },
+            { upsert: true }
+        );
+    } catch (err) {
+        if (err?.code === 11000) return { error: "Please wait before requesting another code" };
+        throw err;
     }
-    await Otp.findOneAndUpdate(
-        { key },
-        { key, otpHash: hashOtp(otp), attempts: 0, createdAt: new Date(), expiresAt: new Date(Date.now() + OTP_EXPIRY_MS) },
-        { upsert: true }
-    );
     return { success: true };
 }
 
 export async function verifyOtp(email, otp, purpose) {
     const key = keyFor(email, purpose);
-    const entry = await Otp.findOne({ key });
+    // Claim an attempt and read the code in one step, so parallel guesses can't all see "0 used"
+    const entry = await Otp.findOneAndUpdate(
+        { key, attempts: { $lt: MAX_ATTEMPTS }, expiresAt: { $gt: new Date() } },
+        { $inc: { attempts: 1 } },
+        { new: true }
+    );
 
-    if (!entry || entry.expiresAt <= new Date()) {
+    if (!entry) {
+        const stale = await Otp.findOne({ key }).lean();
+        if (stale && stale.expiresAt > new Date()) {
+            await Otp.deleteOne({ _id: stale._id });
+            return { valid: false, message: "Too many attempts. Please request a new code." };
+        }
         return { valid: false, message: "Verification code expired. Please request a new one." };
     }
-    if (entry.attempts >= MAX_ATTEMPTS) {
-        await Otp.deleteOne({ _id: entry._id });
-        return { valid: false, message: "Too many attempts. Please request a new code." };
-    }
-
-    // Count the attempt atomically before comparing
-    await Otp.updateOne({ _id: entry._id }, { $inc: { attempts: 1 } });
-    const attemptsUsed = entry.attempts + 1;
+    const attemptsUsed = entry.attempts;
 
     const expected = Buffer.from(entry.otpHash, "hex");
     const given = Buffer.from(hashOtp(String(otp ?? "").trim()), "hex");

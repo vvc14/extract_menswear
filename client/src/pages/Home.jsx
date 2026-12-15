@@ -1,451 +1,575 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { HiOutlineArrowRight, HiOutlineTruck, HiOutlineRefresh, HiOutlineShieldCheck, HiOutlineSparkles, HiOutlineX } from "react-icons/hi";
+import { HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlineX, HiOutlinePhone } from "react-icons/hi";
 import API from "../services/api";
 import ProductCard from "../components/ProductCard";
+import { Eagle } from "../components/brand/Logo";
+import Hanger from "../components/brand/Hanger";
+import HangTag from "../components/brand/HangTag";
+import useShopStock, { deliveryLine } from "../hooks/useShopStock";
+import { PRICE_BANDS, inBand, inr } from "../utils/priceBands";
+import usePageTitle from "../hooks/usePageTitle";
+import useDialog from "../hooks/useDialog";
+import { srcSetFor } from "../utils/imageSrcSet";
 
-const CATEGORIES = [
-    {
-        name: "Shirts",
-        to: "/shirts",
-        image: "/images/site/category-shirts.jpg",
-        desc: "Linen, Oxford, Twill & more",
-    },
-    {
-        name: "Trousers",
-        to: "/trousers",
-        image: "/images/site/category-trousers.jpg",
-        desc: "Formal, Casual & Slim Fit",
-    },
-];
-
-const FABRICS = [
-    { name: "Linen", desc: "Breathable luxury for warm days", image: "/images/site/fabric-linen.jpg" },
-    { name: "Oxford", desc: "Classic weave, versatile appeal", image: "/images/site/fabric-oxford.jpg" },
-    { name: "Twill", desc: "Rich texture, refined drape", image: "/images/site/fabric-twill.jpg" },
-    { name: "Satin", desc: "Smooth finish, evening elegance", image: "/images/site/fabric-satin.jpg" },
-];
-
-const TRUST = [
-    { Icon: HiOutlineTruck, text: "Free Delivery above ₹999" },
-    { Icon: HiOutlineRefresh, text: "7-Day Easy Returns" },
-    { Icon: HiOutlineShieldCheck, text: "100% Secure Payment" },
-];
-
-const fadeUp = {
-    hidden: { opacity: 0, y: 24 },
-    visible: (i) => ({ opacity: 1, y: 0, transition: { delay: i * 0.08, duration: 0.45 } }),
+// What each cloth is like. Only fabrics that are actually in stock get shown (see fabric list below).
+const FABRIC_NOTES = {
+    cotton: "Soft, breathable, easy to wash. The everyday pick for Hyderabad heat.",
+    polyester: "Holds its shape and crease, dries fast, barely wrinkles.",
+    denim: "Heavy twill cotton that takes a beating and looks better for it.",
+    wool: "Warm with a clean drape. For formal days and cool evenings.",
+    linen: "Loose weave that breathes. Made for summer.",
+    oxford: "Basket weave with body. Holds a crisp collar all day.",
+    twill: "Diagonal weave that drapes well and shrugs off creases.",
+    satin: "Smooth with a soft sheen. For weddings and late evenings.",
 };
 
-export default function Home() {
-    const navigate = useNavigate();
-    const [newArrivals, setNewArrivals] = useState([]);
-    const [arrivalsLoading, setArrivalsLoading] = useState(true);
-    const [selectedFabric, setSelectedFabric] = useState(null);
+const PHONES = ["8184836764", "7337526629"];
+const rackOf = (p) => (p.category?.toLowerCase() === "trouser" ? "trousers" : "shirts");
+const imageOf = (p) => (p.images?.length ? p.images[0] : p.imageUrl);
 
-    const handleFabricClick = (fabricName) => {
-        if (fabricName === "Linen" || fabricName === "Oxford" || fabricName === "Satin") {
-            navigate(`/shirts?fabric=${fabricName}`);
-        } else {
-            setSelectedFabric(fabricName);
+const rise = {
+    hidden: { opacity: 0, y: 28 },
+    visible: (i = 0) => ({ opacity: 1, y: 0, transition: { delay: 0.08 + i * 0.09, duration: 0.5, ease: [0.2, 0.8, 0.2, 1] } }),
+};
+
+/** One name per card: the catalogue lists some pieces twice (one per colour/stock batch). */
+function uniqueByName(list) {
+    const seen = new Set();
+    return list.filter((p) => (seen.has(p.name) ? false : (seen.add(p.name), true)));
+}
+
+/* ─────────── The rail in the shop window: three real pieces on hangers ─────────── */
+function HeroRail({ status, picks }) {
+    const slots = status === "ready" ? picks : [null, null, null];
+    return (
+        <div className="relative pt-2">
+            <ul
+                className="hang-rail"
+                aria-label={status === "ready" ? "Picked from the rack today" : "Loading the rack"}
+                aria-busy={status === "loading"}
+            >
+                <li className="rail-rod" aria-hidden="true" />
+                {slots.map((p, i) => (
+                    <li key={p?._id || i} className="hang-settle" style={{ animationDelay: `${0.25 + i * 0.12}s` }}>
+                        <Hanger className="hanger text-white" />
+                        {p ? (
+                            <Link
+                                to={`/product/${p._id}`}
+                                className="group hung block"
+                            >
+                                <span className="sr-only">{p.name}, </span>
+                                <span className="block overflow-hidden bg-slate-100">
+                                    <img
+                                        src={imageOf(p)}
+                                        srcSet={srcSetFor(imageOf(p))}
+                                        sizes="(min-width: 1024px) 18vw, 30vw"
+                                        alt=""
+                                        width="600"
+                                        height="800"
+                                        fetchPriority={i === 1 ? "high" : "auto"}
+                                        className="block w-full aspect-[3/4] object-cover object-top transition-transform duration-700 group-hover:scale-[1.03]"
+                                    />
+                                </span>
+                                <span className="mt-3 block price-tag text-[15px] sm:text-[17px]">{inr(p.price)}</span>
+                                {p.discount > 0 && (
+                                    <span className="stamp absolute top-2 left-2 text-[14px]">{p.discount}% off</span>
+                                )}
+                            </Link>
+                        ) : (
+                            <span className="hung block bg-slate-100 dark:bg-white/5 aspect-[3/4] animate-pulse" />
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
+export default function Home() {
+    usePageTitle(null);
+    const navigate = useNavigate();
+    const stock = useShopStock();
+    const [newArrivals, setNewArrivals] = useState([]);
+    const [arrivalsState, setArrivalsState] = useState("loading"); // loading | ready | error
+    const [selectedFabric, setSelectedFabric] = useState(null);
+    const railRef = useRef(null);
+    const fabricDialogRef = useDialog(!!selectedFabric, () => setSelectedFabric(null));
+
+    /* Everything below is computed from the live catalogue, never typed in. */
+    const live = useMemo(() => uniqueByName(stock.products.filter((p) => p.stock > 0)), [stock.products]);
+    const delivery = useMemo(() => deliveryLine(stock.products), [stock.products]);
+
+    // Hero rail: deepest markdowns first, alternating racks so both are on show
+    const heroPicks = useMemo(() => {
+        const byCut = [...live].sort((a, b) => (b.discount || 0) - (a.discount || 0));
+        const shirts = byCut.filter((p) => rackOf(p) === "shirts");
+        const trousers = byCut.filter((p) => rackOf(p) === "trousers");
+        const out = [shirts[0], trousers[0], shirts[1]].filter(Boolean);
+        for (const p of byCut) if (out.length < 3 && !out.includes(p)) out.push(p);
+        return out.slice(0, 3);
+    }, [live]);
+
+    const bands = useMemo(() => PRICE_BANDS.map((band) => {
+        const pieces = live.filter((p) => inBand(p.price, band));
+        return {
+            ...band,
+            count: pieces.length,
+            from: pieces.length ? Math.min(...pieces.map((p) => p.price)) : 0,
+            racks: ["shirts", "trousers"]
+                .map((r) => ({ rack: r, count: pieces.filter((p) => rackOf(p) === r).length }))
+                .filter((r) => r.count > 0),
+        };
+    }).filter((b) => b.count > 0), [live]);
+
+    const cuts = useMemo(() => [...live]
+        .filter((p) => p.discount > 0 && p.originalPrice > p.price)
+        .sort((a, b) => b.discount - a.discount)
+        .slice(0, 4), [live]);
+
+    const fetchNewArrivals = useCallback(async () => {
+        setArrivalsState("loading");
+        try {
+            const { data } = await API.get("/products?limit=30&sort=newest&newArrivals=true");
+            const unique = uniqueByName(Array.isArray(data) ? data : []);
+            // Alternate shirts and trousers so the rail shows both racks
+            const shirts = unique.filter((p) => rackOf(p) === "shirts");
+            const trousers = unique.filter((p) => rackOf(p) === "trousers");
+            const interleaved = [];
+            for (let i = 0; i < Math.max(shirts.length, trousers.length); i++) {
+                if (shirts[i]) interleaved.push(shirts[i]);
+                if (trousers[i]) interleaved.push(trousers[i]);
+            }
+            setNewArrivals(interleaved);
+            setArrivalsState("ready");
+        } catch {
+            setNewArrivals([]);
+            setArrivalsState("error");
         }
+    }, []);
+
+    useEffect(() => { fetchNewArrivals(); }, [fetchNewArrivals]);
+
+    // Fabrics in stock, and which racks carry each one
+    const [fabrics, setFabrics] = useState(null); // null = loading, [] = none / failed
+    // Fabrics on real products (the same counts the rack filter uses). None stocked = section hidden.
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            try {
+                const racks = [["shirt", "shirts"], ["trouser", "trousers"]];
+                const facets = await Promise.all(racks.map(([cat]) => API.get(`/products/facets?category=${cat}`).then(({ data }) => data)));
+                const map = new Map();
+                racks.forEach(([, rack], i) => {
+                    for (const { value } of facets[i].fabric || []) {
+                        if (!map.has(value)) map.set(value, { name: value, racks: [] });
+                        map.get(value).racks.push(rack);
+                    }
+                });
+                if (!cancelled) setFabrics([...map.values()]);
+            } catch {
+                if (!cancelled) setFabrics([]);
+            }
+        })();
+        return () => { cancelled = true; };
+    }, []);
+
+    const handleFabricClick = (fabric) => {
+        if (fabric.racks.length === 1) navigate(`/${fabric.racks[0]}?fabric=${encodeURIComponent(fabric.name)}`);
+        else setSelectedFabric(fabric.name);
     };
 
-    useEffect(() => {
-        const fetchNewArrivals = async () => {
-            try {
-                const { data } = await API.get("/products?limit=30&sort=newest&newArrivals=true");
-                let arr = Array.isArray(data) ? data : [];
-                
-                // Deduplicate by name
-                const uniqueArr = [];
-                const seen = new Set();
-                for (const p of arr) {
-                    if (!seen.has(p.name)) {
-                        seen.add(p.name);
-                        uniqueArr.push(p);
-                    }
-                }
-                
-                // Separate into shirts and trousers
-                let shirts = uniqueArr.filter(p => p.category.toLowerCase() === 'shirt');
-                let trousers = uniqueArr.filter(p => p.category.toLowerCase() === 'trouser');
-                
-                // Shuffle both separately
-                shirts = shirts.sort(() => 0.5 - Math.random());
-                trousers = trousers.sort(() => 0.5 - Math.random());
-                
-                // Interleave them
-                const interleaved = [];
-                const maxLen = Math.max(shirts.length, trousers.length);
-                for(let i=0; i<maxLen; i++) {
-                    if (shirts[i]) interleaved.push(shirts[i]);
-                    if (trousers[i]) interleaved.push(trousers[i]);
-                }
-                
-                setNewArrivals(interleaved);
-            } catch {
-                setNewArrivals([]);
-            } finally {
-                setArrivalsLoading(false);
-            }
-        };
-        fetchNewArrivals();
-    }, []);
+    const scrollRail = (dir) => {
+        const el = railRef.current;
+        if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: "smooth" });
+    };
+
+    const [lead, ...restCuts] = cuts;
 
     return (
         <main id="main-content">
 
-            {/* ════════════════════════════════ HERO ════════════════════════════════ */}
-            <section className="relative flex items-center justify-center overflow-hidden min-h-[100svh] md:min-h-screen">
+            {/* ═══════════ HERO: the shop window. Sign-style headline left, the real rail right ═══════════ */}
+            <section className="board relative overflow-hidden border-b border-line">
+                <Eagle className="pointer-events-none absolute -left-24 -bottom-24 h-[420px] w-auto text-white opacity-[0.06] lg:left-auto lg:right-[52%] lg:-bottom-32 lg:h-[560px]" />
 
-                {/* Background image + overlays */}
-                <div className="absolute inset-0">
-                    <img
-                        src="/images/site/home-hero.jpg"
-                        alt=""
-                        className="w-full h-full object-cover object-center"
-                    />
-                    <div className="absolute inset-0" style={{ background: "linear-gradient(100deg,rgba(15,23,42,0.93) 0%,rgba(15,23,42,0.65) 55%,rgba(15,23,42,0.25) 100%)" }} />
-                </div>
+                <div className="page-wrap relative grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center pt-10 pb-16 sm:pt-14 sm:pb-20 lg:py-20">
+                    <div className="lg:col-span-5 @container">
+                        <motion.p
+                            initial="hidden" animate="visible" variants={rise} custom={0}
+                            className="text-[14px] sm:text-[14px] font-medium uppercase tracking-[0.08em] text-white/85 mb-5"
+                            
+                        >
+                            EXTRACT Premium Wear · NTR Road, Suraram Colony
+                        </motion.p>
 
-                {/* Centered wrapper using page-wrap */}
-                <div className="relative w-full page-wrap flex items-center justify-between py-8 sm:py-12 md:py-16 z-10">
-                    
-                    {/* Left content */}
-                    <motion.div
-                        initial={{ opacity: 0, y: 32 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.7 }}
-                        className="max-w-xl relative z-10 text-center lg:text-left mx-auto lg:mx-0"
-                    >
-                        {/* Label pill */}
-                        <span className="inline-flex items-center gap-2 text-[13px] font-bold px-4 py-1.5 rounded-full border"
-                            style={{ background: "rgba(201,168,76,0.12)", borderColor: "rgba(201,168,76,0.3)", color: "var(--gold)", marginBottom: "16px" }}>
-                            <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ background: "var(--gold)" }} />
-                            New Collection 2026
-                        </span>
-
-                        <h1 className="text-[38px] sm:text-[50px] lg:text-[60px] font-extrabold text-white leading-[1.08] tracking-tight" style={{ marginBottom: "16px" }}>
-                            Premium Menswear<br />
-                            <span className="text-slate-300 font-semibold">for the </span>
-                            <span className="italic font-extrabold" style={{ fontFamily: "Playfair Display, Georgia, serif", color: "var(--gold)" }}>
-                                Modern Gentleman
-                            </span>
+                        <h1 className="display text-[min(42px,12cqi)] min-[400px]:text-[min(50px,12cqi)] sm:text-[min(78px,12cqi)] lg:text-[min(54px,12cqi)] xl:text-[min(68px,12cqi)] 2xl:text-[min(84px,12cqi)]">
+                            <motion.span initial="hidden" animate="visible" variants={rise} custom={1} className="block text-white">Sharp shirts.</motion.span>
+                            <motion.span initial="hidden" animate="visible" variants={rise} custom={2} className="block sign-type mt-1">Solid trousers.</motion.span>
                         </h1>
 
-                        <p className="text-[16px] sm:text-[18px] leading-[1.8] max-w-md" style={{ color: "rgba(255,255,255,0.7)", marginBottom: "24px" }}>
-                            Curated shirts and trousers made from the finest Linen, Oxford, Twill & Satin fabrics. Free delivery across India.
-                        </p>
+                        <motion.p
+                            initial="hidden" animate="visible" variants={rise} custom={3}
+                            className="mt-7 max-w-md text-[17px] sm:text-[19px] leading-relaxed text-white/90"
+                        >
+                            Picked off our own racks in Suraram Colony and sent anywhere in India.
+                            {delivery?.free && <> <strong className="text-sign font-medium">{delivery.text}.</strong></>}
+                        </motion.p>
 
-                        <div className="flex flex-row justify-center lg:justify-start gap-4">
-                            <Link
-                                to="/shirts"
-                                className="btn-gold group inline-flex items-center justify-center gap-2.5 px-8 py-4 text-[15px] rounded-xl"
-                            >
-                                Shop Shirts
-                                <HiOutlineArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                            </Link>
+                        <motion.div initial="hidden" animate="visible" variants={rise} custom={4} className="mt-9 flex flex-wrap gap-4">
+                            <Link to="/shirts" className="btn-buy text-[17px] px-8 py-4">Shop shirts</Link>
                             <Link
                                 to="/trousers"
-                                className="inline-flex items-center justify-center gap-2.5 text-white text-[15px] font-bold px-8 py-4 rounded-xl border-2 transition-all cursor-pointer"
-                                style={{ borderColor: "rgba(255,255,255,0.25)" }}
-                                onMouseEnter={e => e.currentTarget.style.background = "rgba(255,255,255,0.08)"}
-                                onMouseLeave={e => e.currentTarget.style.background = ""}
+                                className="inline-flex items-center justify-center min-h-[44px] px-8 py-4 text-[17px] font-medium text-white border border-white hover:bg-white hover:text-primary transition-colors"
+                                
                             >
-                                Shop Trousers
+                                Shop trousers
                             </Link>
-                        </div>
-                    </motion.div>
-
-                    {/* Right side — decorative glass element */}
-                    <div className="hidden lg:block shrink-0 relative z-10 ml-8">
-                        <div className="w-[280px] xl:w-[320px] bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl p-8">
-                            <p className="text-white/40 text-[11px] font-semibold tracking-[0.2em] uppercase mb-4">This Season</p>
-                            <p className="text-white text-[28px] xl:text-[32px] font-extrabold leading-tight mb-2">Premium Fabrics</p>
-                            <p className="text-white/60 text-[14px] leading-relaxed mb-6">Linen · Oxford · Twill · Satin — handpicked for comfort & style.</p>
-                            <div className="flex gap-3">
-                                {[
-                                    { bg: "rgba(201,168,76,0.15)", icon: "🧵" },
-                                    { bg: "rgba(26,39,68,0.4)", icon: "✂️" },
-                                    { bg: "rgba(16,185,129,0.15)", icon: "🛡️" },
-                                ].map(({ bg, icon }, i) => (
-                                    <div key={i} className="w-10 h-10 rounded-xl flex items-center justify-center text-[18px]"
-                                        style={{ background: bg }}>
-                                        {icon}
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
+                        </motion.div>
                     </div>
-                </div>
 
-                {/* Scroll cue */}
-                <div className="hidden md:flex absolute bottom-8 left-1/2 -translate-x-1/2 flex-col items-center gap-2">
-                    <span className="text-[10px] tracking-[0.25em] uppercase font-semibold" style={{ color: "rgba(255,255,255,0.25)" }}>Scroll</span>
-                    <div className="w-px h-8" style={{ background: "linear-gradient(to bottom,rgba(255,255,255,0.3),transparent)", animation: "pulse-soft 2s ease-in-out infinite" }} />
+                    <div className="lg:col-span-7 lg:pl-6">
+                        {stock.status === "error" || (stock.status === "ready" && heroPicks.length < 3) ? (
+                            <div className="relative mx-2 sm:mx-10 lg:mx-0 border border-line bg-white p-2 sm:p-3">
+                                <img src="/images/site/home-hero.jpg" alt="Folded shirts and trousers laid out with a tie" width="1920" height="1280" fetchPriority="high" className="w-full aspect-[4/3] object-cover" />
+                            </div>
+                        ) : (
+                            <>
+                                <HeroRail status={stock.status} picks={heroPicks} />
+                                <p className="mt-10 text-center text-[14px] font-bold text-white/85">
+                                    Today's deepest cuts, straight off the rail. <a href="#cuts" className="underline underline-offset-4 hover:text-sign">See all</a>
+                                </p>
+                            </>
+                        )}
+                    </div>
                 </div>
             </section>
 
-            {/* ════════════════════════════════ TRUST STRIP ════════════════════════════════ */}
-            <section className="bg-white dark:bg-[#0d1321] border-b border-slate-100 dark:border-slate-800">
-                <div className="page-wrap" style={{ paddingTop: "40px", paddingBottom: "40px" }}>
-                    <div className="flex flex-col md:flex-row items-center justify-center gap-8 md:gap-16">
-                        {TRUST.map(({ Icon, text }) => (
-                            <div key={text} className="flex items-center gap-3.5">
-                                <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-[#f0f4fd] dark:bg-slate-800">
-                                    <Icon className="w-5 h-5 text-[#1a2744] dark:text-gold" />
+            {/* ═══════════ PRICE TAGS: shop by what you want to spend (counts are live) ═══════════ */}
+            {bands.length > 0 && (
+                <section aria-labelledby="budget-heading" className="relative bg-slate-50 dark:bg-[#121212] border-b border-line overflow-hidden">
+                    <div className="page-wrap py-16 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-start">
+                        <div className="lg:col-span-4 lg:pt-10 @container">
+                            <p className="section-label">Shop by price</p>
+                            <h2 id="budget-heading" className="display text-[min(44px,14cqi)] sm:text-[min(60px,14cqi)] text-slate-900 dark:text-white">What's the budget?</h2>
+                            <p className="mt-5 max-w-sm text-[16px] leading-relaxed text-slate-600 dark:text-slate-400">
+                                Pick a tag. The count is what is on the rack right now.
+                            </p>
+                        </div>
+
+                        <div className="lg:col-span-8">
+                            <div className="rail-rod" aria-hidden="true" />
+                            {/* phones: tags hang side by side and scroll along the rod; wider screens: all three in a row */}
+                            <ul className="-mt-[7px] flex gap-5 overflow-x-auto snap-x snap-mandatory pb-6 pr-6 pl-2 min-[560px]:grid min-[560px]:grid-cols-3 min-[560px]:overflow-visible min-[560px]:pb-2 sm:px-6" aria-label="Price bands">
+                                {bands.map((band, i) => {
+                                    const tone = ["yellow", "white", "blue"][i % 3];
+                                    const onBlue = tone === "blue";
+                                    return (
+                                        <li key={band.id} className={`hang-settle w-[min(240px,72vw)] shrink-0 snap-start min-[560px]:w-auto ${i === 1 ? "min-[560px]:[--drop:80px]" : i === 2 ? "min-[560px]:[--drop:56px]" : ""}`} style={{ animationDelay: `${i * 0.12}s` }}>
+                                            <HangTag tone={tone} className="swing" tagClassName="@container" style={{ "--string": "var(--drop, 40px)" }}>
+                                                <p className="text-[14px] font-medium uppercase tracking-[0.06em] opacity-80" >
+                                                    {band.count} {band.count === 1 ? "piece" : "pieces"}
+                                                </p>
+                                                <h3 className="display text-[min(34px,19cqi)] sm:text-[min(38px,19cqi)] leading-[0.95] mt-1">{band.label}</h3>
+                                                <p className={`mt-2 text-[14px] font-semibold ${onBlue ? "text-white/90" : "text-ink/80"}`}>From {inr(band.from)}</p>
+                                                <div className="mt-5 flex flex-col gap-2">
+                                                    {band.racks.map(({ rack, count }) => (
+                                                        <Link
+                                                            key={rack}
+                                                            to={`/${rack}?price=${band.id}`}
+                                                            className={`flex items-center justify-between min-h-[44px] px-3 border text-[15px] font-medium transition-colors ${onBlue
+                                                                ? "border-white text-white hover:bg-white hover:text-primary"
+                                                                : "border-line text-ink hover:bg-ink hover:text-sign"}`}
+                                                            
+                                                        >
+                                                            <span className="capitalize">{rack}</span>
+                                                            <span className="tabular-nums">{count}</span>
+                                                        </Link>
+                                                    ))}
+                                                </div>
+                                            </HangTag>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </div>
+                    </div>
+                </section>
+            )}
+
+            {/* ═══════════ TWO RACKS ═══════════ */}
+            <section aria-labelledby="racks-heading" className="bg-white dark:bg-night">
+                <div className="page-wrap py-16 sm:py-24">
+                    <h2 id="racks-heading" className="sr-only">Shop by rack</h2>
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8">
+                        {[
+                            { name: "Shirts", to: "/shirts", image: "/images/site/category-shirts.jpg", line: "Casual, formal and party wear", span: "md:col-span-7", ratio: "aspect-[4/5] md:aspect-[7/6]" },
+                            { name: "Trousers", to: "/trousers", image: "/images/site/category-trousers.jpg", line: "Formal, casual and slim fit", span: "md:col-span-5 md:mt-24", ratio: "aspect-[4/5]" },
+                        ].map((rack) => (
+                            <Link key={rack.name} to={rack.to} className={`group relative block self-start border border-line  card-hover ${rack.span}`}>
+                                <div className={`overflow-hidden ${rack.ratio}`}>
+                                    <img src={rack.image} alt="" width="800" height="1200" loading="lazy" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
                                 </div>
-                                <span className="text-[15px] font-semibold text-slate-700 dark:text-slate-300">{text}</span>
-                            </div>
+                                <div className="absolute left-0 bottom-0 board border-t border-r border-line px-5 py-4 sm:px-7 sm:py-5">
+                                    <p className="display sign-type text-[40px] sm:text-[56px]">{rack.name}</p>
+                                    <p className="mt-2 text-[14px] sm:text-[15px] font-semibold text-white">{rack.line}</p>
+                                </div>
+                            </Link>
                         ))}
                     </div>
                 </div>
             </section>
 
-            {/* ════════════════════════════════ NEW ARRIVALS ════════════════════════════════ */}
-            <section id="new-arrivals" className="bg-slate-50 dark:bg-[#0a0f1a] border-t border-b border-slate-100 dark:border-slate-800">
-                <div className="page-wrap" style={{ paddingTop: "80px", paddingBottom: "80px" }}>
-                    {/* Section header */}
-                    <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: "56px", gap: "16px" }}>
-                        <div>
-                            <p className="section-label">
-                                <HiOutlineSparkles className="w-4 h-4 inline-block mr-1.5 -mt-0.5" style={{ color: "var(--gold)" }} />
-                                Just Dropped
-                            </p>
-                            <h2 className="text-[30px] sm:text-[38px] font-extrabold text-slate-900 dark:text-white tracking-tight mb-3">
-                                New Arrivals
+            {/* ═══════════ BIGGEST CUTS: one lead piece, the rest as a bill-style list ═══════════ */}
+            {lead && (
+                <section id="cuts" aria-labelledby="cuts-heading" className="bg-[#1c1a17] dark:bg-[#1a1916] text-[#ece8e1] scroll-mt-28">
+                    <div className="page-wrap py-16 sm:py-20">
+                        <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
+                            <h2 id="cuts-heading" className="display text-[44px] sm:text-[68px] lg:text-[80px]">
+                                Biggest cuts <span className="block italic text-[#ece8e1]/80">on the rack</span>
                             </h2>
-                            <p className="text-[16px] text-slate-500 dark:text-slate-400 max-w-sm leading-[1.7]">
-                                The latest additions to our premium menswear collection.
-                            </p>
+                            <p className="max-w-xs text-[16px] font-semibold text-[#ece8e1]">Sorted by discount, from the live price list.</p>
                         </div>
-                        <Link
-                            to="/shirts"
-                            className="group inline-flex items-center gap-2 text-[15px] font-bold shrink-0 transition-colors text-[#1a2744] dark:text-gold"
-                        >
-                            View All
-                            <HiOutlineArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                        </Link>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                            <Link to={`/product/${lead._id}`} className="group lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 bg-white text-ink border border-line transition-all">
+                                <div className="relative overflow-hidden border-b sm:border-b-0 sm:border-r border-line bg-slate-100">
+                                    <img src={imageOf(lead)} srcSet={srcSetFor(imageOf(lead))} sizes="(min-width: 640px) 40vw, 100vw" alt="" width="600" height="800" loading="lazy" className="w-full h-full aspect-[3/4] sm:aspect-auto object-cover object-top group-hover:scale-[1.03] transition-transform duration-500" />
+                                </div>
+                                <div className="p-6 sm:p-8 flex flex-col @container">
+                                    <p className="display text-[min(72px,33cqi)] sm:text-[min(96px,33cqi)] text-hot leading-[0.85]">{lead.discount}%</p>
+                                    <p className="display text-[28px] text-hot">off</p>
+                                    <h3 className="mt-6 text-[18px] sm:text-[20px] font-bold leading-snug" style={{ letterSpacing: 0 }}>{lead.name}</h3>
+                                    <div className="mt-auto pt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                                        <span className="price-tag text-[26px]">{inr(lead.price)}</span>
+                                        <span className="text-[15px] text-[#4a4a4a] line-through">{inr(lead.originalPrice)}</span>
+                                    </div>
+                                    <p className="mt-3 text-[15px] font-medium text-hot">You save {inr(lead.originalPrice - lead.price)}</p>
+                                </div>
+                            </Link>
+
+                            {restCuts.length > 0 && (
+                                <ol className="lg:col-span-5 flex flex-col gap-4">
+                                    {restCuts.map((p, i) => (
+                                        <li key={p._id}>
+                                            <Link to={`/product/${p._id}`} className={`group flex items-center gap-4 bg-white text-ink border border-line p-3 pr-4 transition-colors `}>
+                                                <img src={imageOf(p)} srcSet={srcSetFor(imageOf(p))} sizes="72px" alt="" width="120" height="160" loading="lazy" className="w-[72px] h-[96px] object-cover object-top border border-line shrink-0" />
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-[15px] font-bold leading-snug line-clamp-2" >{p.name}</p>
+                                                    <p className="mt-2 flex flex-wrap items-baseline gap-2">
+                                                        <span className="price-tag text-[16px]">{inr(p.price)}</span>
+                                                        <span className="text-[14px] text-[#4a4a4a] line-through">{inr(p.originalPrice)}</span>
+                                                    </p>
+                                                </div>
+                                                <span className="stamp text-[14px] shrink-0">{p.discount}% off</span>
+                                            </Link>
+                                        </li>
+                                    ))}
+                                </ol>
+                            )}
+                        </div>
+                    </div>
+                </section>
+            )}
+
+            {/* ═══════════ JUST IN ═══════════ */}
+            <section id="new-arrivals" aria-labelledby="arrivals-heading" className="bg-slate-50 dark:bg-[#121212] border-b border-line">
+                <div className="page-wrap py-16 sm:py-20">
+                    <div className="flex flex-wrap items-end justify-between gap-4 mb-8 sm:mb-10">
+                        <div>
+                            <p className="section-label">New on the rack</p>
+                            <h2 id="arrivals-heading" className="display text-[44px] sm:text-[64px] text-slate-900 dark:text-white">Just in</h2>
+                        </div>
+                        {arrivalsState === "ready" && newArrivals.length > 0 && (
+                            <div className="flex items-center gap-2">
+                                <button type="button" onClick={() => scrollRail(-1)} className="w-11 h-11 flex items-center justify-center border border-line bg-white dark:bg-slate-900 text-ink dark:text-white hover:bg-sign hover:text-ink" aria-label="Scroll new arrivals left">
+                                    <HiOutlineChevronLeft className="w-5 h-5" aria-hidden="true" />
+                                </button>
+                                <button type="button" onClick={() => scrollRail(1)} className="w-11 h-11 flex items-center justify-center border border-line bg-white dark:bg-slate-900 text-ink dark:text-white hover:bg-sign hover:text-ink" aria-label="Scroll new arrivals right">
+                                    <HiOutlineChevronRight className="w-5 h-5" aria-hidden="true" />
+                                </button>
+                            </div>
+                        )}
                     </div>
 
-                    {arrivalsLoading ? (
-                        <div className="overflow-hidden w-full">
-                            <div className="flex gap-6 sm:gap-8 w-max animate-pulse">
-                                {[...Array(6)].map((_, i) => (
-                                    <div key={i} className="w-[240px] md:w-[280px] shrink-0 bg-white dark:bg-slate-800/60 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700">
-                                        <div className="bg-slate-200 dark:bg-slate-700" style={{ aspectRatio: "3/4" }} />
-                                        <div className="p-5 space-y-3">
-                                            <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-16" />
-                                            <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-full" />
-                                            <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-2/3" />
-                                            <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded w-20 mt-2" />
-                                        </div>
+                    {arrivalsState === "loading" && (
+                        <div className="flex gap-5 overflow-hidden" role="status" aria-label="Loading new arrivals">
+                            {[...Array(5)].map((_, i) => (
+                                <div key={i} className="w-[220px] sm:w-[260px] shrink-0 border border-line bg-white dark:bg-slate-900 animate-pulse">
+                                    <div className="bg-slate-200 dark:bg-slate-800" style={{ aspectRatio: "3/4" }} />
+                                    <div className="p-4 space-y-3">
+                                        <div className="h-3 bg-slate-200 dark:bg-slate-800 w-20" />
+                                        <div className="h-4 bg-slate-200 dark:bg-slate-800 w-full" />
+                                        <div className="h-7 bg-slate-200 dark:bg-slate-800 w-24" />
                                     </div>
-                                ))}
-                            </div>
+                                </div>
+                            ))}
                         </div>
-                    ) : newArrivals.length > 0 ? (
-                        <div className="overflow-hidden relative w-full pt-4 pb-8 -mx-4 px-4 sm:mx-0 sm:px-0">
-                            {/* Left gradient mask */}
-                            <div className="absolute top-0 bottom-0 left-0 w-16 sm:w-24 bg-gradient-to-r from-slate-50 dark:from-[#0a0f1a] to-transparent z-10 pointer-events-none" />
-                            
-                            <div className="marquee-track gap-6 sm:gap-8">
-                                {[...newArrivals, ...newArrivals].map((product, i) => (
-                                    <div key={`${product._id}-${i}`} className="w-[220px] sm:w-[260px] lg:w-[280px] shrink-0">
-                                        <ProductCard product={product} />
-                                    </div>
-                                ))}
-                            </div>
-                            
-                            {/* Right gradient mask */}
-                            <div className="absolute top-0 bottom-0 right-0 w-16 sm:w-24 bg-gradient-to-l from-slate-50 dark:from-[#0a0f1a] to-transparent z-10 pointer-events-none" />
+                    )}
+
+                    {arrivalsState === "error" && (
+                        <div className="bg-slate-50 dark:bg-white/5 p-8 sm:p-10 max-w-xl">
+                            <p className="text-[18px] font-bold text-slate-900 dark:text-white mb-2">New arrivals did not load.</p>
+                            <p className="text-[15px] text-slate-600 dark:text-slate-400 mb-5">The store could not be reached. Check your connection, then try again.</p>
+                            <button type="button" onClick={fetchNewArrivals} className="btn-primary">Try again</button>
                         </div>
-                    ) : (
-                        <div className="text-center py-16">
-                            <div className="w-16 h-16 rounded-2xl mx-auto mb-5 flex items-center justify-center" style={{ background: "rgba(201,168,76,0.1)" }}>
-                                <HiOutlineSparkles className="w-7 h-7" style={{ color: "var(--gold)" }} />
-                            </div>
-                            <p className="text-[18px] font-semibold text-slate-900 dark:text-white mb-2">Coming Soon</p>
-                            <p className="text-[15px] text-slate-500 dark:text-slate-400">New arrivals are on their way. Stay tuned!</p>
+                    )}
+
+                    {arrivalsState === "ready" && newArrivals.length === 0 && (
+                        <div className="bg-slate-50 dark:bg-white/5 p-8 sm:p-10 max-w-xl">
+                            <p className="text-[18px] font-bold text-slate-900 dark:text-white mb-2">Nothing new this week yet.</p>
+                            <p className="text-[15px] text-slate-600 dark:text-slate-400 mb-5">Fresh stock is being tagged. Meanwhile the full racks are open.</p>
+                            <Link to="/shirts" className="btn-primary">Browse all shirts</Link>
                         </div>
+                    )}
+
+                    {arrivalsState === "ready" && newArrivals.length > 0 && (
+                        <ul
+                            ref={railRef}
+                            className="flex gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory pb-4 pr-2 -mx-4 px-4 sm:mx-0 sm:px-1 [scrollbar-width:thin]"
+                            aria-label="New arrivals"
+                        >
+                            {newArrivals.map((product) => (
+                                <li key={product._id} className="w-[200px] min-[400px]:w-[220px] sm:w-[260px] shrink-0 snap-start pt-1 pl-1">
+                                    <ProductCard product={product} />
+                                </li>
+                            ))}
+                        </ul>
                     )}
                 </div>
             </section>
 
-            {/* ════════════════════════════════ SHOP BY CATEGORY ════════════════════════════════ */}
-            <section className="bg-white dark:bg-[#0d1321]">
-                <div className="page-wrap py-20 sm:py-28">
-                    {/* Section header */}
-                    <div style={{ marginBottom: "56px" }}>
-                        <p className="section-label">Collections</p>
-                        <h2 className="text-[30px] sm:text-[38px] font-extrabold text-slate-900 dark:text-white tracking-tight mb-3">
-                            Shop by Category
-                        </h2>
-                        <p className="text-[16px] text-slate-500 dark:text-slate-400 max-w-sm leading-[1.7]">
-                            Find your perfect fit from our curated collections.
-                        </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                        {CATEGORIES.map((cat, i) => (
-                            <motion.div key={cat.name} custom={i} initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeUp}>
-                                <Link to={cat.to} className="group relative block rounded-2xl overflow-hidden" style={{ aspectRatio: "16/10" }}>
-                                    <img
-                                        src={cat.image}
-                                        alt={cat.name}
-                                        loading="lazy"
-                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                                    />
-                                    <div className="absolute inset-0" style={{ background: "linear-gradient(to top,rgba(0,0,0,0.72) 0%,rgba(0,0,0,0.2) 50%,transparent 100%)" }} />
-                                    <div className="absolute bottom-0 left-0 right-0 p-8 sm:p-10 text-left">
-                                        <h3 className="text-[30px] sm:text-[36px] font-extrabold text-white mb-2 text-left">{cat.name}</h3>
-                                        <p className="text-[14px] sm:text-[15px] mb-5 text-left" style={{ color: "rgba(255,255,255,0.65)" }}>{cat.desc}</p>
-                                        <span className="inline-flex items-center gap-2 text-[14px] font-bold group-hover:gap-3 transition-all text-left"
-                                            style={{ color: "var(--gold)" }}>
-                                            Shop Now <HiOutlineArrowRight className="w-4 h-4" />
-                                        </span>
-                                    </div>
-                                </Link>
-                            </motion.div>
-                        ))}
-                    </div>
-                </div>
-            </section>
-
-            {/* ════════════════════════════════ SIGNATURE FABRICS ════════════════════════════════ */}
-            <section className="bg-slate-50 dark:bg-[#0a0f1a] border-t border-slate-100 dark:border-slate-800">
-                <div className="page-wrap py-20 sm:py-28">
-                    <div style={{ marginBottom: "56px" }}>
-                        <p className="section-label">Materials</p>
-                        <h2 className="text-[30px] sm:text-[38px] font-extrabold text-slate-900 dark:text-white tracking-tight mb-3">
-                            Our Signature Fabrics
-                        </h2>
-                        <p className="text-[16px] text-slate-500 dark:text-slate-400 max-w-sm leading-[1.7]">
-                            Handpicked from the world's finest mills.
-                        </p>
-                    </div>
-
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 sm:gap-8">
-                        {FABRICS.map((fabric, i) => (
-                            <motion.button
-                                onClick={() => handleFabricClick(fabric.name)}
-                                key={fabric.name}
-                                custom={i}
-                                initial="hidden"
-                                whileInView="visible"
-                                viewport={{ once: true }}
-                                variants={fadeUp}
-                                className="card-hover group bg-white dark:bg-slate-800/60 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 text-left w-full cursor-pointer focus:outline-none"
-                            >
-                                <div className="overflow-hidden" style={{ aspectRatio: "1/1" }}>
-                                    <img
-                                        src={fabric.image}
-                                        alt={fabric.name}
-                                        loading="lazy"
-                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                                    />
-                                </div>
-                                <div className="p-5">
-                                    <h3 className="text-[16px] font-bold text-slate-900 dark:text-white mb-1.5">{fabric.name}</h3>
-                                    <p className="text-[13px] text-slate-500 dark:text-slate-400 leading-[1.65]">{fabric.desc}</p>
-                                </div>
-                            </motion.button>
-                        ))}
-                    </div>
-                </div>
-            </section>
-
-            {/* ════════════════════════════════ CTA ════════════════════════════════ */}
-            <section className="relative overflow-hidden" style={{ background: "#1a2744" }}>
-                {/* Subtle grid texture */}
-                <div className="absolute inset-0 opacity-[0.04]">
-                    <svg className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
-                        <defs><pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
-                            <path d="M 48 0 L 0 0 0 48" fill="none" stroke="white" strokeWidth="0.5" />
-                        </pattern></defs>
-                        <rect width="100%" height="100%" fill="url(#grid)" />
-                    </svg>
-                </div>
-
-                {/* Gold glow blob */}
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full opacity-10"
-                    style={{ background: "radial-gradient(circle at center,#8a6616 0%,transparent 70%)" }} />
-
-                <div className="relative page-wrap py-24 sm:py-36 flex items-center justify-center text-center">
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        whileInView={{ opacity: 1, y: 0 }}
-                        viewport={{ once: true }}
-                        transition={{ duration: 0.55 }}
-                    >
-                        <p className="section-label justify-center" style={{ color: "var(--gold)", marginBottom: "24px" }}>
-                            Get Started
-                        </p>
-                        <h2 className="text-[30px] sm:text-[44px] font-extrabold text-white tracking-tight" style={{ marginBottom: "24px" }}>
-                            Elevate Your Wardrobe Today
-                        </h2>
-                        <p className="text-[16px] sm:text-[18px] max-w-lg mx-auto leading-[1.8]" style={{ color: "rgba(255,255,255,0.5)", marginBottom: "48px" }}>
-                            Join thousands of satisfied customers who trust Extract Menswear for premium-quality clothing.
-                        </p>
-                        <Link
-                            to="/shirts"
-                            className="btn-gold group inline-flex items-center gap-3 px-10 py-4 text-[16px] rounded-xl"
-                        >
-                            Start Shopping
-                            <HiOutlineArrowRight className="w-5 h-5 group-hover:translate-x-0.5 transition-transform" />
-                        </Link>
-                    </motion.div>
-                </div>
-            </section>
-            
-            <AnimatePresence>
-                {selectedFabric && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75">
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.95, y: 16 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.95, y: 16 }}
-                            className="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-2xl relative"
-                        >
-                            <button
-                                onClick={() => setSelectedFabric(null)}
-                                className="absolute top-4 right-4 p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                            >
-                                <HiOutlineX className="w-5 h-5" />
-                            </button>
-                            
-                            <div className="text-center mb-6">
-                                <span className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-slate-100 dark:bg-slate-800 text-primary dark:text-gold mb-3">
-                                    <HiOutlineSparkles className="w-6 h-6" />
-                                </span>
-                                <h3 className="text-[20px] font-bold text-slate-900 dark:text-white">
-                                    Explore {selectedFabric} Collection
-                                </h3>
-                                <p className="text-[14px] text-slate-500 dark:text-slate-400 mt-1">
-                                    Choose a category to browse products made from this fabric.
+            {/* ═══════════ FABRIC BOARD: built from what is actually in stock ═══════════ */}
+            {fabrics?.length !== 0 && (
+                <section aria-labelledby="fabric-heading" className="bg-white dark:bg-night">
+                    <div className="page-wrap py-16 sm:py-24 grid grid-cols-1 lg:grid-cols-12 gap-10">
+                        <div className="lg:col-span-4 @container">
+                            <div className="lg:sticky lg:top-40">
+                                <p className="section-label">Shop by cloth</p>
+                                <h2 id="fabric-heading" className="display text-[min(44px,19cqi)] sm:text-[min(60px,19cqi)] text-slate-900 dark:text-white">Pick your fabric</h2>
+                                <p className="mt-5 max-w-sm text-[16px] leading-relaxed text-slate-600 dark:text-slate-400">
+                                    Every cloth we have in stock right now. Tap one to see what we carry in it.
                                 </p>
                             </div>
+                        </div>
 
-                            <div className="grid grid-cols-2 gap-4">
-                                <Link
-                                    to={`/shirts?fabric=${selectedFabric}`}
-                                    onClick={() => setSelectedFabric(null)}
-                                    className="btn-primary py-3.5 text-center font-bold text-[15px] rounded-xl cursor-pointer"
-                                >
+                        {fabrics === null ? (
+                            <ul className="lg:col-span-8 border-t border-line" role="status" aria-label="Loading fabrics">
+                                {[0, 1, 2].map((i) => (
+                                    <li key={i} className="border-b border-line py-6 px-4 animate-pulse">
+                                        <div className="h-10 w-48 bg-slate-100 dark:bg-slate-800" />
+                                        <div className="mt-3 h-4 w-72 max-w-full bg-slate-100 dark:bg-slate-800" />
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <ul className="lg:col-span-8 border-t border-line">
+                                {fabrics.map((fabric, i) => (
+                                    <li key={fabric.name} className="border-b border-line">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleFabricClick(fabric)}
+                                            className="group w-full grid grid-cols-[auto_1fr] sm:grid-cols-[auto_1fr_auto] items-center gap-x-4 sm:gap-x-6 gap-y-2 py-5 sm:py-6 px-2 sm:px-4 text-left hover:bg-sign transition-colors"
+                                        >
+                                            <span className="text-[14px] font-medium tabular-nums text-slate-500 dark:text-slate-400 group-hover:text-ink">{String(i + 1).padStart(2, "0")}</span>
+                                            <span className="min-w-0">
+                                                <span className="block display text-[38px] sm:text-[58px] text-slate-900 dark:text-white group-hover:text-ink">{fabric.name}</span>
+                                                {FABRIC_NOTES[fabric.name.toLowerCase()] && (
+                                                    <span className="block mt-2 text-[14px] sm:text-[16px] text-slate-600 dark:text-slate-400 group-hover:text-ink">{FABRIC_NOTES[fabric.name.toLowerCase()]}</span>
+                                                )}
+                                            </span>
+                                            <span className="col-start-2 sm:col-start-auto flex gap-2">
+                                                {fabric.racks.map((r) => (
+                                                    <span key={r} className="text-[14px] font-medium uppercase px-2 py-1 border border-line text-slate-900 dark:text-white group-hover:text-ink">{r}</span>
+                                                ))}
+                                            </span>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                </section>
+            )}
+
+            {/* ═══════════ WHOLESALE: the shop's own visiting card ═══════════ */}
+            <section aria-labelledby="wholesale-heading" className="bg-sign text-ink border-y border-line">
+                <div className="page-wrap py-14 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+                    <div className="lg:col-span-6">
+                        <h2 id="wholesale-heading" className="display text-[44px] sm:text-[64px]">Buying in bulk?</h2>
+                        <p className="mt-4 max-w-xl text-[17px] leading-relaxed font-medium">
+                            Stocking a shop, kitting out a wedding party or ordering uniforms for a team? We sell wholesale too. Call the counter and ask for bulk rates.
+                        </p>
+                    </div>
+                    <div className="lg:col-span-6 lg:justify-self-end w-full max-w-[520px]">
+                        <div className="bolted board border border-line px-6 pt-8 pb-6 sm:px-8">
+                            <div className="flex items-center gap-3">
+                                <Eagle className="w-12 h-auto text-white shrink-0" />
+                                <div className="leading-none">
+                                    <p className="logo-word text-[30px]">EXTRACT</p>
+                                    <p className="logo-tag text-[10px]">WHOLESALE &amp; RETAIL</p>
+                                </div>
+                            </div>
+                            <ul className="mt-6 grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
+                                {PHONES.map((p) => (
+                                    <li key={p}>
+                                        <a href={`tel:+91${p}`} className="flex items-center justify-center gap-2 min-h-[52px] px-4 bg-sign text-ink border border-line text-[19px] font-medium tabular-nums transition-transform" >
+                                            <HiOutlinePhone className="w-5 h-5" aria-hidden="true" />
+                                            {p.slice(0, 5)} {p.slice(5)}
+                                        </a>
+                                    </li>
+                                ))}
+                            </ul>
+                            <p className="mt-4 text-[14px] font-semibold text-white/85">H.No. 5-360, NTR Road, Suraram Colony, Hyderabad</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* ═══════════ Fabric sold on both racks: which one? ═══════════ */}
+            <AnimatePresence>
+                {selectedFabric && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-ink/80"
+                        onClick={() => setSelectedFabric(null)}
+                    >
+                        <motion.div
+                            initial={{ y: 16 }}
+                            animate={{ y: 0 }}
+                            exit={{ y: 16 }}
+                            ref={fabricDialogRef}
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="fabric-dialog-title"
+                            onClick={(e) => e.stopPropagation()}
+                            className="relative w-full max-w-md bg-white dark:bg-slate-900 shadow-2xl"
+                        >
+                            <div className="board border-b border-line px-6 py-5 pr-16">
+                                <h3 id="fabric-dialog-title" className="display text-[34px] sign-type">{selectedFabric}</h3>
+                                <p className="mt-2 text-[15px] text-white/90">We stock {selectedFabric.toLowerCase()} in both racks. Which one?</p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setSelectedFabric(null)}
+                                className="absolute top-3 right-3 w-11 h-11 flex items-center justify-center text-white hover:bg-white/10"
+                                aria-label="Close"
+                            >
+                                <HiOutlineX className="w-6 h-6" aria-hidden="true" />
+                            </button>
+                            <div className="grid grid-cols-2 gap-4 p-6">
+                                <Link to={`/shirts?fabric=${selectedFabric}`} onClick={() => setSelectedFabric(null)} className="btn-buy">
                                     Shirts
                                 </Link>
-                                <Link
-                                    to={`/trousers?fabric=${selectedFabric}`}
-                                    onClick={() => setSelectedFabric(null)}
-                                    className="btn-outline py-3.5 text-center font-bold text-[15px] rounded-xl cursor-pointer"
-                                >
+                                <Link to={`/trousers?fabric=${selectedFabric}`} onClick={() => setSelectedFabric(null)} className="btn-outline">
                                     Trousers
                                 </Link>
                             </div>
                         </motion.div>
-                    </div>
+                    </motion.div>
                 )}
             </AnimatePresence>
         </main>
