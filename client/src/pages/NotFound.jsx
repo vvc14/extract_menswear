@@ -1,115 +1,75 @@
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { HiOutlineHome, HiOutlineArrowLeft, HiOutlineSearch } from "react-icons/hi";
+import { Eagle } from "../components/brand/Logo";
+import HangTag from "../components/brand/HangTag";
+import usePageTitle from "../hooks/usePageTitle";
 
+const LINKS = [
+    { to: "/shirts", label: "Shirts" },
+    { to: "/trousers", label: "Trousers" },
+    { to: "/about", label: "Our shop" },
+    { to: "/contact", label: "Contact" },
+    { to: "/faq", label: "FAQ" },
+];
+
+/** A page that does not exist = a shop with the shutter down. The sign stays lit above it. */
 export default function NotFound() {
-
+    usePageTitle("Page not found");
     return (
-        <main id="main-content" className="min-h-[80vh] flex flex-col items-center justify-center py-10 px-4">
-            <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5 }}
-                className="text-center max-w-2xl mx-auto w-full"
-            >
-                {/* Character Illustration at the top */}
-                <motion.div
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ duration: 0.5, delay: 0.1 }}
-                    className="mb-8 flex justify-center relative"
-                >
-                    {/* Decorative floating elements */}
+        <main id="main-content" className="bg-slate-50 dark:bg-[#121212]">
+            <div className="page-wrap py-10 sm:py-14">
+                {/* sign above the shutter */}
+                <div className="bolted board border border-line px-5 pt-7 pb-4 sm:px-10 flex items-center justify-center gap-4">
+                    <Eagle className="w-12 sm:w-16 h-auto text-white" />
+                    <p className="logo-word text-[38px] sm:text-[64px]">EXTRACT</p>
+                </div>
+
+                {/* the shutter rolls down once on arrival (reduced motion: it is simply down) */}
+                <div className="relative overflow-hidden border-x-[3px] border-b-[3px] border-line">
                     <motion.div
-                        animate={{ y: [-6, 6, -6] }}
-                        transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
-                        className="absolute top-4 -left-4 sm:left-10 w-4 h-4 rounded-full bg-primary/20 dark:bg-gold/20 hidden sm:block"
+                        initial={{ scaleY: 0.15 }}
+                        animate={{ scaleY: 1 }}
+                        transition={{ duration: 0.9, ease: [0.5, 0, 0.2, 1] }}
+                        style={{ transformOrigin: "top" }}
+                        className="shutter absolute inset-0"
+                        aria-hidden="true"
                     />
-                    <motion.div
-                        animate={{ y: [6, -6, 6] }}
-                        transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-                        className="absolute top-10 -right-4 sm:right-10 w-6 h-6 rounded-full bg-indigo-200/40 dark:bg-indigo-500/20 hidden sm:block"
-                    />
-                    
-                    <div className="relative w-40 h-40 sm:w-52 sm:h-52 rounded-full bg-slate-100/50 dark:bg-slate-800/50 p-2 border border-slate-200/50 dark:border-slate-700/50 shadow-lg shadow-primary/5 dark:shadow-gold/5 overflow-hidden">
-                        <img 
-                            src="/404-illustration.png" 
-                            alt="Stylish confused character looking for a page" 
-                            className="w-full h-full object-cover rounded-full"
-                        />
+                    <div className="relative flex justify-center px-4 pt-2 pb-14 sm:pb-20 min-h-[66vh]">
+                        <motion.div
+                            initial={{ y: -40, opacity: 0 }}
+                            animate={{ y: 0, opacity: 1 }}
+                            transition={{ delay: 0.7, duration: 0.5 }}
+                            className="w-full max-w-[520px]"
+                        >
+                            <HangTag tone="white" hole="var(--shutter-slat)" className="hang-settle" tagClassName="px-6 sm:px-10 pb-8 text-center @container" style={{ animationDelay: "0.8s" }}>
+                                <p className="display text-[84px] sm:text-[120px] text-hot leading-none">404</p>
+                                <h1 className="display text-[min(30px,12.5cqi)] sm:text-[min(42px,12.5cqi)] text-ink mt-2">Shutter's down on this page</h1>
+                                <p className="mt-4 text-[16px] sm:text-[17px] text-[#474747]">
+                                    It does not exist or it has moved. The link may be old, or the piece sold out and came off the rack.
+                                </p>
+                                <div className="mt-7 flex flex-wrap justify-center gap-3">
+                                    <Link to="/" className="btn-buy text-[16px]">Back to the shop</Link>
+                                    <button type="button" onClick={() => window.history.back()} className="inline-flex items-center min-h-[44px] px-6 text-[16px] font-medium text-primary border border-primary hover:bg-primary hover:text-white transition-colors">
+                                        Go back
+                                    </button>
+                                </div>
+                            </HangTag>
+
+                            <nav aria-label="Open counters" className="mt-10 bg-ink/90 border border-line px-4 py-3">
+                                <ul className="flex flex-wrap justify-center gap-x-5 gap-y-1">
+                                    {LINKS.map((l) => (
+                                        <li key={l.to}>
+                                            <Link to={l.to} className="inline-flex min-h-[44px] items-center text-[16px] font-bold text-white hover:text-sign underline underline-offset-4 decoration-white/40 hover:decoration-sign">
+                                                {l.label}
+                                            </Link>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </nav>
+                        </motion.div>
                     </div>
-                </motion.div>
-
-                {/* Message */}
-                <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.2 }}
-                >
-                    <h1 className="text-[32px] sm:text-[42px] font-black tracking-tight mb-4 flex items-center justify-center gap-3">
-                        <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-indigo-500 dark:from-white dark:to-gold">
-                            404
-                        </span>
-                        <span className="text-slate-300 dark:text-slate-600 font-light">|</span>
-                        <span className="text-slate-900 dark:text-white">Page Not Found</span>
-                    </h1>
-                    <p className="text-[16px] text-slate-500 dark:text-slate-400 leading-relaxed mb-8 max-w-md mx-auto">
-                        Looks like this page went out of style. The page you're looking for doesn't exist or has been moved.
-                    </p>
-                </motion.div>
-
-                {/* Action buttons */}
-                <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.3 }}
-                    className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-10"
-                >
-                    <Link
-                        to="/"
-                        className="btn-primary inline-flex items-center justify-center gap-2.5 px-8 py-3.5 text-[15px] w-full sm:w-auto"
-                    >
-                        <HiOutlineHome className="w-5 h-5" />
-                        Back to Home
-                    </Link>
-                    <button
-                        onClick={() => window.history.back()}
-                        className="inline-flex items-center justify-center gap-2 px-6 py-3.5 text-[15px] font-bold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 transition-all cursor-pointer w-full sm:w-auto"
-                    >
-                        <HiOutlineArrowLeft className="w-5 h-5" />
-                        Go Back
-                    </button>
-                </motion.div>
-
-                {/* Quick links */}
-                <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: 0.4 }}
-                    className="pt-6 border-t border-slate-200 dark:border-slate-700 max-w-3xl mx-auto"
-                >
-                    <p className="text-[12px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-4">
-                        Popular Destinations
-                    </p>
-                    <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-                        {[
-                            { to: "/shirts", label: "Shirts" },
-                            { to: "/trousers", label: "Trousers" },
-                            { to: "/about", label: "About Us" },
-                            { to: "/contact", label: "Contact" },
-                            { to: "/faq", label: "FAQ" },
-                        ].map((link) => (
-                            <Link
-                                key={link.to}
-                                to={link.to}
-                                className="px-4 py-2 text-[13px] font-semibold text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl hover:text-primary dark:hover:text-gold hover:border-primary/30 dark:hover:border-gold/30 transition-all"
-                            >
-                                {link.label}
-                            </Link>
-                        ))}
-                    </div>
-                </motion.div>
-            </motion.div>
+                </div>
+            </div>
         </main>
     );
 }

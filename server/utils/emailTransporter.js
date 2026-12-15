@@ -26,7 +26,7 @@ const provider = () => {
 };
 
 const fromAddress = () => process.env.EMAIL_FROM || process.env.EMAIL_USER || "";
-const fromName = () => process.env.EMAIL_FROM_NAME || "Extract Menswear";
+const fromName = () => process.env.EMAIL_FROM_NAME || "EXTRACT Premium Wear";
 const replyToDefault = () => process.env.EMAIL_REPLY_TO || fromAddress();
 
 export function isEmailConfigured() {

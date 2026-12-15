@@ -6,7 +6,7 @@ const shell = (inner) => `
     <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0">
         <div style="background:#0f172a;padding:28px 32px;text-align:center">
             <h1 style="margin:0;color:#ffffff;font-size:22px;font-weight:800;letter-spacing:-0.02em">EXTRACT</h1>
-            <p style="margin:4px 0 0;color:#64748b;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.15em">Premium Menswear</p>
+            <p style="margin:4px 0 0;color:#64748b;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.15em">Premium Wear</p>
         </div>
         <div style="padding:32px">${inner}</div>
     </div>`;
@@ -57,7 +57,7 @@ export const buildOrderConfirmationHtml = (order) => {
             </div>
             <div style="background:#f1f5f9;border-radius:10px;padding:20px;text-align:center">
                 <p style="margin:0;font-size:13px;color:#94a3b8">Returns &amp; exchanges available within 7 days of delivery.</p>
-                <p style="margin:6px 0 0;font-size:12px;color:#cbd5e1">Extract Menswear • Premium Men's Fashion</p>
+                <p style="margin:6px 0 0;font-size:12px;color:#cbd5e1">EXTRACT Premium Wear</p>
             </div>`);
 };
 
@@ -100,7 +100,7 @@ export const buildOrderConfirmationText = (order) => {
         "",
         "Your invoice is attached. Returns and exchanges are available within 7 days of delivery.",
         "",
-        "Extract Menswear",
+        "EXTRACT Premium Wear",
     ].filter((l) => l !== null).join("\n");
 };
 
@@ -113,6 +113,6 @@ export const buildStatusEmailText = (order, title, paragraphs) =>
         `Invoice: ${order.invoiceNumber || "-"}`,
         `Order total: ${rs((order.totalAmount || 0) + (order.shipping || 0))}`,
         "",
-        "Extract Menswear",
+        "EXTRACT Premium Wear",
     ].join("\n");
 

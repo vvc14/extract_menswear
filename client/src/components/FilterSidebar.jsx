@@ -1,222 +1,223 @@
-import { useState, useEffect } from "react";
-import { HiChevronDown } from "react-icons/hi";
-import API from "../services/api";
+import { useState } from "react";
+import { HiChevronDown, HiCheck } from "react-icons/hi";
+import { PRICE_BANDS } from "../utils/priceBands";
+import { swatchFor, isDarkSwatch } from "../utils/colors";
 
-function FilterSection({ title, defaultOpen = false, children }) {
-    const [open, setOpen] = useState(defaultOpen);
+function FilterSection({ title, count = 0, defaultOpen = false, children }) {
+    const [open, setOpen] = useState(defaultOpen || count > 0);
 
     return (
-        <div className="border-b border-slate-100 dark:border-slate-700 last:border-0">
+        <div className="border-b border-line last:border-0">
             <button
                 onClick={() => setOpen(!open)}
-                className="w-full flex items-center justify-between py-3.5 text-left group"
+                type="button"
+                className="w-full min-h-[48px] flex items-center justify-between py-3 text-left group"
                 aria-expanded={open}
             >
-                <span className="text-[15px] font-bold text-slate-900 dark:text-white uppercase tracking-wider">{title}</span>
+                <span className="text-[15px] font-medium text-slate-900 dark:text-white uppercase">
+                    {title}
+                    {count > 0 && <span className="ml-2 text-[14px] text-primary dark:text-sign normal-case">({count})</span>}
+                </span>
                 <HiChevronDown
-                    className={`w-4 h-4 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300 transition-transform duration-200 ${open ? "rotate-180" : ""
-                        }`}
+                    aria-hidden="true"
+                    className={`w-5 h-5 text-slate-500 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white transition-transform duration-200 ${open ? "rotate-180" : ""}`}
                 />
             </button>
-            <div
-                className={`overflow-hidden transition-all duration-300 ease-in-out ${open ? "max-h-[500px] opacity-100 pb-4" : "max-h-0 opacity-0"
-                    }`}
-            >
-                {children}
-            </div>
+            {open && <div className="pb-4">{children}</div>}
         </div>
     );
 }
 
-export default function FilterSidebar({ category, selectedFabric = "", onFilterChange }) {
-    const [selectedFabrics, setSelectedFabrics] = useState(selectedFabric ? [selectedFabric] : []);
+const chip = (active, empty) =>
+    `border transition-colors  disabled:opacity-40 disabled:cursor-not-allowed disabled:active:translate-y-0 ${active
+        ? "bg-primary text-white border-line dark:bg-sign dark:text-ink   "
+        : `bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-line  ${empty ? "" : " dark:hover:border-sign"}`}`;
 
-    // Keep in sync when the fabric in the URL changes (links from the home page, fallback to all items)
-    useEffect(() => {
-        setSelectedFabrics(selectedFabric ? [selectedFabric] : []);
-    }, [selectedFabric]);
-    const [selectedStyles, setSelectedStyles] = useState([]);
-    const [selectedSizes, setSelectedSizes] = useState([]);
-    const [priceRange, setPriceRange] = useState([0, 100000]); // Use a safe large default initially
-    const [catOptions, setCatOptions] = useState({ fabrics: [], styles: [], sizes: [], maxPrice: 1000 });
+const Count = ({ n }) => <span className="ml-auto pl-2 text-[14px] font-bold tabular-nums opacity-70">{n}</span>;
 
-    useEffect(() => {
-        API.get("/products/category-options").then(({ data }) => {
-            if (data[category]) setCatOptions(data[category]);
-        }).catch(() => {});
-    }, [category]);
+export const EMPTY_FILTERS = { price: "", fabric: [], style: [], size: [], color: [], sale: false, stock: false };
 
-    const filterOptions = catOptions.fabrics;
-    const styleOptions = catOptions.styles;
-    const sizeOptions = catOptions.sizes || [];
+const SIZE_ORDER = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL", "3XL", "4XL"];
+const sizeRank = (s) => {
+    const i = SIZE_ORDER.indexOf(String(s).toUpperCase());
+    return i >= 0 ? i : 100 + (parseFloat(s) || 0);
+};
 
-    const toggleItem = (list, setList, item) => {
-        const updated = list.includes(item) ? list.filter((i) => i !== item) : [...list, item];
-        setList(updated);
-        emitFilters(
-            list === selectedFabrics ? updated : selectedFabrics,
-            list === selectedStyles ? updated : selectedStyles,
-            list === selectedSizes ? updated : selectedSizes,
-            priceRange
-        );
-    };
+// Facet options with counts. Selected values stay visible (so they can be unticked) even if
+// other filters have left them with zero products.
+const withSelected = (options = [], selected = []) => {
+    const map = new Map(options.map((o) => [o.value, o.count]));
+    for (const s of selected) if (!map.has(s)) map.set(s, 0);
+    return [...map].map(([value, count]) => ({ value, count }));
+};
 
-    const handlePriceChange = (_value) => {
-        // No longer used — price is now selected via fixed quarter buttons
-    };
-
-    const emitFilters = (fabrics, styles, sizes, price) => {
-        onFilterChange({
-            fabric: fabrics,
-            style: styles,
-            size: sizes,
-            minPrice: price[0],
-            maxPrice: price[1],
-        });
-    };
-
-    const clearAll = () => {
-        setSelectedFabrics([]);
-        setSelectedStyles([]);
-        setSelectedSizes([]);
-        setPriceRange([0, 100000]);
-        onFilterChange({ fabric: [], style: [], size: [], minPrice: 0, maxPrice: 100000 });
+/**
+ * Controlled filter panel. The parent owns the state (see EMPTY_FILTERS) and fetches `facets`
+ * from /products/facets, so every option shows how many products it would leave on the rack.
+ */
+export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChange, facets }) {
+    const toggle = (key, item) => {
+        const list = value[key];
+        onChange({ ...value, [key]: list.includes(item) ? list.filter((i) => i !== item) : [...list, item] });
     };
 
     const styleLabel = category === "shirt" ? "Style" : "Type";
-    const hasActiveFilters = selectedFabrics.length > 0 || selectedStyles.length > 0 || selectedSizes.length > 0 || priceRange[0] !== 0 || priceRange[1] !== 100000;
-    const activeCount = selectedFabrics.length + selectedStyles.length + selectedSizes.length + (priceRange[0] !== 0 || priceRange[1] !== 100000 ? 1 : 0);
-    
-    // Dynamic price partitions
-    const max = catOptions.maxPrice || 1000;
-    const q1 = Math.round(max * 0.25);
-    const q2 = Math.round(max * 0.50);
-    const q3 = Math.round(max * 0.75);
-    
-    const pricePartitions = [
-        { label: `Under ₹${q1}`, min: 0, max: q1 },
-        { label: `₹${q1} – ₹${q2}`, min: q1, max: q2 },
-        { label: `₹${q2} – ₹${q3}`, min: q2, max: q3 },
-        { label: `₹${q3} – ₹${max}`, min: q3, max: max },
-    ];
+    const activeCount = value.fabric.length + value.style.length + value.size.length + value.color.length
+        + (value.price ? 1 : 0) + (value.sale ? 1 : 0) + (value.stock ? 1 : 0);
+
+    const sizes = withSelected(facets?.size, value.size).sort((a, b) => sizeRank(a.value) - sizeRank(b.value));
+    const colors = withSelected(facets?.color, value.color);
+    const fabrics = withSelected(facets?.fabric, value.fabric);
+    const styles = withSelected(facets?.style, value.style);
+
+    const listOf = (key, options) => (
+        <div className="flex flex-col gap-2">
+            {options.map(({ value: item, count }) => {
+                const checked = value[key].includes(item);
+                return (
+                    <label key={item} className={`flex items-center gap-3 min-h-[40px] group ${!checked && count === 0 ? "opacity-40 cursor-not-allowed" : "cursor-pointer"}`}>
+                        <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={!checked && count === 0}
+                            onChange={() => toggle(key, item)}
+                            className="w-5 h-5 accent-primary dark:accent-[#ffffff] cursor-pointer disabled:cursor-not-allowed"
+                        />
+                        <span className="flex flex-1 text-[15px] text-slate-700 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white font-semibold">
+                            {item}<Count n={count} />
+                        </span>
+                    </label>
+                );
+            })}
+        </div>
+    );
+
+    const toggleRow = (key, label, n) => (
+        <label className={`flex items-center gap-3 min-h-[44px] ${!value[key] && n === 0 ? "opacity-40 cursor-not-allowed" : "cursor-pointer"}`}>
+            <input
+                type="checkbox"
+                role="switch"
+                checked={value[key]}
+                disabled={!value[key] && n === 0}
+                onChange={() => onChange({ ...value, [key]: !value[key] })}
+                className="w-5 h-5 accent-primary dark:accent-[#ffffff] cursor-pointer disabled:cursor-not-allowed"
+            />
+            <span className="flex flex-1 text-[15px] font-bold text-slate-800 dark:text-slate-200">{label}<Count n={n} /></span>
+        </label>
+    );
 
     return (
         <aside className="w-full lg:w-[250px] shrink-0" aria-label="Product filters">
-            <div className="bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-                {/* Header */}
-                <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-700">
+            <div className="bg-white dark:bg-slate-900">
+                <div className="flex items-center justify-between px-5 py-3 bg-sign text-ink border-b border-line">
                     <div className="flex items-center gap-2">
-                        <h3 className="text-[16px] font-extrabold text-slate-900 dark:text-white">Filters</h3>
+                        <h2 className="text-[17px] font-medium">Filters</h2>
                         {activeCount > 0 && (
-                            <span className="text-[11px] font-bold text-white bg-primary w-5 h-5 rounded-full flex items-center justify-center">
+                            <span className="text-[14px] font-medium text-sign bg-ink min-w-6 h-6 px-1 flex items-center justify-center" aria-label={`${activeCount} active`}>
                                 {activeCount}
                             </span>
                         )}
                     </div>
-                    {hasActiveFilters && (
+                    {activeCount > 0 && (
                         <button
-                            onClick={clearAll}
-                            className="text-[14px] font-bold text-primary dark:text-gold hover:text-primary-dark dark:hover:text-gold-dark transition-colors"
+                            onClick={() => onChange(EMPTY_FILTERS)}
+                            type="button"
+                            className="min-h-[44px] text-[14px] font-bold text-ink underline underline-offset-4 hover:no-underline"
                         >
                             Clear all
                         </button>
                     )}
                 </div>
 
-                {/* Filter sections */}
                 <div className="px-5">
-                    {filterOptions.length > 0 && (
-                        <FilterSection title="Fabric" defaultOpen={false}>
-                            <div className="flex flex-col gap-2">
-                                {filterOptions.map((fabric) => (
-                                    <label key={fabric} className="flex items-center gap-3 cursor-pointer group py-0.5">
-                                        <input
-                                            type="checkbox"
-                                            checked={selectedFabrics.includes(fabric)}
-                                            onChange={() => toggleItem(selectedFabrics, setSelectedFabrics, fabric)}
-                                            className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-primary focus:ring-primary accent-primary cursor-pointer"
-                                        />
-                                        <span className="text-[15px] text-slate-600 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white font-medium transition-colors">
-                                            {fabric}
-                                        </span>
-                                        {selectedFabrics.includes(fabric) && (
-                                            <span className="ml-auto w-1.5 h-1.5 rounded-full bg-primary dark:bg-gold" />
-                                        )}
-                                    </label>
-                                ))}
-                            </div>
-                        </FilterSection>
-                    )}
+                    <div className="py-2 border-b border-line">
+                        {toggleRow("sale", "On sale", facets?.onSale ?? 0)}
+                        {toggleRow("stock", "In stock only", facets?.inStock ?? 0)}
+                    </div>
 
-                    <FilterSection title={styleLabel} defaultOpen={false}>
+                    <FilterSection title="Price" defaultOpen count={value.price ? 1 : 0}>
                         <div className="flex flex-col gap-2">
-                            {styleOptions.map((style) => (
-                                <label key={style} className="flex items-center gap-3 cursor-pointer group py-0.5">
-                                    <input
-                                        type="checkbox"
-                                        checked={selectedStyles.includes(style)}
-                                        onChange={() => toggleItem(selectedStyles, setSelectedStyles, style)}
-                                        className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-primary focus:ring-primary accent-primary cursor-pointer"
-                                    />
-                                    <span className="text-[15px] text-slate-600 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white font-medium transition-colors">
-                                        {style}
-                                    </span>
-                                    {selectedStyles.includes(style) && (
-                                        <span className="ml-auto w-1.5 h-1.5 rounded-full bg-primary dark:bg-gold" />
-                                    )}
-                                </label>
-                            ))}
-                        </div>
-                    </FilterSection>
-
-                    {sizeOptions.length > 0 && (
-                        <FilterSection title="Size" defaultOpen={true}>
-                            <div className="flex flex-wrap gap-2">
-                                {sizeOptions.map((size) => (
-                                    <button
-                                        key={size}
-                                        onClick={() => toggleItem(selectedSizes, setSelectedSizes, size)}
-                                        className={`min-w-[44px] h-[38px] px-3 rounded-xl text-[14px] font-bold border-2 transition-all duration-200 cursor-pointer ${
-                                            selectedSizes.includes(size)
-                                                ? "bg-primary dark:bg-gold text-white border-primary dark:border-gold shadow-sm shadow-primary/20 dark:shadow-gold/20 scale-105"
-                                                : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:border-primary/40 dark:hover:border-gold/40 hover:text-slate-900 dark:hover:text-white"
-                                        }`}
-                                    >
-                                        {size}
-                                    </button>
-                                ))}
-                            </div>
-                        </FilterSection>
-                    )}
-
-                    <FilterSection title="Price" defaultOpen={false}>
-                        <div className="flex flex-col gap-2">
-                            {pricePartitions.map((range) => {
-                                const isActive = priceRange[0] === range.min && priceRange[1] === range.max;
+                            {PRICE_BANDS.map((band) => {
+                                const active = value.price === band.id;
+                                const n = facets?.bands?.[band.min] ?? 0;
                                 return (
                                     <button
-                                        key={range.label}
-                                        onClick={() => {
-                                            if (isActive) {
-                                                setPriceRange([0, 100000]);
-                                                emitFilters(selectedFabrics, selectedStyles, selectedSizes, [0, 100000]);
-                                            } else {
-                                                setPriceRange([range.min, range.max]);
-                                                emitFilters(selectedFabrics, selectedStyles, selectedSizes, [range.min, range.max]);
-                                            }
-                                        }}
-                                        className={`w-full text-left px-4 py-2.5 rounded-xl text-[14px] font-semibold border-2 transition-all duration-200 cursor-pointer ${
-                                            isActive
-                                                ? "bg-primary dark:bg-gold text-white border-primary dark:border-gold shadow-sm shadow-primary/20 dark:shadow-gold/20"
-                                                : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:border-primary/40 dark:hover:border-gold/40 hover:text-slate-900 dark:hover:text-white"
-                                        }`}
+                                        key={band.id}
+                                        onClick={() => onChange({ ...value, price: active ? "" : band.id })}
+                                        type="button"
+                                        aria-pressed={active}
+                                        disabled={!active && n === 0}
+                                        className={`w-full flex items-center text-left px-4 min-h-[44px] text-[14px] font-bold ${chip(active, n === 0)}`}
                                     >
-                                        {range.label}
+                                        {band.label}<Count n={n} />
                                     </button>
                                 );
                             })}
                         </div>
                     </FilterSection>
+
+                    {sizes.length > 0 && (
+                        <FilterSection title="Size" defaultOpen count={value.size.length}>
+                            <p className="text-[14px] text-slate-600 dark:text-slate-400 mb-2">Only sizes in stock right now.</p>
+                            <div className="flex flex-wrap gap-2">
+                                {sizes.map(({ value: size, count }) => {
+                                    const active = value.size.includes(size);
+                                    return (
+                                        <button
+                                            key={size}
+                                            onClick={() => toggle("size", size)}
+                                            type="button"
+                                            aria-pressed={active}
+                                            disabled={!active && count === 0}
+                                            aria-label={`Size ${size}, ${count} ${count === 1 ? "product" : "products"}`}
+                                            className={`min-w-[48px] h-[44px] px-3 text-[14px] font-medium ${chip(active, count === 0)}`}
+                                        >
+                                            {size}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </FilterSection>
+                    )}
+
+                    {colors.length > 0 && (
+                        <FilterSection title="Colour" defaultOpen count={value.color.length}>
+                            <div className="grid grid-cols-2 gap-2">
+                                {colors.map(({ value: name, count }) => {
+                                    const active = value.color.includes(name);
+                                    const hex = swatchFor(name);
+                                    return (
+                                        <button
+                                            key={name}
+                                            onClick={() => toggle("color", name)}
+                                            type="button"
+                                            aria-pressed={active}
+                                            disabled={!active && count === 0}
+                                            className={`flex items-center gap-2 min-h-[44px] px-2 text-[14px] font-bold text-left ${chip(active, count === 0)}`}
+                                        >
+                                            <span
+                                                className="relative shrink-0 w-6 h-6 border border-line flex items-center justify-center text-[14px] font-medium text-ink"
+                                                style={{ background: hex || "repeating-linear-gradient(45deg,#ebebeb 0 4px,#dcdcdc 4px 8px)" }}
+                                                aria-hidden="true"
+                                            >
+                                                {active ? <HiCheck className="w-4 h-4" style={{ color: isDarkSwatch(hex) ? "#fff" : "#111111" }} /> : !hex && name[0]}
+                                            </span>
+                                            <span className="truncate">{name}</span>
+                                            <span className="ml-auto text-[14px] tabular-nums opacity-70">{count}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </FilterSection>
+                    )}
+
+                    {fabrics.length > 0 && (
+                        <FilterSection title="Fabric" count={value.fabric.length}>{listOf("fabric", fabrics)}</FilterSection>
+                    )}
+
+                    {styles.length > 0 && (
+                        <FilterSection title={styleLabel} count={value.style.length}>{listOf("style", styles)}</FilterSection>
+                    )}
                 </div>
             </div>
         </aside>

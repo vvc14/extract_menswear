@@ -1,6 +1,8 @@
 import { useEffect, lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import ScrollToTop from "./components/ScrollToTop";
+import LoadingBar from "./components/LoadingBar";
+import RouteLoader from "./components/brand/RouteLoader";
 import { Provider, useSelector } from "react-redux";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import store from "./redux/store";
@@ -8,7 +10,7 @@ import { ADMIN_PATH } from "./config/adminPath";
 import useCartSync from "./hooks/useCartSync";
 import useWishlistSync from "./hooks/useWishlistSync";
 import Layout from "./components/Layout";
-import AdminLayout from "./components/AdminLayout";
+const AdminLayout = lazy(() => import("./components/AdminLayout"));
 
 // Lazy-loaded pages for code splitting
 const Home = lazy(() => import("./pages/Home"));
@@ -36,38 +38,23 @@ const AdminOrders = lazy(() => import("./pages/AdminOrders"));
 const AdminUsers = lazy(() => import("./pages/AdminUsers"));
 const AdminSettings = lazy(() => import("./pages/AdminSettings"));
 const AdminCoupons = lazy(() => import("./pages/AdminCoupons"));
-const AdminLogin = lazy(() => import("./pages/AdminLogin"));
+import { MotionConfig } from "framer-motion";
 import { ThemeProvider } from "./context/ThemeContext";
 import { ConfirmProvider } from "./context/ConfirmContext";
 import { preloadRazorpay } from "./services/razorpay";
 import ModalAlert from "./components/ModalAlert";
 
-function ProtectedRoute({ children }) {
-  const token = useSelector((s) => s.auth.token);
-  const admin = useSelector((s) => s.auth.admin);
-  const user = useSelector((s) => s.auth.user);
-
-  if (!token) {
-    return <Navigate to={`/${ADMIN_PATH}/login`} replace />;
-  }
-  if (!admin && user?.role !== "admin") {
-    return <Navigate to="/" replace />;
-  }
-  return children;
-}
-
 function AppRoutes() {
+  // Admin pages exist only for a signed-in admin; for anyone else the path is an ordinary 404
+  const isAdmin = useSelector((s) => !!s.auth.token && s.auth.user?.role === "admin");
   useCartSync();
   useWishlistSync();
   useEffect(() => { preloadRazorpay(); }, []);
   return (
     <>
     <ScrollToTop />
-    <Suspense fallback={
-      <div className="flex items-center justify-center min-h-[60vh] bg-transparent">
-        <div className="w-8 h-8 border-4 border-slate-200 border-t-primary rounded-full animate-spin" />
-      </div>
-    }>
+    <LoadingBar />
+    <Suspense fallback={<RouteLoader />}>
       <Routes>
       <Route element={<Layout />}>
         <Route index element={<Home />} />
@@ -90,26 +77,17 @@ function AppRoutes() {
         <Route path="*" element={<NotFound />} />
       </Route>
 
-      {/* Admin login — public, secret path */}
-      <Route path={`${ADMIN_PATH}/login`} element={<AdminLogin />} />
-
-      {/* Admin panel — protected, secret path */}
-      <Route
-        path={ADMIN_PATH}
-        element={
-          <ProtectedRoute>
-            <AdminLayout />
-          </ProtectedRoute>
-        }
-      >
-        <Route index element={<Navigate to="dashboard" replace />} />
-        <Route path="dashboard" element={<AdminDashboard />} />
-        <Route path="products" element={<AdminProducts />} />
-        <Route path="orders" element={<AdminOrders />} />
-        <Route path="users" element={<AdminUsers />} />
-        <Route path="coupons" element={<AdminCoupons />} />
-        <Route path="settings" element={<AdminSettings />} />
-      </Route>
+      {isAdmin && (
+        <Route path={ADMIN_PATH} element={<AdminLayout />}>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<AdminDashboard />} />
+          <Route path="products" element={<AdminProducts />} />
+          <Route path="orders" element={<AdminOrders />} />
+          <Route path="users" element={<AdminUsers />} />
+          <Route path="coupons" element={<AdminCoupons />} />
+          <Route path="settings" element={<AdminSettings />} />
+        </Route>
+      )}
 
       {/* Top-level catch-all for non-Layout routes */}
       <Route path="*" element={<Layout />}>
@@ -129,10 +107,12 @@ export default function App() {
       <Provider store={store}>
         <ThemeProvider>
           <ConfirmProvider>
-            <BrowserRouter>
-              <AppRoutes />
-              <ModalAlert />
-            </BrowserRouter>
+            <MotionConfig reducedMotion="user">
+              <BrowserRouter>
+                <AppRoutes />
+                <ModalAlert />
+              </BrowserRouter>
+            </MotionConfig>
           </ConfirmProvider>
         </ThemeProvider>
       </Provider>

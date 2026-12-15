@@ -621,6 +621,12 @@ await test("admin product stock edit is rejected if orders changed stock meanwhi
         .send({ sizes: JSON.stringify(["S", "M"]), sizeStock: JSON.stringify({ S: 10, M: 4 }), expectedStock: 7 });
     assert.equal(ok.status, 200, JSON.stringify(ok.body));
     assert.equal(ok.body.stock, 14);
+    // lower-case sizes are stored as the same size the shop already has
+    const lower = await request(app).put(`/api/admin/products/${p._id}`).set(adminAuth)
+        .send({ sizes: JSON.stringify(["s", "m"]), sizeStock: JSON.stringify({ s: 3, m: 4 }), expectedStock: 14 });
+    assert.equal(lower.status, 200, JSON.stringify(lower.body));
+    assert.deepEqual(lower.body.sizes, ["S", "M"]);
+    assert.deepEqual(lower.body.sizeStock.map((e) => [e.size, e.stock]), [["S", 3], ["M", 4]]);
     const bad = await request(app).put(`/api/admin/products/${p._id}`).set(adminAuth).send({ category: "hat" });
     assert.equal(bad.status, 400);
 });
@@ -639,6 +645,101 @@ await test("pre-existing paid order without flags restores stock exactly once", 
     assert.equal(await stockOf(p._id), 7);
     await runStartupMigrations();
     assert.equal(await stockOf(p._id), 7);
+});
+
+console.log("\nOne-time codes");
+await test("parallel wrong guesses can't exceed the attempt limit", async () => {
+    const { saveOtp, verifyOtp } = await imp("utils/otpStore.js");
+    await saveOtp("race@example.com", "123456", "reset");
+    const guesses = await Promise.all([...Array(20)].map((_, i) => verifyOtp("race@example.com", String(200000 + i), "reset")));
+    assert.ok(guesses.every((g) => !g.valid));
+    const checked = guesses.filter((g) => g.message.startsWith("Invalid code")).length;
+    assert.equal(checked, 5, `${checked} guesses were compared against the code`);
+    assert.equal((await verifyOtp("race@example.com", "123456", "reset")).valid, false); // locked after 5
+});
+
+await test("two code requests at the same moment send only one code", async () => {
+    const { saveOtp } = await imp("utils/otpStore.js");
+    const results = await Promise.all([1, 2, 3].map(() => saveOtp("twice@example.com", "111111", "signup")));
+    assert.equal(results.filter((r) => r.success).length, 1);
+});
+
+await test("admin uploads go through temp files that are removed afterwards", async () => {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const tmpFiles = () => new Set(fs.readdirSync(os.tmpdir()).filter((n) => /^[0-9a-f]{32}$/.test(n)));
+    const before = tmpFiles();
+    const r = await request(app).post("/api/admin/products").set(adminAuth)
+        .field("name", "Upload").field("category", "shirt").field("price", "100").field("sizes", JSON.stringify(["M"]))
+        .attach("images", Buffer.from("fake-png"), { filename: "a.png", contentType: "image/png" });
+    assert.equal(r.status, 400); // Cloudinary is not configured in tests
+    await new Promise((res) => setTimeout(res, 100));
+    assert.deepEqual([...tmpFiles()].filter((n) => !before.has(n)), []);
+});
+
+await test("admins sign in through the normal login; the separate admin logins are gone", async () => {
+    assert.equal((await request(app).post("/api/auth/admin-login").send({ username: "boss", password: "correct horse battery" })).status, 404);
+    assert.equal((await request(app).post("/api/auth/admin-google").send({ credential: "x" })).status, 404);
+    const boss = await makeUser({ role: "admin" });
+    const login = await request(app).post("/api/auth/login").send({ email: boss.user.email, password: "password123" });
+    assert.equal(login.body.user.role, "admin");
+    const { exp, iat } = JSON.parse(Buffer.from(login.body.token.split(".")[1], "base64url"));
+    assert.equal(exp - iat, 12 * 3600); // admin rights get a 12-hour session
+    assert.equal((await request(app).get("/api/orders/admin").set({ Authorization: `Bearer ${login.body.token}` })).status, 200);
+    const shopper = await makeUser();
+    const plain = await request(app).post("/api/auth/login").send({ email: shopper.user.email, password: "password123" });
+    assert.equal(JSON.parse(Buffer.from(plain.body.token.split(".")[1], "base64url")).exp - JSON.parse(Buffer.from(plain.body.token.split(".")[1], "base64url")).iat, 7 * 24 * 3600);
+    assert.equal((await request(app).get("/api/orders/admin").set({ Authorization: `Bearer ${plain.body.token}` })).status, 403);
+});
+
+await test("unpaid orders without a deadline are expired after startup", async () => {
+    const u = await makeUser();
+    const legacy = await Order.collection.insertOne({ userId: u.user._id, razorpayOrderId: "order_NODEADLINE", items: [], totalAmount: 100, status: "created", createdAt: new Date("2026-04-03") });
+    await runStartupMigrations();
+    await expireStaleOrders();
+    assert.equal((await Order.findById(legacy.insertedId)).status, "failed");
+});
+
+console.log("\nSize case migration");
+await test("lowercase sizes saved earlier are upper-cased everywhere", async () => {
+    const { default: Cart } = await imp("models/Cart.js");
+    const u = await makeUser();
+    const p = await Product.collection.insertOne({ name: "Old", category: "shirt", price: 500, imageUrl: "https://x/y.jpg", sizes: ["s", "M"], sizeStock: [{ size: "s", stock: 2 }, { size: "M", stock: 1 }], stock: 3 });
+    await Cart.collection.insertOne({ userId: u.user._id, items: [{ productId: p.insertedId, size: "s", quantity: 1 }] });
+    const o = await Order.collection.insertOne({ userId: u.user._id, razorpayOrderId: "order_CASE1", items: [{ productId: p.insertedId, name: "Old", price: 500, quantity: 1, size: "s" }], totalAmount: 500, status: "paid", stockReserved: true, createdAt: new Date() });
+    await runStartupMigrations();
+    const prod = await Product.findById(p.insertedId).lean();
+    assert.deepEqual(prod.sizes, ["S", "M"]);
+    assert.deepEqual(prod.sizeStock.map((e) => e.size), ["S", "M"]);
+    assert.equal((await Cart.findOne({ userId: u.user._id }).lean()).items[0].size, "S");
+    assert.equal((await Order.findById(o.insertedId).lean()).items[0].size, "S");
+    // a cancel now restocks the real size
+    assert.equal((await request(app).post(`/api/orders/${o.insertedId}/cancel`).set(u.auth).send({})).status, 200);
+    assert.equal((await Product.findById(p.insertedId).lean()).sizeStock.find((e) => e.size === "S").stock, 3);
+});
+
+console.log("\nCatalogue filters");
+await test("size filter means in stock in that size; facets leave their own filter out", async () => {
+    await Product.deleteMany({});
+    await makeProduct({ name: "Navy M gone", color: "Navy", sizeStock: [{ size: "S", stock: 2 }, { size: "M", stock: 0 }], stock: 2 });
+    await makeProduct({ name: "Navy on sale", color: "Navy", price: 400, originalPrice: 800 });
+    await makeProduct({ name: "White", color: "White", category: "trouser", sizes: ["32"], sizeStock: [], stock: 3 });
+    const list = async (q) => (await request(app).get("/api/products").query({ ...q, page: 1 })).body;
+
+    assert.deepEqual((await list({ size: "M" })).products.map((p) => p.name), ["Navy on sale"]);
+    assert.equal((await list({ size: "32" })).total, 1); // legacy shared stock
+    assert.equal((await list({ color: "Navy", onSale: "true" })).total, 1);
+    assert.equal((await list({ maxPrice: "500" })).total, 1);
+
+    const f = (await request(app).get("/api/products/facets").query({ category: "shirt", color: "White" })).body;
+    assert.equal(f.total, 0);
+    assert.deepEqual(f.color, [{ value: "Navy", count: 2 }]); // color counts ignore the color filter itself
+    assert.deepEqual(f.size, []);
+    const b = (await request(app).get("/api/products/facets").query({ bands: "0,500,1000" })).body.bands;
+    assert.deepEqual(b, { 0: 1, 1000: 2 }); // 400 under 500, two at 1000
+    assert.equal((await request(app).get("/api/products/facets").query({ bands: "500,0" })).status, 400);
+    assert.equal((await request(app).get("/api/products?sort=constructor")).status, 200);
+    assert.equal((await request(app).get("/api/products").query("size[$gt]=a")).status, 400);
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

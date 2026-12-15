@@ -8,9 +8,12 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "dev:tunnel": "vite --mode tunnel"
+    "dev:tunnel": "vite --mode tunnel",
+    "test:ui": "node tests/browser/click.mjs && node tests/browser/filters.mjs && node tests/browser/contrast.mjs && node tests/browser/spill.mjs && node tests/browser/edges.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.0",
+    "@fontsource-variable/newsreader": "^5.3.0",
     "@react-oauth/google": "^0.13.4",
     "@reduxjs/toolkit": "^2.11.2",
     "@tailwindcss/vite": "^4.2.0",
@@ -35,6 +38,7 @@
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
     "knip": "^6.24.0",
+    "puppeteer-core": "^24.43.1",
     "vite": "^7.3.1"
   }
 }

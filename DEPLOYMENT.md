@@ -40,12 +40,11 @@ How to put Extract Menswear online for free, and move to AWS later. Setup:
 2. Fill in the variables marked `sync: false` (see the table in step 7).
 3. After the first deploy, open `https://<service>.onrender.com/api/health`. It should return `{"status":"ok","db":"connected"}`.
 
-Render free-tier facts ([docs](https://render.com/docs/free)):
-- **The service spins down after 15 minutes without traffic.** The next request waits about a minute.
-  - Razorpay webhooks get delivered once it's awake.
-  - Stock held by abandoned checkouts is released by the expiry job when it wakes.
-- **Outbound SMTP ports 25, 465 and 587 are blocked.** Gmail/SMTP email won't work there, so use `BREVO_API_KEY`.
-- **750 free instance hours a month, one instance, no persistent disk.** The API keeps nothing on disk: uploads go to Cloudinary, data to Atlas.
+The blueprint uses the paid **Starter** plan (512 MB). Don't switch it to free for the live shop ([docs](https://render.com/docs/free)):
+- **Free services spin down after 15 minutes without traffic.** The next request waits about a minute, and the storefront gives up after about 6 seconds, so that shopper sees "Rack did not load". Webhooks and the job that frees abandoned-checkout stock also wait until it wakes.
+- **Free services block outbound SMTP ports 25, 465 and 587.** Gmail/SMTP email won't work there, so use `BREVO_API_KEY`.
+- **No persistent disk.** The API keeps nothing on disk: admin uploads pass through a temp file to Cloudinary, data goes to Atlas.
+- **`TZ=Asia/Kolkata`** is set in the blueprint so invoice dates and numbers follow India time.
 - **On every deploy or restart Render sends SIGTERM and force-kills about 30 seconds later** ([docs](https://render.com/docs/deploys)). The server shuts down gracefully: it finishes in-flight requests and closes the DB.
 
 ## 3. Storefront on Vercel
@@ -94,6 +93,16 @@ Render free-tier facts ([docs](https://render.com/docs/free)):
 
 Google Cloud Console → APIs & Services → Credentials → your OAuth client. Add your storefront URL(s) to **Authorized JavaScript origins** (e.g. `https://www.yourstore.com`), and use the same client id for `GOOGLE_CLIENT_ID` (Render) and `VITE_GOOGLE_CLIENT_ID` (Vercel).
 
+### Admins
+
+There is no separate admin login. An admin is a normal customer account with `role: "admin"`:
+
+1. The person signs up on the shop as usual (email or Google).
+2. In Atlas → your database → `users`, find their email and set `role` to `"admin"`. An existing admin can also do this from **Admin dashboard → Users**.
+3. They sign out and back in. **Admin dashboard** now appears in their account menu.
+
+Everyone else gets the ordinary 404 page at the admin URL, so it isn't discoverable. Admin sessions last 12 hours; customer sessions last 7 days. Removing the role takes effect on the admin's next request.
+
 ## 7. API environment variables (Render)
 
 | Variable | Required | Notes |
@@ -123,7 +132,7 @@ Google Cloud Console → APIs & Services → Credentials → your OAuth client. 
   - The order shows under My Orders.
 - [ ] **Close the Razorpay window without paying:** the stock comes back within a few seconds.
 - [ ] **Admin:**
-  1. Log in at `/<VITE_ADMIN_PATH>/login`.
+  1. Sign in on the normal `/login` page with an admin account, then open **Admin dashboard** from the account menu.
   2. Ship → deliver an order. The customer gets both emails.
   3. Cancel another order. The refund shows in the Razorpay Dashboard.
 - [ ] Razorpay Dashboard → Webhooks shows successful (2xx) deliveries.
