@@ -83,7 +83,7 @@ export default function ShippingInfo() {
                     <div className="mt-12">
                         <div className="rail-rod" aria-hidden="true" />
                         {/* phones: the tags scroll along the rail instead of stacking off nothing */}
-                        <ol className="-mt-[7px] flex gap-5 overflow-x-auto snap-x snap-mandatory pb-6 pl-2 pr-6 md:grid md:grid-cols-3 md:gap-x-6 md:overflow-visible md:px-8">
+                        <ol tabIndex={0} aria-labelledby="journey-heading" className="-mt-[7px] flex gap-5 overflow-x-auto snap-x snap-mandatory pb-6 pl-2 pr-6 md:grid md:grid-cols-3 md:gap-x-6 md:overflow-visible md:px-8">
                             {JOURNEY.map((s, i) => (
                                 <li key={s.stamp} className={`hang-settle w-[min(300px,80vw)] shrink-0 snap-start md:w-full md:max-w-[400px] md:mx-auto ${i === 1 ? "md:[--drop:84px]" : ""}`} style={{ animationDelay: `${i * 0.12}s` }}>
                                     <HangTag tone={["white", "yellow", "blue"][i]} className="swing" tagClassName="@container" style={{ "--string": "var(--drop, 40px)" }}>

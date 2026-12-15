@@ -345,6 +345,7 @@ export default function CategoryListing({ config }) {
                             </div>
                         ) : (
                             <>
+                                <h2 className="sr-only">{title}</h2>
                                 <ul className={`grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5 transition-opacity ${refreshing ? "opacity-40 pointer-events-none" : ""}`}>
                                     {products.map((p, i) => (
                                         <li key={p._id}><ProductCard product={p} eager={i < 4} /></li>

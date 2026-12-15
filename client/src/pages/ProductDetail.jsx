@@ -12,6 +12,7 @@ import { HiOutlineShoppingCart, HiStar, HiOutlineStar, HiOutlineTruck, HiOutline
 import ProductCard from "../components/ProductCard";
 import { swatchFor } from "../utils/colors";
 import usePageTitle from "../hooks/usePageTitle";
+import useDialog from "../hooks/useDialog";
 import { srcSetFor } from "../utils/imageSrcSet";
 
 export default function ProductDetail() {
@@ -42,6 +43,8 @@ export default function ProductDetail() {
 
     const [lightboxZoomed, setLightboxZoomed] = useState(false);
     const [lightboxZoomPos, setLightboxZoomPos] = useState({ x: 50, y: 50 });
+    const closeLightbox = () => { setLightboxImg(""); setLightboxZoomed(false); };
+    const lightboxRef = useDialog(!!lightboxImg, closeLightbox);
 
     const handleLightboxMouseMove = (e) => {
         if (!lightboxZoomed) return;
@@ -287,11 +290,6 @@ export default function ProductDetail() {
                                 <>
                                     <div
                                         className="aspect-[4/5] sm:aspect-square overflow-hidden bg-white border border-line relative flex items-center justify-center cursor-zoom-in"
-                                        onClick={() => !isCurrentVideo && setLightboxImg(currentMedia)}
-                                        role={isCurrentVideo ? undefined : "button"}
-                                        tabIndex={isCurrentVideo ? undefined : 0}
-                                        aria-label={isCurrentVideo ? undefined : "Open the full-size photo"}
-                                        onKeyDown={(e) => { if (!isCurrentVideo && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setLightboxImg(currentMedia); } }}
                                     >
                                         {isCurrentVideo ? (
                                             product.videoUrl.includes("youtube.com") || product.videoUrl.includes("youtu.be") ? (
@@ -320,6 +318,9 @@ export default function ProductDetail() {
                                                 alt={`${product.name} - Image ${activeImg + 1}`} 
                                                 className="w-full h-full object-cover bg-white dark:bg-transparent group-hover:scale-105 transition-transform duration-700" 
                                             />
+                                        )}
+                                        {!isCurrentVideo && (
+                                            <button type="button" onClick={() => setLightboxImg(currentMedia)} className="absolute inset-0 cursor-zoom-in" aria-label="Open the full-size photo" />
                                         )}
                                         
                                         {allMedia.length > 1 && (
@@ -529,11 +530,10 @@ export default function ProductDetail() {
                                 onClick={handleAdd}
                                 disabled={product.stock === 0}
                                 className={`btn-primary flex-1 text-[16px] py-4 ${added ? "!bg-emerald !text-white dark:!text-ink" : ""}`}
-                                aria-label={`Add ${product.name} to cart`}
                             >
                                 {added ? "Added to bag" : (
                                     <>
-                                        <HiOutlineShoppingCart className="w-5 h-5" />
+                                        <HiOutlineShoppingCart className="w-5 h-5" aria-hidden="true" />
                                         Add to bag
                                     </>
                                 )}
@@ -542,7 +542,6 @@ export default function ProductDetail() {
                                 onClick={handleBuyNow}
                                 disabled={product.stock === 0}
                                 className="btn-buy flex-1 text-[16px] py-4"
-                                aria-label={`Buy ${product.name} now`}
                             >
                                 Buy now
                             </button>
@@ -556,9 +555,9 @@ export default function ProductDetail() {
                                 }}
                                 aria-pressed={isWishlisted}
                                 className={`flex items-center justify-center min-h-[52px] px-5 border border-line  transition-colors cursor-pointer ${isWishlisted ? "bg-hot text-white" : "bg-white dark:bg-slate-900 text-slate-900 dark:text-white hover:bg-sign hover:text-ink"}`}
-                                aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
+                                aria-label="Save to wishlist"
                             >
-                                {isWishlisted ? <HiHeart className="w-5.5 h-5.5" /> : <HiOutlineHeart className="w-5.5 h-5.5" />}
+                                {isWishlisted ? <HiHeart className="w-5.5 h-5.5" aria-hidden="true" /> : <HiOutlineHeart className="w-5.5 h-5.5" aria-hidden="true" />}
                             </button>
                         </div>
 
@@ -835,12 +834,9 @@ export default function ProductDetail() {
                 {lightboxImg && (
                     <div 
                         className="fixed inset-0 bg-black/90 z-[999] flex items-center justify-center p-4"
-                        onClick={() => {
-                            setLightboxImg("");
-                            setLightboxZoomed(false);
-                        }}
+                        onClick={closeLightbox}
                     >
-                        <div className="relative max-w-4xl max-h-[90vh] overflow-hidden" onClick={(e) => e.stopPropagation()}>
+                        <div ref={lightboxRef} role="dialog" aria-modal="true" aria-label={`${product.name}, full-size photo`} className="relative max-w-4xl max-h-[90vh] overflow-hidden" onClick={(e) => e.stopPropagation()}>
                             <div 
                                 className="overflow-hidden rounded-lg relative select-none"
                                 style={{ cursor: lightboxZoomed ? "zoom-out" : "zoom-in" }}
@@ -862,14 +858,12 @@ export default function ProductDetail() {
                                 />
                             </div>
                             <button 
-                                onClick={() => {
-                                    setLightboxImg("");
-                                    setLightboxZoomed(false);
-                                }}
+                                type="button"
+                                onClick={closeLightbox}
                                 className="absolute top-4 right-4 bg-black/40 hover:bg-black/60 text-white p-2 rounded-full transition-colors cursor-pointer shadow-md z-10"
                                 aria-label="Close image"
                             >
-                                <HiOutlineX className="w-5 h-5" />
+                                <HiOutlineX className="w-5 h-5" aria-hidden="true" />
                             </button>
                         </div>
                     </div>

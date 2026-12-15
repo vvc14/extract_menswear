@@ -49,7 +49,7 @@ export default function ProductCard({ product, compact = false, eager = false })
 
     return (
         <article className="group relative flex flex-col h-full">
-            <Link to={`/product/${product._id}`} className="flex flex-col flex-1" aria-label={`${product.name}, ₹${product.price.toLocaleString("en-IN")}`}>
+            <Link to={`/product/${product._id}`} className="flex flex-col flex-1">
 
                 {/* Image */}
                 <div className="relative overflow-hidden bg-slate-100 dark:bg-slate-800" style={{ aspectRatio: "3/4" }}>
@@ -126,7 +126,6 @@ export default function ProductCard({ product, compact = false, eager = false })
                     <button
                         type="button"
                         onClick={handleAddClick}
-                        aria-label={hasSizes ? `Choose a size for ${product.name}` : `Add ${product.name} to bag`}
                         className={`w-full min-h-[44px] text-[14px] sm:text-[14px] font-medium border border-line  transition-colors ${added
                             ? "bg-emerald text-white dark:text-ink"
                             : "bg-primary text-white hover:bg-primary-dark dark:bg-sign dark:text-ink dark:hover:bg-[#e6e6e6]"
@@ -134,6 +133,7 @@ export default function ProductCard({ product, compact = false, eager = false })
                         
                     >
                         {added ? "Added to bag" : hasSizes ? "Choose size" : "Add to bag"}
+                        <span className="sr-only">: {product.name}</span>
                     </button>
                 )}
             </div>

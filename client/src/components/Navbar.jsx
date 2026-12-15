@@ -11,6 +11,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import API from "../services/api";
 import Logo, { Eagle } from "./brand/Logo";
 import useShopStock, { deliveryLine } from "../hooks/useShopStock";
+import useDialog from "../hooks/useDialog";
 import { srcSetFor } from "../utils/imageSrcSet";
 
 const NAV_LINKS = [
@@ -56,6 +57,7 @@ export default function Navbar() {
     const [searchError, setSearchError] = useState(false);
 
     const closeSearch = () => { setSearchOpen(false); setSearchQuery(""); };
+    const searchDialogRef = useDialog(searchOpen, closeSearch);
 
     useEffect(() => {
         if (!searchQuery.trim()) {
@@ -97,13 +99,12 @@ export default function Navbar() {
     useEffect(() => {
         const onKey = (e) => {
             if (e.key !== "Escape") return;
-            if (searchOpen) closeSearch();
             if (userMenuOpen) { setUserMenuOpen(false); menuButtonRef.current?.focus(); }
             if (mobileOpen) setMobileOpen(false);
         };
         document.addEventListener("keydown", onKey);
         return () => document.removeEventListener("keydown", onKey);
-    }, [searchOpen, userMenuOpen, mobileOpen]);
+    }, [userMenuOpen, mobileOpen]);
 
     const handleLogout = () => {
         dispatch(logout());
@@ -206,7 +207,6 @@ export default function Navbar() {
                                             onClick={() => setUserMenuOpen(!userMenuOpen)}
                                             className="flex items-center gap-1.5 h-11 px-2 rounded text-white hover:bg-white/10 transition-colors"
                                             aria-expanded={userMenuOpen}
-                                            aria-haspopup="menu"
                                             aria-label={`Account menu, ${displayName}`}
                                         >
                                             <span className="w-8 h-8 flex items-center justify-center text-[14px] font-medium bg-white text-primary border border-line" aria-hidden="true">
@@ -223,7 +223,6 @@ export default function Navbar() {
                                                     animate={{ opacity: 1, y: 0 }}
                                                     exit={{ opacity: 0, y: -6 }}
                                                     transition={{ duration: 0.12 }}
-                                                    role="menu"
                                                     className="absolute right-0 top-full mt-2 w-60 bg-white dark:bg-slate-900 shadow-xl z-50"
                                                 >
                                                     <div className="px-4 py-3 border-b border-line bg-sign text-ink">
@@ -232,25 +231,24 @@ export default function Navbar() {
                                                     </div>
                                                     <div className="py-1">
                                                         {isAdmin && (
-                                                            <Link role="menuitem" to={`/${ADMIN_PATH}/dashboard`} className="flex items-center gap-3 px-4 py-3 text-[14px] font-bold text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800">
+                                                            <Link to={`/${ADMIN_PATH}/dashboard`} className="flex items-center gap-3 px-4 py-3 text-[14px] font-bold text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800">
                                                                 <HiOutlineShieldCheck className="w-4 h-4" aria-hidden="true" /> Admin dashboard
                                                             </Link>
                                                         )}
                                                         {user && (
                                                             <>
-                                                                <Link role="menuitem" to="/profile" className="flex items-center gap-3 px-4 py-3 text-[14px] font-bold text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800">
+                                                                <Link to="/profile" className="flex items-center gap-3 px-4 py-3 text-[14px] font-bold text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800">
                                                                     <HiOutlineUser className="w-4 h-4" aria-hidden="true" /> My profile
                                                                 </Link>
-                                                                <Link role="menuitem" to="/orders" className="flex items-center gap-3 px-4 py-3 text-[14px] font-bold text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800">
+                                                                <Link to="/orders" className="flex items-center gap-3 px-4 py-3 text-[14px] font-bold text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800">
                                                                     <HiOutlineClipboardList className="w-4 h-4" aria-hidden="true" /> My orders
                                                                 </Link>
-                                                                <Link role="menuitem" to="/wishlist" className="sm:hidden flex items-center gap-3 px-4 py-3 text-[14px] font-bold text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800">
+                                                                <Link to="/wishlist" className="sm:hidden flex items-center gap-3 px-4 py-3 text-[14px] font-bold text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800">
                                                                     <HiOutlineHeart className="w-4 h-4" aria-hidden="true" /> Wishlist ({wishlistCount})
                                                                 </Link>
                                                             </>
                                                         )}
                                                         <button
-                                                            role="menuitem"
                                                             type="button"
                                                             onClick={handleLogout}
                                                             className="flex items-center gap-3 w-full px-4 py-3 text-[14px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10"
@@ -365,6 +363,7 @@ export default function Navbar() {
                             animate={{ y: 0 }}
                             exit={{ y: -12 }}
                             transition={{ duration: 0.15 }}
+                            ref={searchDialogRef}
                             role="dialog"
                             aria-modal="true"
                             aria-label="Search products"
@@ -381,7 +380,6 @@ export default function Navbar() {
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                     className="flex-1 min-w-0 bg-transparent border-none outline-none text-[18px] font-bold text-ink placeholder-ink/60"
-                                    autoFocus
                                 />
                                 <button type="button" onClick={closeSearch} className="w-11 h-11 flex items-center justify-center text-ink hover:bg-ink hover:text-sign" aria-label="Close search">
                                     <HiOutlineX className="w-6 h-6" aria-hidden="true" />

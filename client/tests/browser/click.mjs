@@ -65,7 +65,7 @@ try {
         await wait(800);
     }
 
-    const firstCard = await p.$("article button[aria-label^='Choose a size'], article button[aria-label^='Add']");
+    const firstCard = (await p.$("article button::-p-text(Choose size)")) ?? (await p.$("article button::-p-text(Add to bag)"));
     await firstCard.click();
     await wait(1500);
     ok("Card buy button opens the product page", p.url().includes("/product/"), p.url().replace(base, ""));
@@ -79,7 +79,7 @@ try {
     }
     await wait(300);
     const countBefore = await p.$eval('a[aria-label^="Cart,"]', (a) => +a.textContent.trim());
-    await p.click('button[aria-label^="Add "]');
+    await p.click('main button.btn-primary::-p-text(Add to bag)');
     await wait(800);
     const countAfter = await p.$eval('a[aria-label^="Cart,"]', (a) => +a.textContent.trim());
     ok("Pick a size + Add to bag increases cart count", picked && countAfter > countBefore, `${countBefore} -> ${countAfter}`);
@@ -184,7 +184,7 @@ try {
     // bag still has the item from earlier in this browser? new page has fresh storage, so add one
     const sz = await p.$$('main button[aria-pressed]:not([aria-label])');
     for (const s of sz) { if (!(await p.evaluate((b) => b.className.includes('line-through'), s))) { await s.click(); break; } }
-    await p.click('button[aria-label^="Add "]'); await wait(600);
+    await p.click('main button.btn-primary::-p-text(Add to bag)'); await wait(600);
     await p.goto(base + '/cart', { waitUntil: 'networkidle0' }); await wait(800);
     const q0 = await p.$eval('[role=group][aria-label^="Quantity of"] span', (s) => +s.textContent);
     await p.click('button[aria-label="Increase quantity"]'); await wait(300);
