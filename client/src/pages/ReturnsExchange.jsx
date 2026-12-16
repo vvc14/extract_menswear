@@ -80,9 +80,7 @@ export default function ReturnsExchange() {
                 </section>
 
                 <p className="text-[16px] text-slate-700 dark:text-slate-300">
-                    Stuck? Call the counter on{" "}
-                    <a href="tel:+916303087021" className="font-medium text-primary dark:text-sign underline underline-offset-4 whitespace-nowrap">63030 87021</a>{" "}
-                    or <Link to="/contact" className="font-bold text-primary dark:text-sign underline underline-offset-4">write to us</Link>.
+                    Stuck? <Link to="/contact" className="font-bold text-primary dark:text-sign underline underline-offset-4">Write to us</Link>.
                 </p>
             </div>
         </main>
