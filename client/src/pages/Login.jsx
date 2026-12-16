@@ -347,7 +347,7 @@ export default function Login() {
                                 </div>
 
                                 {error && (
-                                    <div role="alert" className="bg-rose-500/15 border border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
+                                    <div role="alert" className="bg-rose-50 dark:bg-rose-500/10 border border-rose-500 text-rose-700 dark:text-rose-300 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
                                 )}
 
                                 <form onSubmit={handleEmailContinue} className="flex flex-col gap-5">
@@ -399,7 +399,7 @@ export default function Login() {
                                 </div>
 
                                 {error && (
-                                    <div role="alert" className="bg-rose-500/15 border border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
+                                    <div role="alert" className="bg-rose-50 dark:bg-rose-500/10 border border-rose-500 text-rose-700 dark:text-rose-300 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
                                 )}
 
                                 <form onSubmit={handleLogin} className="flex flex-col gap-5">
@@ -462,7 +462,7 @@ export default function Login() {
                                 </div>
 
                                 {error && (
-                                    <div role="alert" className="bg-rose-500/15 border border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
+                                    <div role="alert" className="bg-rose-50 dark:bg-rose-500/10 border border-rose-500 text-rose-700 dark:text-rose-300 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
                                 )}
 
                                 <form onSubmit={handleVerifyOtp} className="flex flex-col gap-5">
@@ -528,7 +528,7 @@ export default function Login() {
                                 </div>
 
                                 {error && (
-                                    <div role="alert" className="bg-rose-500/15 border border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
+                                    <div role="alert" className="bg-rose-50 dark:bg-rose-500/10 border border-rose-500 text-rose-700 dark:text-rose-300 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
                                 )}
 
                                 <form onSubmit={handleCreate} className="flex flex-col gap-5">
@@ -581,7 +581,7 @@ export default function Login() {
                                 </div>
 
                                 {error && (
-                                    <div role="alert" className="bg-rose-500/15 border border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
+                                    <div role="alert" className="bg-rose-50 dark:bg-rose-500/10 border border-rose-500 text-rose-700 dark:text-rose-300 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
                                 )}
 
                                 <form onSubmit={handleVerifyForgotOtp} className="flex flex-col gap-5">
@@ -647,7 +647,7 @@ export default function Login() {
                                 </div>
 
                                 {error && (
-                                    <div role="alert" className="bg-rose-500/15 border border-rose-400 text-rose-100 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
+                                    <div role="alert" className="bg-rose-50 dark:bg-rose-500/10 border border-rose-500 text-rose-700 dark:text-rose-300 text-[14px] font-semibold px-4 py-3 rounded-xl">{error}</div>
                                 )}
 
                                 <form onSubmit={handleResetPasswordSubmit} className="flex flex-col gap-5">
