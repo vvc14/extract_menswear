@@ -115,7 +115,7 @@ export default function ShippingInfo() {
                         </div>
                         <div>
                             <dt className="text-[18px] font-medium text-slate-900 dark:text-white">Parcel running late?</dt>
-                            <dd className="mt-2 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400">Call the shop on <a href="tel:+916303087021" className="font-bold text-primary dark:text-sign underline underline-offset-4 whitespace-nowrap">63030 87021</a> with your invoice number and we will chase the courier.</dd>
+                            <dd className="mt-2 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400"><Link to="/contact" className="font-bold text-primary dark:text-sign underline underline-offset-4">Write to us</Link> with your invoice number and we will chase the courier.</dd>
                         </div>
                     </dl>
                 </section>

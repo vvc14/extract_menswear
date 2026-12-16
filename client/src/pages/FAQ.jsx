@@ -13,7 +13,7 @@ const FAQS = [
             { q: "How much is delivery?", a: <>Each piece has its own delivery charge, set by the shop. You see it on the product page and the bag adds it up before you pay. Details on the <Link to="/shipping">shipping page</Link>.</> },
             { q: "How long does delivery take?", a: "It depends on your pin code and the courier. When your order ships you get an email with the courier name and tracking number, so you can follow it the whole way." },
             { q: "How do I track my order?", a: <>Open <Link to="/orders">My orders</Link>. Once it ships, the courier and tracking number appear there and in the shipping email.</> },
-            { q: "Can I change or cancel my order?", a: "You can cancel from My orders while it says Paid, and the full amount is refunded. To change a size or address, call the shop straight away. Once it has shipped it cannot be changed." },
+            { q: "Can I change or cancel my order?", a: "You can cancel from My orders while it says Paid, and the full amount is refunded. To change a size or address, write to us straight away. Once it has shipped it cannot be changed." },
             { q: "Do you ship outside India?", a: "Not yet. Checkout takes Indian addresses with a 6-digit pin code." },
         ],
     },
@@ -64,7 +64,7 @@ export default function FAQ() {
     return (
         <main id="main-content">
             <PageHero title="Questions, answered" crumb="FAQ" kicker="Asked at the counter">
-                Orders, delivery, returns, sizing and payments. If yours is not here, call the shop.
+                Orders, delivery, returns, sizing and payments. If yours is not here, write to us.
             </PageHero>
 
             <div className="page-wrap py-14 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14">
@@ -107,11 +107,10 @@ export default function FAQ() {
                     <div className="board border border-line p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                         <div>
                             <p className="display text-[26px] sm:text-[32px] sign-type">Still stuck?</p>
-                            <p className="mt-2 text-[16px] text-white/90">Call the counter, or write and we reply within one working day.</p>
+                            <p className="mt-2 text-[16px] text-white/90">Write to us and we reply within one working day.</p>
                         </div>
                         <div className="flex flex-wrap gap-3">
-                            <a href="tel:+916303087021" className="btn-buy">Call 63030 87021</a>
-                            <Link to="/contact" className="inline-flex items-center min-h-[44px] px-5 font-medium text-white border border-white hover:bg-white hover:text-primary">Write to us</Link>
+                            <Link to="/contact" className="btn-buy">Write to us</Link>
                         </div>
                     </div>
                 </div>

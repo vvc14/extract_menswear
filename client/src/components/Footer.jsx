@@ -53,9 +53,9 @@ export default function Footer() {
                         </p>
                     </div>
 
-                    {/* Call */}
+                    {/* Wholesale line; every other question goes through Contact */}
                     <div className="lg:col-span-4">
-                        <h2 className="text-[14px] font-medium uppercase tracking-[0.08em] text-sign mb-4">Call the shop</h2>
+                        <h2 className="text-[14px] font-medium uppercase tracking-[0.08em] text-sign mb-4">Wholesale enquiries</h2>
                         <ul className="flex flex-col gap-2">
                             {PHONES.map((p) => (
                                 <li key={p}>
@@ -66,10 +66,10 @@ export default function Footer() {
                                 </li>
                             ))}
                             <li>
-                                <a href="mailto:support@extractmenswear.com" className="inline-flex items-center gap-3 min-h-[44px] text-[15px] font-semibold text-white/90 hover:text-sign transition-colors break-all">
+                                <Link to="/contact" className="inline-flex items-center gap-3 min-h-[44px] text-[15px] font-semibold text-white/90 hover:text-sign transition-colors">
                                     <HiOutlineMail className="w-5 h-5 text-sign shrink-0" aria-hidden="true" />
-                                    support@extractmenswear.com
-                                </a>
+                                    Any other question? Contact us
+                                </Link>
                             </li>
                         </ul>
                     </div>
