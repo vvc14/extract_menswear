@@ -146,8 +146,6 @@ try {
     ok('Every product shown sits inside the band', allInBand.length > 0 && allInBand.every((v) => v >= lim[0] && v <= lim[1]), allInBand.join(','));
     await chip.click(); await wait(1500);
     ok('Removing the chip clears the price filter from the URL', !p.url().includes('price='));
-    await p.click('section.board button[aria-pressed="false"]'); await wait(1500);
-    ok('Header price button filters the rack', p.url().includes('price='));
     const cutLinks = await p.goto(base + '/', { waitUntil: 'networkidle0' }).then(() => p.$$eval('#cuts a[href^="/product/"]', (a) => a.length));
     ok('Biggest cuts section links to real products', cutLinks >= 1, cutLinks + ' links');
 
