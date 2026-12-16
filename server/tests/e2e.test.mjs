@@ -433,20 +433,28 @@ await test("admin state machine blocks illegal transitions", async () => {
     assert.ok(fresh.deliveredAt && fresh.shippedAt);
     assert.equal(fresh.trackingNumber, "T1");
 });
-await test("return only after delivery; approval restocks and refunds once", async () => {
+await test("return: approve, then receive (restock), then refund once by hand", async () => {
     const u = await makeUser();
     const p = await makeProduct();
     const order = await placePaidOrder(u, [{ productId: p._id, size: "M", quantity: 2 }]);
     assert.equal((await request(app).post(`/api/orders/${order._id}/return`).set(u.auth).send({ reason: "x" })).status, 400);
     const put = (status) => request(app).put(`/api/orders/${order._id}/status`).set(adminAuth).send({ status });
+    const refund = () => request(app).post(`/api/orders/${order._id}/refund`).set(adminAuth);
     await put("shipped");
     await put("delivered");
     assert.equal((await request(app).post(`/api/orders/${order._id}/return`).set(u.auth).send({ reason: "Too big" })).status, 200);
     const before = refunds.length;
+    assert.equal((await put("returned")).status, 409, "cannot skip approval");
+    assert.equal((await put("return-approved")).status, 200);
+    assert.equal((await refund()).status, 400, "no refund before the parcel is received");
+    assert.equal(await stockOf(p._id, "M"), 3, "approval alone does not restock");
     assert.equal((await put("returned")).status, 200);
-    assert.equal((await put("returned")).status, 409);
     assert.equal(await stockOf(p._id, "M"), 5);
+    assert.equal(refunds.length, before, "receiving does not refund");
+    assert.equal((await refund()).status, 200);
     assert.equal(refunds.length, before + 1);
+    assert.equal((await refund()).status, 400, "refund only once");
+    assert.equal((await put("returned")).status, 409);
 });
 await test("return window counts from delivery date", async () => {
     const u = await makeUser();

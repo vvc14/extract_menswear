@@ -19,12 +19,11 @@ const FAQS = [
     },
     {
         id: "returns",
-        category: "Returns & exchanges",
+        category: "Returns",
         items: [
             { q: "What is your return policy?", a: <>7 days from delivery. Pieces must be unworn, unwashed and still tagged. Full details on the <Link to="/returns">returns page</Link>.</> },
             { q: "How do I start a return?", a: "In My orders, find the delivered order and press Request return. Give a reason and we arrange a pickup from your door." },
             { q: "How long does a refund take?", a: "Once the piece is back at the shop and checked, the refund is sent within 5 to 7 working days, to the UPI, card or wallet you paid with." },
-            { q: "Can I swap for a different size?", a: "Yes. Press Request exchange on the delivered order and pick the size you need from what is in stock." },
         ],
     },
     {
@@ -32,7 +31,7 @@ const FAQS = [
         category: "Sizing & fit",
         items: [
             { q: "How do I find my size?", a: <>Use the <Link to="/size-guide">size guide</Link>. It has shirt and trouser charts in inches and how to measure yourself.</> },
-            { q: "What if it doesn't fit?", a: "Ask for a size exchange from My orders within 7 days of delivery." },
+            { q: "What if it doesn't fit?", a: "Request a return from My orders within 7 days of delivery, then order the size you need." },
             { q: "Do your sizes run true?", a: "They follow standard Indian sizing. Between two sizes? Go one up for a relaxed fit, one down for a slim fit." },
         ],
     },
@@ -111,7 +110,7 @@ export default function FAQ() {
                             <p className="mt-2 text-[16px] text-white/90">Call the counter, or write and we reply within one working day.</p>
                         </div>
                         <div className="flex flex-wrap gap-3">
-                            <a href="tel:+918184836764" className="btn-buy">Call 81848 36764</a>
+                            <a href="tel:+916303087021" className="btn-buy">Call 63030 87021</a>
                             <Link to="/contact" className="inline-flex items-center min-h-[44px] px-5 font-medium text-white border border-white hover:bg-white hover:text-primary">Write to us</Link>
                         </div>
                     </div>

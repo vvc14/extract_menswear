@@ -47,7 +47,7 @@ try {
     ok("New arrivals arrow scrolls the rail", scrollAfter > scrollBefore, `${scrollBefore} -> ${scrollAfter}`);
 
     const telLinks = await p.$$eval('a[href^="tel:"]', (a) => a.map((x) => x.getAttribute("href")));
-    ok("Phone numbers are tap-to-call links", telLinks.includes("tel:+918184836764") && telLinks.includes("tel:+917337526629"));
+    ok("Phone numbers are tap-to-call links", telLinks.includes("tel:+916303087021") && telLinks.includes("tel:+917842244095"));
 
     // ── Shirts rack ──
     await p.goto(base + "/shirts", { waitUntil: "networkidle0" });
