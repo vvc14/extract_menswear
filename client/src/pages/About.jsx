@@ -119,7 +119,7 @@ export default function About() {
                                 <ReceiptLine label="Pay by" value="UPI, card, wallet" />
                             </dl>
                             <ReceiptRule />
-                            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[14px] font-bold">
+                            <ul className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-[14px] font-bold">
                                 <li><Link to="/shipping" className="inline-flex min-h-[44px] items-center text-primary dark:text-sign underline underline-offset-4">Shipping</Link></li>
                                 <li><Link to="/returns" className="inline-flex min-h-[44px] items-center text-primary dark:text-sign underline underline-offset-4">Returns policy</Link></li>
                                 <li><Link to="/faq" className="inline-flex min-h-[44px] items-center text-primary dark:text-sign underline underline-offset-4">Payment questions</Link></li>
