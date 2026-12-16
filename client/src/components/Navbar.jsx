@@ -16,17 +16,16 @@ import { srcSetFor } from "../utils/imageSrcSet";
 const NAV_LINKS = [
     { to: "/shirts", label: "Shirts" },
     { to: "/trousers", label: "Trousers" },
-    { to: "/about", label: "Our Shop" },
+    { to: "/about", label: "About" },
     { to: "/contact", label: "Contact" },
 ];
 
 // Each line is a real policy (Orders page enforces the 7-day window) or from the shop banner.
 // The delivery line is added from live stock in the component, never hard-coded.
 const TICKER = [
-    "7-day returns and exchanges",
+    "7-day returns",
     "Wholesale and retail",
     "Pay by UPI, cards or wallets",
-    "Visit us: NTR Road, Suraram Colony, Hyderabad",
 ];
 
 export default function Navbar() {

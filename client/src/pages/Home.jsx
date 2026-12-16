@@ -24,7 +24,10 @@ const FABRIC_NOTES = {
     satin: "Smooth with a soft sheen. For weddings and late evenings.",
 };
 
-const PHONES = ["8184836764", "7337526629"];
+// The shop only uses these for shirts, so they never point to the trouser rack.
+const SHIRT_ONLY_FABRICS = new Set(["oxford", "twill"]);
+
+const PHONES = ["6303087021", "7842244095"];
 const rackOf = (p) => (p.category?.toLowerCase() === "trouser" ? "trousers" : "shirts");
 const imageOf = (p) => (p.images?.length ? p.images[0] : p.imageUrl);
 
@@ -162,6 +165,7 @@ export default function Home() {
                 const map = new Map();
                 racks.forEach(([, rack], i) => {
                     for (const { value } of facets[i].fabric || []) {
+                        if (rack === "trousers" && SHIRT_ONLY_FABRICS.has(value.toLowerCase())) continue;
                         if (!map.has(value)) map.set(value, { name: value, racks: [] });
                         map.get(value).racks.push(rack);
                     }
@@ -208,7 +212,7 @@ export default function Home() {
                             className="text-[14px] sm:text-[14px] font-medium uppercase tracking-[0.08em] text-white/85 mb-5"
                             
                         >
-                            EXTRACT Premium Wear · NTR Road, Suraram Colony
+                            EXTRACT Premium Wear · Hyderabad
                         </motion.p>
 
                         <h1 className="display text-[min(42px,12cqi)] min-[400px]:text-[min(50px,12cqi)] sm:text-[min(78px,12cqi)] lg:text-[min(54px,12cqi)] xl:text-[min(68px,12cqi)] 2xl:text-[min(84px,12cqi)]">
@@ -220,7 +224,7 @@ export default function Home() {
                             initial="hidden" animate="visible" variants={rise} custom={3}
                             className="mt-7 max-w-md text-[17px] sm:text-[19px] leading-relaxed text-white/90"
                         >
-                            Picked off our own racks in Suraram Colony and sent anywhere in India.
+                            Picked off our own racks in Hyderabad and sent anywhere in India.
                             {delivery?.free && <> <strong className="text-sign font-medium">{delivery.text}.</strong></>}
                         </motion.p>
 
@@ -528,7 +532,6 @@ export default function Home() {
                                     </li>
                                 ))}
                             </ul>
-                            <p className="mt-4 text-[14px] font-semibold text-white/85">H.No. 5-360, NTR Road, Suraram Colony, Hyderabad</p>
                         </div>
                     </div>
                 </div>

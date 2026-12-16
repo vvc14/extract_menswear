@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { HiOutlineMail, HiOutlineClock, HiOutlinePhone, HiOutlineLocationMarker, HiOutlineCheck } from "react-icons/hi";
+import { HiOutlineMail, HiOutlineClock, HiOutlinePhone, HiOutlineCheck } from "react-icons/hi";
 import API from "../services/api";
 import { Eagle } from "../components/brand/Logo";
 import usePageTitle from "../hooks/usePageTitle";
 
-const PHONES = ["8184836764", "7337526629"];
-const MAP_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("Extract Men's Wear, NTR Road, Suraram Colony, Hyderabad")}`;
+const PHONES = ["6303087021", "7842244095"];
 
 const inputCls =
     "w-full px-4 py-3.5 border border-line  text-[16px] text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 bg-white dark:bg-slate-900 outline-none focus:border-primary dark:focus:border-sign   transition-shadow";
@@ -92,17 +91,6 @@ export default function Contact() {
                                 <div className="flex gap-3">
                                     <dt><HiOutlineClock className="w-5 h-5 text-sign mt-0.5" aria-hidden="true" /><span className="sr-only">Shop hours</span></dt>
                                     <dd className="text-[16px] font-bold">Monday to Saturday, 9 AM to 7 PM</dd>
-                                </div>
-                                <div className="flex gap-3">
-                                    <dt><HiOutlineLocationMarker className="w-5 h-5 text-sign mt-0.5" aria-hidden="true" /><span className="sr-only">Address</span></dt>
-                                    <dd>
-                                        <address className="not-italic text-[16px] leading-relaxed">
-                                            H.No. 5-360, NTR Road<br />2nd Om Jend, Suraram Colony<br />Hyderabad 500055
-                                        </address>
-                                        <a href={MAP_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-[15px] font-bold text-sign underline underline-offset-4 hover:no-underline">
-                                            Directions in Google Maps<span className="sr-only"> (opens in a new tab)</span>
-                                        </a>
-                                    </dd>
                                 </div>
                                 <div className="flex gap-3">
                                     <dt><HiOutlineMail className="w-5 h-5 text-sign mt-0.5" aria-hidden="true" /><span className="sr-only">Email</span></dt>

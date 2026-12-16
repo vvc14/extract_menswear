@@ -8,7 +8,7 @@ import { handleError, httpError, escapeRegex } from "../utils/httpError.js";
 const MAX_PAGE_SIZE = 100;
 const MAX_SEARCH_LENGTH = 100;
 // Statuses that prove the customer received the product
-const PURCHASED_STATUSES = ["delivered", "return-requested", "exchange-requested", "exchanged"];
+const PURCHASED_STATUSES = ["delivered", "return-requested", "return-approved", "exchange-requested", "exchanged"];
 
 const csv = (value) =>
     String(value)

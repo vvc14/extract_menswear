@@ -194,11 +194,6 @@ body {
   outline-offset: 3px;
 }
 
-::selection {
-  background: var(--ink);
-  color: var(--page);
-}
-
 ::-webkit-scrollbar {
   width: 8px;
 }

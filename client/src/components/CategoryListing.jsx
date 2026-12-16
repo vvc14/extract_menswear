@@ -304,7 +304,7 @@ export default function CategoryListing({ config }) {
 
                 <div className="flex flex-col lg:flex-row gap-6 lg:gap-10">
                     <div id={`filters-${category}`} className={`${showMobileFilter ? "block" : "hidden"} lg:block w-full lg:w-[260px] shrink-0`}>
-                        <div className="lg:sticky lg:top-32">
+                        <div className="lg:sticky lg:top-32 lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto lg:overscroll-contain">
                             <FilterSidebar category={category} value={filters} onChange={setFilters} facets={facets} />
                             <button
                                 type="button"
