@@ -34,7 +34,7 @@ export default function Contact() {
             setSuccess(true);
             setFormData({ name: "", email: "", message: "" });
         } catch (err) {
-            setError(err.response?.data?.message || "Your message did not send. Try again, or call the shop instead.");
+            setError(err.response?.data?.message || "Your message did not send. Please try again.");
         } finally {
             setLoading(false);
         }
@@ -51,12 +51,11 @@ export default function Contact() {
                         <span aria-current="page" className="text-white">Contact</span>
                     </nav>
                     <h1 className="display text-[48px] sm:text-[84px]">
-                        <span className="text-white">Call. </span>
-                        <span className="sign-type">Write. </span>
-                        <span className="text-white">Walk in.</span>
+                        <span className="text-white">Write </span>
+                        <span className="sign-type">to us.</span>
                     </h1>
                     <p className="mt-6 max-w-xl text-[17px] sm:text-[19px] text-white/90">
-                        A size question, an order that has not arrived, a bulk enquiry: the fastest answer is a phone call to the shop.
+                        A size question, an order that has not arrived, a return: send it here and we reply within one working day. The phone numbers are for wholesale orders only.
                     </p>
                 </div>
             </section>
@@ -76,7 +75,8 @@ export default function Contact() {
                                 </div>
                             </div>
 
-                            <ul className="mt-5 flex flex-col gap-3">
+                            <p className="mt-5 text-[14px] font-medium uppercase tracking-[0.08em] text-sign">Wholesale enquiries</p>
+                            <ul className="mt-3 flex flex-col gap-3">
                                 {PHONES.map((p) => (
                                     <li key={p}>
                                         <a href={`tel:+91${p}`} className="flex items-center gap-3 min-h-[56px] px-4 bg-sign text-ink border border-line text-[24px] sm:text-[28px] font-medium tabular-nums transition-transform" >

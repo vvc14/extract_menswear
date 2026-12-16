@@ -21,7 +21,7 @@ const SLIPS = [
 
 const RULES = [
     { title: "What we take back", body: "Unworn, unwashed, with the shop tags still on." },
-    { title: "Damaged or wrong piece?", body: "Call the shop the day it arrives. We replace it and cover the return." },
+    { title: "Damaged or wrong piece?", body: "Write to us the day it arrives. We replace it and cover the return." },
     { title: "Bought on discount?", body: "Returns are allowed. The refund is what you paid, not the crossed-out price." },
     { title: "Where the money goes", body: "Back to the UPI, card or wallet you paid with." },
 ];
