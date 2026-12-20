@@ -5,10 +5,12 @@ import { userAuth } from "../middleware/auth.js";
 
 const router = Router();
 
-// Strict limit only on credential / OTP endpoints (not on profile reads)
+// Per-IP limit on credential / OTP endpoints (not on profile reads). A sign-up takes about 4 calls
+// and shoppers on one mobile or office IP share it, so it is roomy: guessing is capped per OTP code
+// (5 tries) and per account (accountLoginLimiter), not by this.
 const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 20,
+    limit: 100,
     standardHeaders: true,
     legacyHeaders: false,
     message: { message: "Too many attempts, please try again later." },

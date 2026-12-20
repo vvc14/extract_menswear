@@ -34,7 +34,8 @@ export default function Cart() {
         if (params.get("payment") !== "failed") return;
         dispatch(showAlert({
             title: "Payment not completed",
-            message: `${params.get("reason") || "The payment was not completed."} Your cart is still here, so you can try again.`,
+            // Fixed text on purpose: anyone can craft this URL, so its "reason" must never be shown
+            message: "The payment was not completed. Your cart is still here, so you can try again.",
         }));
         navigate("/cart", { replace: true });
     }, [location.search, dispatch, navigate]);
