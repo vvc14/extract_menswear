@@ -24,8 +24,8 @@ export function ReceiptRule() {
     return <hr className="receipt-rule" />;
 }
 
-/** Bill header: the shop's name and address, as printed at the top of every bill. */
-export function ReceiptHead({ title = "EXTRACT Premium Wear", sub = "NTR Road, Suraram Colony, Hyderabad" }) {
+/** Bill header: the shop's name and city, as printed at the top of every bill. */
+export function ReceiptHead({ title = "EXTRACT Premium Wear", sub = "Hyderabad" }) {
     return (
         <div className="text-center">
             <p className="text-[20px] font-medium uppercase leading-none" >{title}</p>

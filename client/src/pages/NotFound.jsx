@@ -7,7 +7,7 @@ import usePageTitle from "../hooks/usePageTitle";
 const LINKS = [
     { to: "/shirts", label: "Shirts" },
     { to: "/trousers", label: "Trousers" },
-    { to: "/about", label: "Our shop" },
+    { to: "/about", label: "About" },
     { to: "/contact", label: "Contact" },
     { to: "/faq", label: "FAQ" },
 ];

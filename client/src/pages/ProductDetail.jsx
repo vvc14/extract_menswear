@@ -568,7 +568,7 @@ export default function ProductDetail() {
                                 {[
                                     { icon: HiOutlineTruck, label: "Delivery", value: Number(product.shippingCost) > 0 ? `₹${Number(product.shippingCost).toLocaleString("en-IN")} per piece` : "Free on this piece", to: "/shipping" },
                                     { icon: HiOutlineRefresh, label: "Returns", value: "7 days from delivery, return or swap the size", to: "/returns" },
-                                    { icon: HiOutlineShieldCheck, label: "Sold by", value: "EXTRACT Premium Wear, NTR Road, Hyderabad", to: "/about" },
+                                    { icon: HiOutlineShieldCheck, label: "Sold by", value: "EXTRACT Premium Wear, Hyderabad", to: "/about" },
                                 ].map((row) => (
                                     <div key={row.label} className="flex items-start gap-3 py-3">
                                         <dt className="flex items-center gap-2 w-[92px] shrink-0 text-[14px] font-medium text-ink">

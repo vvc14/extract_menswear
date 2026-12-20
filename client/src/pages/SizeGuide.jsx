@@ -115,7 +115,7 @@ export default function SizeGuide() {
                         ))}
                     </ol>
                     <p className="mt-6 text-[15px] text-slate-700 dark:text-slate-300">
-                        Not sure? Call <a href="tel:+918184836764" className="font-medium text-primary dark:text-sign underline underline-offset-4 whitespace-nowrap">81848 36764</a> and ask the counter.
+                        Not sure? <Link to="/contact" className="font-bold text-primary dark:text-sign underline underline-offset-4">Write to us</Link> and we will help you pick.
                     </p>
                 </section>
             </div>

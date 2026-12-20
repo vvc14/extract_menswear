@@ -13,6 +13,7 @@ const STATUS_BADGES = {
     shipped: "bg-blue-50 text-blue-700 border-blue-100 border",
     delivered: "bg-indigo-50 text-indigo-700 border-indigo-100 border",
     "return-requested": "bg-amber-50 text-amber-700 border-amber-100 border",
+    "return-approved": "bg-amber-50 text-amber-700 border-amber-100 border",
     "exchange-requested": "bg-orange-50 text-orange-700 border-orange-100 border",
     returned: "bg-slate-100 text-slate-600 border-line border",
     exchanged: "bg-slate-100 text-slate-600 border-line border",

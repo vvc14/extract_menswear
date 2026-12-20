@@ -17,7 +17,7 @@ import {
 } from "../services/orderService.js";
 
 const HIDDEN_FROM_LISTS = ["created", "failed"];
-const REVENUE_STATUSES = ["paid", "shipped", "delivered", "return-requested", "exchange-requested", "exchanged"];
+const REVENUE_STATUSES = ["paid", "shipped", "delivered", "return-requested", "return-approved", "exchange-requested", "exchanged"];
 
 // Allowed admin transitions: from -> [to]
 const ADMIN_TRANSITIONS = {
@@ -25,7 +25,9 @@ const ADMIN_TRANSITIONS = {
     paid: ["shipped", "cancelled"],
     // "returned" from shipped = parcel came back to us undelivered (RTO): restock and refund
     shipped: ["delivered", "returned"],
-    "return-requested": ["returned", "delivered"],
+    // Returns: approve the request, mark the parcel received (restock), then refund separately
+    "return-requested": ["return-approved", "delivered"],
+    "return-approved": ["returned"],
     "exchange-requested": ["exchanged", "delivered"],
 };
 
@@ -325,6 +327,7 @@ export const updateOrderStatus = async (req, res) => {
         if (status === "delivered" && from === "return-requested") { set.returnRejected = true; emailKey = "return-rejected"; }
         if (status === "delivered" && from === "exchange-requested") { set.exchangeRejected = true; emailKey = "exchange-rejected"; }
         if (status === "cancelled") { set.cancelledAt = now; set.cancelReason = note || "Cancelled by store"; }
+        if (status === "returned" && from === "return-approved") emailKey = "return-received";
 
         const order = await Order.findOneAndUpdate(
             { _id: existing._id, status: from },
@@ -341,7 +344,8 @@ export const updateOrderStatus = async (req, res) => {
             refund = await issueRefund(order._id, `Cancelled by store${note ? `: ${note}` : ""}`, actor);
         } else if (status === "returned") {
             await releaseOrderStock(order._id);
-            refund = await issueRefund(order._id, `Return approved${note ? `: ${note}` : ""}`, actor);
+            // A customer return is refunded later, by hand, once the parcel has been checked
+            if (from === "shipped") refund = await issueRefund(order._id, `Returned to origin${note ? `: ${note}` : ""}`, actor);
         } else if (status === "exchanged") {
             // Returned units go back to stock; the reserved replacement units stay deducted
             for (const ex of order.exchangeItems || []) {
@@ -377,6 +381,7 @@ export const retryRefund = async (req, res) => {
         const refund = await issueRefund(order._id, order.refund?.reason || `Refund for ${order.status} order`, `admin:${req.admin.id}`);
         if (refund.failed) return res.status(502).json({ message: `Refund failed: ${refund.error}`, refund });
         if (refund.skipped === "no-payment") return res.status(400).json({ message: "This order has no captured payment to refund" });
+        notifyCustomer(order, "refund", { refundAmount: refund.amount });
         res.json({ message: "Refund initiated", refund });
     } catch (error) {
         handleError(res, error, "Retry refund");

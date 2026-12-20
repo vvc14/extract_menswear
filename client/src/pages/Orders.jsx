@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { motion, AnimatePresence } from "framer-motion";
-import { HiOutlineDownload, HiOutlineRefresh, HiOutlineReply, HiOutlineX, HiOutlineShoppingCart, HiOutlineArrowLeft } from "react-icons/hi";
+import { HiOutlineDownload, HiOutlineReply, HiOutlineX, HiOutlineShoppingCart, HiOutlineArrowLeft } from "react-icons/hi";
 import API, { apiErrorMessage, downloadInvoice } from "../services/api";
-import { stockForSize } from "../utils/stock";
 import { usePrompt } from "../context/ConfirmContext";
 import Receipt, { ReceiptHead, ReceiptRule } from "../components/brand/Receipt";
 import usePageTitle from "../hooks/usePageTitle";
@@ -15,6 +14,7 @@ const STATUS_STYLES = {
     shipped: { bg: "bg-slate-300", text: "text-ink", label: "Shipped" },
     delivered: { bg: "bg-primary", text: "text-white", label: "Delivered" },
     "return-requested": { bg: "bg-slate-300", text: "text-ink", label: "Return requested" },
+    "return-approved": { bg: "bg-slate-300", text: "text-ink", label: "Return approved" },
     "exchange-requested": { bg: "bg-slate-300", text: "text-ink", label: "Exchange requested" },
     returned: { bg: "bg-slate-200", text: "text-ink", label: "Returned" },
     exchanged: { bg: "bg-slate-200", text: "text-ink", label: "Exchanged" },
@@ -42,13 +42,10 @@ export default function Orders() {
     }, [location.search, navigate]);
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [modal, setModal] = useState(null); // { type: "return"|"exchange", orderId }
+    const [modal, setModal] = useState(null); // { type: "return", orderId }
     const [reason, setReason] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [toast, setToast] = useState("");
-    // Size exchange: { [itemId]: newSize } and product data for the order being exchanged
-    const [exchangeSel, setExchangeSel] = useState({});
-    const [exchangeProducts, setExchangeProducts] = useState({});
 
     const isSignedIn = useSelector((s) => !!s.auth.token);
 
@@ -72,28 +69,16 @@ export default function Orders() {
         setTimeout(() => setToast(""), 5000);
     };
 
-    // Return/exchange window: 7 days from delivery (payment date for older orders)
+    // Return window: 7 days from delivery (payment date for older orders)
     const canRequestAction = (order) => {
         if (order.status !== "delivered") return false;
         const from = order.deliveredAt || order.paidAt || order.createdAt;
         return Date.now() - new Date(from).getTime() <= 7 * 24 * 60 * 60 * 1000;
     };
 
-    const openModal = async (type, order) => {
+    const openModal = (type, order) => {
         setReason("");
-        setExchangeSel({});
         setModal({ type, orderId: order._id, items: order.items });
-        if (type !== "exchange") return;
-        const ids = [...new Set(order.items.map((i) => i.productId))];
-        const entries = await Promise.all(ids.map(async (id) => {
-            try {
-                const { data } = await API.get(`/products/${id}`);
-                return [id, data];
-            } catch {
-                return [id, null];
-            }
-        }));
-        setExchangeProducts(Object.fromEntries(entries));
     };
 
     const canCancel = (order) => {
@@ -122,16 +107,14 @@ export default function Orders() {
         }
     };
 
-    const exchangeLines = Object.entries(exchangeSel).filter(([, size]) => size).map(([itemId, size]) => ({ itemId, size }));
-    const canSubmitRequest = modal && reason.trim() && (modal.type !== "exchange" || exchangeLines.length > 0);
+    const canSubmitRequest = modal && reason.trim();
 
     const handleSubmitRequest = async () => {
         if (!canSubmitRequest) return;
         setSubmitting(true);
         try {
-            const body = modal.type === "exchange" ? { reason, items: exchangeLines } : { reason };
-            await API.post(`/orders/${modal.orderId}/${modal.type}`, body);
-            showToast(`${modal.type === "return" ? "Return" : "Exchange"} request submitted successfully!`);
+            await API.post(`/orders/${modal.orderId}/${modal.type}`, { reason });
+            showToast("Return request submitted successfully!");
             setModal(null);
             setReason("");
             await loadOrders();
@@ -330,23 +313,14 @@ export default function Orders() {
                                         <HiOutlineDownload className="w-4 h-4" aria-hidden="true" />
                                         Download invoice
                                     </button>
-                                    {canAct && (
-                                        <>
-                                            {!order.returnRejected && <button
-                                                onClick={() => openModal("return", order)}
-                                                className="inline-flex items-center gap-2 min-h-[44px] px-4 border border-line text-[14px] font-medium text-slate-900 dark:text-white hover:bg-sign hover:text-ink transition-colors"
-                                            >
-                                                <HiOutlineReply className="w-4 h-4" />
-                                                Request Return
-                                            </button>}
-                                            {!order.exchangeRejected && <button
-                                                onClick={() => openModal("exchange", order)}
-                                                className="inline-flex items-center gap-2 min-h-[44px] px-4 border border-line text-[14px] font-medium text-slate-900 dark:text-white hover:bg-sign hover:text-ink transition-colors"
-                                            >
-                                                <HiOutlineRefresh className="w-4 h-4" />
-                                                Request Exchange
-                                            </button>}
-                                        </>
+                                    {canAct && !order.returnRejected && (
+                                        <button
+                                            onClick={() => openModal("return", order)}
+                                            className="inline-flex items-center gap-2 min-h-[44px] px-4 border border-line text-[14px] font-medium text-slate-900 dark:text-white hover:bg-sign hover:text-ink transition-colors"
+                                        >
+                                            <HiOutlineReply className="w-4 h-4" />
+                                            Request Return
+                                        </button>
                                     )}
                                     {canCancel(order) && (
                                         <button
@@ -356,6 +330,9 @@ export default function Orders() {
                                             <HiOutlineX className="w-4 h-4" />
                                             Cancel Order
                                         </button>
+                                    )}
+                                    {order.status === "return-approved" && (
+                                        <p className="text-[14px] text-slate-600 dark:text-slate-300 font-semibold">Return approved. Please send the items back; your refund starts once they reach us.</p>
                                     )}
                                     {!canAct && ["return-requested", "exchange-requested"].includes(order.status) && (
                                         <p className="text-[14px] text-slate-600 dark:text-slate-300 font-semibold">Your request is being processed</p>
@@ -370,11 +347,6 @@ export default function Orders() {
                                                 : order.refund.status === "failed"
                                                     ? "Refund is being handled by our team"
                                                     : `Refund of ₹${Number(order.refund.amount || 0).toLocaleString("en-IN")} initiated (5-7 business days)`}
-                                        </p>
-                                    )}
-                                    {order.exchangeItems?.length > 0 && ["exchange-requested", "exchanged"].includes(order.status) && (
-                                        <p className="text-[14px] text-slate-500 dark:text-slate-400 font-semibold w-full">
-                                            Exchange: {order.exchangeItems.map((x) => `${x.name} ${x.fromSize || ""} → ${x.toSize}`).join(", ")}
                                         </p>
                                     )}
                                 </div>
@@ -398,7 +370,7 @@ export default function Orders() {
                 )}
             </AnimatePresence>
 
-            {/* Return/Exchange Modal */}
+            {/* Return Modal */}
             <AnimatePresence>
                 {modal && (
                     <motion.div
@@ -417,47 +389,19 @@ export default function Orders() {
                         >
                             <div className="flex items-center justify-between mb-6">
                                 <h3 className="text-[20px] font-medium text-slate-900 dark:text-white">
-                                    Request {modal.type === "return" ? "Return" : "Exchange"}
+                                    Request Return
                                 </h3>
                                 <button onClick={() => setModal(null)} className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
                                     <HiOutlineX className="w-5 h-5 text-slate-400" />
                                 </button>
                             </div>
                             <p className="text-[14px] text-slate-500 dark:text-slate-400 mb-5 leading-relaxed">
-                                {modal.type === "return"
-                                    ? "Please tell us why you'd like to return this order. Refund will be processed within 5-7 business days."
-                                    : "Pick the new size for each item you want to exchange, and tell us why. We reserve the replacement for you right away."}
+                                Please tell us why you'd like to return this order. Refund will be processed within 5-7 business days.
                             </p>
-                            {modal.type === "exchange" && (
-                                <div className="mb-5 space-y-3">
-                                    <p className="text-[14px] font-bold text-slate-500 uppercase tracking-wider">Choose new sizes</p>
-                                    {(modal.items || []).map((item) => {
-                                        const product = exchangeProducts[item.productId];
-                                        const sizes = (product?.sizes || []).filter((sz) => sz !== item.size);
-                                        return (
-                                            <div key={item._id} className="flex items-center justify-between gap-3">
-                                                <span className="text-[14px] text-slate-700 dark:text-slate-300 truncate">{item.name}{item.size ? ` (${item.size})` : ""}</span>
-                                                <select
-                                                    value={exchangeSel[item._id] || ""}
-                                                    onChange={(e) => setExchangeSel((prev) => ({ ...prev, [item._id]: e.target.value }))}
-                                                    className="border border-control rounded-lg px-2 py-1.5 text-[14px] bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                                                    disabled={!product || sizes.length === 0}
-                                                >
-                                                    <option value="">{product === undefined ? "Loading…" : sizes.length ? "Keep" : "Not available"}</option>
-                                                    {sizes.map((sz) => {
-                                                        const available = stockForSize(product, sz) >= item.quantity;
-                                                        return <option key={sz} value={sz} disabled={!available}>{sz}{available ? "" : " (out of stock)"}</option>;
-                                                    })}
-                                                </select>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
                             <textarea
                                 value={reason}
                                 onChange={(e) => setReason(e.target.value)}
-                                placeholder={modal.type === "return" ? "e.g. Size doesn't fit, damaged product..." : "e.g. Wrong size, prefer different color..."}
+                                placeholder="e.g. Size doesn't fit, damaged product..."
                                 rows={4}
                                 className="w-full border border-control rounded-xl p-4 text-[14px] text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-900 resize-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all mb-6"
                             />

@@ -1,10 +1,9 @@
 import { Link } from "react-router-dom";
-import { HiOutlinePhone, HiOutlineLocationMarker, HiOutlineMail } from "react-icons/hi";
+import { HiOutlinePhone, HiOutlineMail } from "react-icons/hi";
 import { Eagle } from "./brand/Logo";
 
 // Shop details exactly as printed on the Extract signboard.
-const PHONES = ["8184836764", "7337526629"];
-const ADDRESS = ["H.No. 5-360, NTR Road", "2nd Om Jend, Suraram Colony", "Hyderabad 500055"];
+const PHONES = ["6303087021", "7842244095"];
 const GSTIN = "36AN2PL8138D1ZP";
 
 const LINK_GROUPS = [
@@ -21,11 +20,11 @@ const LINK_GROUPS = [
         title: "Help",
         links: [
             { to: "/shipping", label: "Shipping" },
-            { to: "/returns", label: "Returns and exchanges" },
+            { to: "/returns", label: "Returns" },
             { to: "/size-guide", label: "Size guide" },
             { to: "/faq", label: "FAQ" },
             { to: "/contact", label: "Contact" },
-            { to: "/about", label: "Our shop" },
+            { to: "/about", label: "About" },
         ],
     },
 ];
@@ -50,18 +49,14 @@ export default function Footer() {
                             </div>
                         </div>
                         <p className="mt-6 max-w-sm text-[15px] leading-relaxed text-white/80">
-                            Shirts and trousers from our shop in Suraram Colony, delivered anywhere in India. Buying in bulk for a store or an event? Call us for wholesale rates.
+                            Shirts and trousers from our shop in Hyderabad, delivered anywhere in India. Buying in bulk for a store or an event? Call us for wholesale rates.
                         </p>
                     </div>
 
-                    {/* Visit / call */}
+                    {/* Wholesale line; every other question goes through Contact */}
                     <div className="lg:col-span-4">
-                        <h2 className="text-[14px] font-medium uppercase tracking-[0.08em] text-sign mb-4">Visit or call the shop</h2>
-                        <address className="not-italic flex gap-3 text-[15px] leading-relaxed text-white">
-                            <HiOutlineLocationMarker className="w-5 h-5 mt-0.5 shrink-0 text-sign" aria-hidden="true" />
-                            <span>{ADDRESS.map((l) => <span key={l} className="block">{l}</span>)}</span>
-                        </address>
-                        <ul className="mt-5 flex flex-col gap-2">
+                        <h2 className="text-[14px] font-medium uppercase tracking-[0.08em] text-sign mb-4">Wholesale enquiries</h2>
+                        <ul className="flex flex-col gap-2">
                             {PHONES.map((p) => (
                                 <li key={p}>
                                     <a href={`tel:+91${p}`} className="inline-flex items-center gap-3 min-h-[44px] text-[22px] font-medium tabular-nums text-white hover:text-sign transition-colors" >
@@ -71,10 +66,10 @@ export default function Footer() {
                                 </li>
                             ))}
                             <li>
-                                <a href="mailto:support@extractmenswear.com" className="inline-flex items-center gap-3 min-h-[44px] text-[15px] font-semibold text-white/90 hover:text-sign transition-colors break-all">
+                                <Link to="/contact" className="inline-flex items-center gap-3 min-h-[44px] text-[15px] font-semibold text-white/90 hover:text-sign transition-colors">
                                     <HiOutlineMail className="w-5 h-5 text-sign shrink-0" aria-hidden="true" />
-                                    support@extractmenswear.com
-                                </a>
+                                    Any other question? Contact us
+                                </Link>
                             </li>
                         </ul>
                     </div>

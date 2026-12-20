@@ -13,6 +13,7 @@ const STATUS_CONFIG = {
     shipped: { bg: "bg-blue-50", text: "text-blue-700", label: "Shipped" },
     delivered: { bg: "bg-indigo-50", text: "text-indigo-700", label: "Delivered" },
     "return-requested": { bg: "bg-amber-50", text: "text-amber-700", label: "Return Req." },
+    "return-approved": { bg: "bg-amber-50", text: "text-amber-700", label: "Return Approved" },
     "exchange-requested": { bg: "bg-orange-50", text: "text-orange-700", label: "Exchange Req." },
     returned: { bg: "bg-slate-100", text: "text-slate-600", label: "Returned" },
     exchanged: { bg: "bg-slate-100", text: "text-slate-600", label: "Exchanged" },
@@ -26,7 +27,6 @@ const FILTERS = [
     { key: "shipped", label: "Shipped" },
     { key: "delivered", label: "Delivered" },
     { key: "returns", label: "Returns" },
-    { key: "exchanges", label: "Exchanges" },
 ];
 
 export default function AdminOrders() {
@@ -74,14 +74,13 @@ export default function AdminOrders() {
             (o.userName || "").toLowerCase().includes(search.toLowerCase()) ||
             (o.userEmail || "").toLowerCase().includes(search.toLowerCase());
         if (filter === "all") return matchSearch;
-        if (filter === "returns") return matchSearch && ["return-requested", "returned"].includes(o.status);
-        if (filter === "exchanges") return matchSearch && ["exchange-requested", "exchanged"].includes(o.status);
+        if (filter === "returns") return matchSearch && ["return-requested", "return-approved", "returned"].includes(o.status);
         return matchSearch && o.status === filter;
     });
 
     const handleStatusUpdate = async (orderId, newStatus, label) => {
-        if (["cancelled", "returned"].includes(newStatus)) {
-            const ok = await confirm(`${label || newStatus}: this restocks the items and refunds the customer in full through Razorpay. Continue?`);
+        if (newStatus === "returned") {
+            const ok = await confirm(`${label || newStatus}: the returned items go back into stock. You start the refund in the next step. Continue?`);
             if (!ok) return;
         }
         setUpdating(orderId);
@@ -98,6 +97,7 @@ export default function AdminOrders() {
     };
 
     const handleRetryRefund = async (orderId) => {
+        if (!(await confirm("Refund the customer in full through Razorpay? This cannot be undone."))) return;
         setUpdating(orderId);
         try {
             const { data } = await API.post(`/orders/${orderId}/refund`);
@@ -138,18 +138,18 @@ export default function AdminOrders() {
         switch (status) {
             case "paid": return [
                 { label: "Mark Shipped", value: "shipped", icon: HiOutlineTruck },
-                { label: "Cancel & Refund", value: "cancelled", icon: HiOutlineX, danger: true },
             ];
             case "shipped": return [
                 { label: "Mark Delivered", value: "delivered", icon: HiOutlineCheck },
-                { label: "Returned to Origin & Refund", value: "returned", icon: HiOutlineReply, danger: true },
             ];
             case "return-requested": return [
-                { label: "Approve Return & Refund", value: "returned", icon: HiOutlineCheck },
+                { label: "Approve Return", value: "return-approved", icon: HiOutlineCheck },
                 { label: "Reject", value: "delivered", icon: HiOutlineX, danger: true },
             ];
+            case "return-approved": return [
+                { label: "Mark Items Received", value: "returned", icon: HiOutlineReply },
+            ];
             case "exchange-requested": return [
-                { label: "Approve Exchange", value: "exchanged", icon: HiOutlineCheck },
                 { label: "Reject", value: "delivered", icon: HiOutlineX, danger: true },
             ];
             default: return [];
@@ -188,7 +188,7 @@ export default function AdminOrders() {
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[14px] font-bold whitespace-nowrap bg-amber-50 text-amber-700 hover:bg-amber-100 disabled:opacity-50"
                 >
                     <HiOutlineRefresh className="w-3.5 h-3.5" />
-                    {updating === order._id ? "..." : "Retry refund"}
+                    {updating === order._id ? "..." : order.refund?.status === "failed" ? "Retry refund" : "Initiate refund"}
                 </button>
             )}
             {actions.length === 0 && !(["cancelled", "returned"].includes(order.status) && order.razorpayPaymentId && (!order.refund?.status || order.refund.status === "failed")) && <span className="text-[14px] text-slate-400">No actions</span>}
@@ -198,7 +198,6 @@ export default function AdminOrders() {
     // Revenue comes from the server so every admin screen uses the same definition
     const totalOrders = stats?.totalOrders ?? orders.length;
     const pendingReturns = stats?.pendingReturns ?? orders.filter((o) => o.status === "return-requested").length;
-    const pendingExchanges = stats?.pendingExchanges ?? orders.filter((o) => o.status === "exchange-requested").length;
     const totalRevenue = stats?.revenue ?? 0;
 
     if (loading) {
@@ -218,12 +217,11 @@ export default function AdminOrders() {
             </div>
 
             {/* Stat Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-10">
                 {[
                     { label: "Total Orders", value: totalOrders, grad: "from-primary to-blue-600", icon: HiOutlineClipboardList },
                     { label: "Revenue", value: `₹${totalRevenue.toLocaleString("en-IN")}`, grad: "from-emerald-500 to-teal-500", icon: HiOutlineShoppingCart },
                     { label: "Pending Returns", value: pendingReturns, grad: "from-amber-500 to-orange-500", icon: HiOutlineReply, alert: pendingReturns > 0 },
-                    { label: "Pending Exchanges", value: pendingExchanges, grad: "from-violet-500 to-purple-600", icon: HiOutlineRefresh, alert: pendingExchanges > 0 },
                 ].map((c) => (
                     <div key={c.label} className="bg-white rounded-2xl border border-line p-5 sm:p-6 relative">
                         {c.alert && <span className="absolute top-4 right-4 w-2.5 h-2.5 bg-rose-500 rounded-full animate-pulse" />}
@@ -252,7 +250,6 @@ export default function AdminOrders() {
                             className={`shrink-0 min-h-[44px] px-4 py-2 text-[14px] font-bold rounded-lg whitespace-nowrap transition-all ${filter === f.key ? "bg-primary text-white shadow-sm" : "text-slate-500 hover:text-slate-700 hover:bg-slate-50"}`}>
                             {f.label}
                             {f.key === "returns" && pendingReturns > 0 && <span className="ml-1.5 bg-rose-500 text-white text-[14px] font-bold px-1.5 py-0.5 rounded-full">{pendingReturns}</span>}
-                            {f.key === "exchanges" && pendingExchanges > 0 && <span className="ml-1.5 bg-rose-500 text-white text-[14px] font-bold px-1.5 py-0.5 rounded-full">{pendingExchanges}</span>}
                         </button>
                     ))}
                 </div>
@@ -277,7 +274,7 @@ export default function AdminOrders() {
                             const actions = getNextActions(order.status);
                             const isExpanded = expandedId === order._id;
                             const hasReason = order.returnReason || order.exchangeReason || order.cancelReason;
-                            const isActionable = ["return-requested", "exchange-requested"].includes(order.status);
+                            const isActionable = ["return-requested", "return-approved", "exchange-requested"].includes(order.status);
 
                             return (
                                 <Fragment key={order._id}>

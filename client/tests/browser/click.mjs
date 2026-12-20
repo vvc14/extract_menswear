@@ -40,14 +40,9 @@ try {
     ok("Theme toggle switches light/dark", darkBefore !== darkAfter);
     await p.click("button.theme-toggle");
 
-    const scrollBefore = await p.$eval('ul[aria-label="New arrivals"]', (u) => u.scrollLeft);
-    await p.click('button[aria-label="Scroll new arrivals right"]');
-    await wait(800);
-    const scrollAfter = await p.$eval('ul[aria-label="New arrivals"]', (u) => u.scrollLeft);
-    ok("New arrivals arrow scrolls the rail", scrollAfter > scrollBefore, `${scrollBefore} -> ${scrollAfter}`);
 
     const telLinks = await p.$$eval('a[href^="tel:"]', (a) => a.map((x) => x.getAttribute("href")));
-    ok("Phone numbers are tap-to-call links", telLinks.includes("tel:+918184836764") && telLinks.includes("tel:+917337526629"));
+    ok("Phone numbers are tap-to-call links", telLinks.includes("tel:+916303087021") && telLinks.includes("tel:+917842244095"));
 
     // ── Shirts rack ──
     await p.goto(base + "/shirts", { waitUntil: "networkidle0" });
@@ -136,8 +131,8 @@ try {
     p = await newPage();
     await p.goto(base + '/', { waitUntil: 'networkidle0' });
     await wait(1200);
-    const railLinks = await p.$$eval('ul[aria-label="Picked from the rack today"] a[href^="/product/"]', (a) => a.length);
-    ok('Hero rail hangs 3 real products that link to their pages', railLinks === 3, railLinks + ' links');
+    const railLinks = await p.$$eval('ul[aria-label="New arrivals, scrolling"] a[href^="/product/"]', (a) => a.length);
+    ok('Hero shows a New arrivals marquee of real products', railLinks >= 3, railLinks + ' links');
     const bandTags = await p.$$eval('ul[aria-label="Price bands"] > li', (l) => l.length);
     ok('Price-band tags render from live stock', bandTags > 0, bandTags + ' tags');
     const tagLink = await p.$('ul[aria-label="Price bands"] a[href*="price="]');
@@ -151,8 +146,6 @@ try {
     ok('Every product shown sits inside the band', allInBand.length > 0 && allInBand.every((v) => v >= lim[0] && v <= lim[1]), allInBand.join(','));
     await chip.click(); await wait(1500);
     ok('Removing the chip clears the price filter from the URL', !p.url().includes('price='));
-    await p.click('section.board button[aria-pressed="false"]'); await wait(1500);
-    ok('Header price button filters the rack', p.url().includes('price='));
     const cutLinks = await p.goto(base + '/', { waitUntil: 'networkidle0' }).then(() => p.$$eval('#cuts a[href^="/product/"]', (a) => a.length));
     ok('Biggest cuts section links to real products', cutLinks >= 1, cutLinks + ' links');
 

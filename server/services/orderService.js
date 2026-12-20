@@ -227,10 +227,21 @@ export const notifyCustomer = (order, status, extra = {}) => {
         ]],
         delivered: [`Delivery Confirmation: Order ${inv}`, "Order Delivered!", [
             `Hi ${name}, your order (${inv}) has been marked as delivered. We hope you love your new menswear.`,
-            `If you have any issues, you can request a return or exchange within ${RETURN_WINDOW_DAYS} days from your Orders page.`,
+            `If you have any issues, you can request a return within ${RETURN_WINDOW_DAYS} days from your Orders page.`,
         ]],
-        returned: [`Return Update: Order ${inv}`, "Return Approved", [
+        "return-approved": [`Return Update: Order ${inv}`, "Return Approved", [
             `Hi ${name}, your return request for order ${inv} has been approved.`,
+            "Please send the items back. We start your refund once they reach us and have been checked.",
+        ]],
+        "return-received": [`Return Update: Order ${inv}`, "Return Received", [
+            `Hi ${name}, the items from order ${inv} have reached us. Your refund will be started shortly.`,
+        ]],
+        returned: [`Return Update: Order ${inv}`, "Order Returned", [
+            `Hi ${name}, order ${inv} came back to us undelivered.`,
+            refundLine,
+        ]],
+        refund: [`Refund Update: Order ${inv}`, "Refund Initiated", [
+            `Hi ${name}, here is an update on order ${inv}.`,
             refundLine,
         ]],
         "return-rejected": [`Return Update: Order ${inv}`, "Return Request Declined", [

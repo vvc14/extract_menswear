@@ -56,7 +56,7 @@ export const buildOrderConfirmationHtml = (order) => {
                 <p style="margin:0;font-size:18px;font-weight:800;color:#0f172a">Grand Total: <span style="display:inline-block;width:90px">${inr(order.totalAmount + shipping)}</span></p>
             </div>
             <div style="background:#f1f5f9;border-radius:10px;padding:20px;text-align:center">
-                <p style="margin:0;font-size:13px;color:#94a3b8">Returns &amp; exchanges available within 7 days of delivery.</p>
+                <p style="margin:0;font-size:13px;color:#94a3b8">Returns available within 7 days of delivery.</p>
                 <p style="margin:6px 0 0;font-size:12px;color:#cbd5e1">EXTRACT Premium Wear</p>
             </div>`);
 };
@@ -98,7 +98,7 @@ export const buildOrderConfirmationText = (order) => {
         `Shipping: ${shipping === 0 ? "FREE" : rs(shipping)}`,
         `Total paid: ${rs(order.totalAmount + shipping)}`,
         "",
-        "Your invoice is attached. Returns and exchanges are available within 7 days of delivery.",
+        "Your invoice is attached. Returns are available within 7 days of delivery.",
         "",
         "EXTRACT Premium Wear",
     ].filter((l) => l !== null).join("\n");

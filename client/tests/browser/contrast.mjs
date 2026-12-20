@@ -7,7 +7,7 @@ for (const theme of ["light", "dark"]) {
     for (const path of paths) {
         const p = await browser.newPage();
         await p.setViewport({ width: 1440, height: 900 });
-        await p.evaluateOnNewDocument((t) => localStorage.setItem("extract-theme", t), theme);
+        await p.evaluateOnNewDocument((t) => localStorage.setItem("extract-theme-choice", t), theme);
         await p.goto(base + path, { waitUntil: "networkidle0", timeout: 60000 });
         await new Promise((r) => setTimeout(r, 2500)); // let entrance animations finish
         const bad = await p.evaluate(() => {

@@ -1,13 +1,11 @@
 import { Link } from "react-router-dom";
-import { HiOutlinePhone, HiOutlineLocationMarker, HiOutlineExternalLink } from "react-icons/hi";
+import { HiOutlinePhone } from "react-icons/hi";
 import { Eagle } from "../components/brand/Logo";
 import Receipt, { ReceiptHead, ReceiptLine, ReceiptRule } from "../components/brand/Receipt";
 import useShopStock, { deliveryLine } from "../hooks/useShopStock";
 import usePageTitle from "../hooks/usePageTitle";
 
-const ADDRESS = "H.No. 5-360, NTR Road, 2nd Om Jend, Suraram Colony, Hyderabad 500055";
-const MAP_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("Extract Men's Wear, NTR Road, Suraram Colony, Hyderabad")}`;
-const PHONES = ["8184836764", "7337526629"];
+const PHONES = ["6303087021", "7842244095"];
 const GSTIN = "36AN2PL8138D1ZP";
 const fmt = (p) => `${p.slice(0, 5)} ${p.slice(5)}`;
 
@@ -28,7 +26,7 @@ function ShopSign() {
                 </div>
             </div>
             <div className="bg-white text-ink border-t-[3px] border-line px-5 py-3 sm:px-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-[14px] sm:text-[15px] font-bold">
-                <span>H.No. 5-360, NTR Road, Suraram Colony, Hyd-55</span>
+                <span>Hyderabad</span>
                 <span className="tabular-nums">{PHONES.map(fmt).join(" · ")}</span>
             </div>
             <figcaption className="bg-ink text-white/85 px-5 sm:px-10 py-1.5 text-[14px] sm:text-[14px] font-bold tracking-[0.08em]">GSTIN {GSTIN}</figcaption>
@@ -49,18 +47,18 @@ export default function About() {
                     <nav aria-label="Breadcrumb" className="mb-8 text-[14px] font-semibold text-slate-600 dark:text-slate-400">
                         <Link to="/" className="hover:text-primary dark:hover:text-sign underline-offset-4 hover:underline tap">Home</Link>
                         <span className="mx-2" aria-hidden="true">/</span>
-                        <span aria-current="page" className="text-slate-900 dark:text-white">Our shop</span>
+                        <span aria-current="page" className="text-slate-900 dark:text-white">About</span>
                     </nav>
                     <div className="max-w-6xl">
                         <ShopSign />
                     </div>
                     <div className="mt-14 grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
                         <h1 className="lg:col-span-7 display text-[40px] sm:text-[64px] lg:text-[76px] text-slate-900 dark:text-white">
-                            This sign hangs on NTR Road.
+                            This sign hangs in Hyderabad.
                             <span className="block text-primary dark:text-sign mt-1">Now it's on your phone.</span>
                         </h1>
                         <p className="lg:col-span-5 text-[17px] sm:text-[18px] leading-relaxed text-slate-700 dark:text-slate-300">
-                            EXTRACT Premium Wear is a menswear store in Suraram Colony, Hyderabad. We sell shirts and trousers over the counter, in bulk to other shops, and through this website. Same racks, same prices.
+                            EXTRACT Premium Wear is a menswear store in Hyderabad. We sell shirts and trousers over the counter, in bulk to other shops, and through this website. Same racks, same prices.
                         </p>
                     </div>
                 </div>
@@ -115,13 +113,13 @@ export default function About() {
                             <ReceiptRule />
                             <dl className="flex flex-col gap-3">
                                 {delivery && <ReceiptLine label="Delivery" value={delivery.free ? "₹0" : "Shown before you pay"} />}
-                                <ReceiptLine label="Returns or exchanges" value="7 days" />
+                                <ReceiptLine label="Returns" value="7 days" />
                                 <ReceiptLine label="Cancel before dispatch" value="Full refund" />
                                 <ReceiptLine label="Tracking" value="On your Orders page" />
                                 <ReceiptLine label="Pay by" value="UPI, card, wallet" />
                             </dl>
                             <ReceiptRule />
-                            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[14px] font-bold">
+                            <ul className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-[14px] font-bold">
                                 <li><Link to="/shipping" className="inline-flex min-h-[44px] items-center text-primary dark:text-sign underline underline-offset-4">Shipping</Link></li>
                                 <li><Link to="/returns" className="inline-flex min-h-[44px] items-center text-primary dark:text-sign underline underline-offset-4">Returns policy</Link></li>
                                 <li><Link to="/faq" className="inline-flex min-h-[44px] items-center text-primary dark:text-sign underline underline-offset-4">Payment questions</Link></li>
@@ -132,23 +130,6 @@ export default function About() {
                 </div>
             </section>
 
-            {/* Find us */}
-            <section aria-labelledby="visit-heading" className="board border-t border-line">
-                <div className="page-wrap py-16 sm:py-20 flex flex-col md:flex-row md:items-end md:justify-between gap-8">
-                    <div>
-                        <h2 id="visit-heading" className="display sign-type text-[40px] sm:text-[60px]">Come see the racks</h2>
-                        <p className="mt-5 flex gap-3 max-w-md text-[17px] leading-relaxed text-white/90">
-                            <HiOutlineLocationMarker className="w-6 h-6 shrink-0 text-sign mt-0.5" aria-hidden="true" />
-                            {ADDRESS}
-                        </p>
-                    </div>
-                    <a href={MAP_URL} target="_blank" rel="noopener noreferrer" className="btn-buy text-[16px] self-start md:self-auto">
-                        Open in Google Maps
-                        <HiOutlineExternalLink className="w-5 h-5" aria-hidden="true" />
-                        <span className="sr-only">(opens in a new tab)</span>
-                    </a>
-                </div>
-            </section>
         </main>
     );
 }
