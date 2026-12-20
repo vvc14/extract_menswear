@@ -336,7 +336,7 @@ export default function CategoryListing({ config }) {
                                     )}
                                     {!hasMore && !loadingMore && (
                                         <p className="text-[15px] font-bold text-slate-600 dark:text-slate-400">
-                                            That is the whole rack: {total} {plural1(total)}.{" "}
+                                            You've reached the end of the rack.{" "}
                                             <Link to={other.to} className="text-primary dark:text-sign underline underline-offset-4">{other.label}</Link>
                                         </p>
                                     )}

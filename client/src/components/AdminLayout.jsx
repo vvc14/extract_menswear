@@ -120,7 +120,7 @@ export default function AdminLayout() {
                 <div className="border-t border-line px-3 py-4">
                     {user && (
                         <div className="flex items-center gap-3 px-3 mb-2">
-                            <span className="w-9 h-9 flex items-center justify-center bg-white text-primary border border-line font-medium" aria-hidden="true">
+                            <span className="w-9 h-9 flex items-center justify-center bg-[#ffffff] text-primary border border-line font-medium" aria-hidden="true">
                                 {displayName.charAt(0).toUpperCase()}
                             </span>
                             <div className="min-w-0">

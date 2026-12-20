@@ -338,10 +338,10 @@ export default function Orders() {
                                         <p className="text-[14px] text-slate-600 dark:text-slate-300 font-semibold">Your request is being processed</p>
                                     )}
                                     {order.status === "cancelled" && (
-                                        <p className="text-[14px] text-rose-500 font-semibold">This order has been cancelled{order.cancelReason ? `: ${order.cancelReason}` : ""}</p>
+                                        <p className="text-[14px] text-rose-600 dark:text-rose-400 font-semibold">This order has been cancelled{order.cancelReason ? `: ${order.cancelReason}` : ""}</p>
                                     )}
                                     {order.refund?.status && (
-                                        <p className={`text-[14px] font-semibold ${order.refund.status === "processed" ? "text-emerald" : order.refund.status === "failed" ? "text-rose-500" : "text-slate-600 dark:text-slate-300"}`}>
+                                        <p className={`text-[14px] font-semibold ${order.refund.status === "processed" ? "text-emerald" : order.refund.status === "failed" ? "text-rose-600 dark:text-rose-400" : "text-slate-600 dark:text-slate-300"}`}>
                                             {order.refund.status === "processed"
                                                 ? `Refund of ₹${Number(order.refund.amount || 0).toLocaleString("en-IN")} completed`
                                                 : order.refund.status === "failed"
