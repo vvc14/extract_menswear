@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="EXTRACT Premium Wear, Suraram Colony, Hyderabad. Shirts and trousers, wholesale and retail, delivered across India." />
+    <meta name="description" content="EXTRACT Premium Wear, Hyderabad. Shirts and trousers, wholesale and retail, delivered across India." />
     <meta name="theme-color" content="#111111" />
     <title>EXTRACT Premium Wear | Shirts and Trousers, Hyderabad</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -11,8 +11,8 @@
     <script>
       // Apply the saved theme before first paint, so the preloader (and the page after it) never flashes the wrong colours.
       try {
-        var t = localStorage.getItem("extract-theme");
-        if (t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
+        // Light by default; dark only if the visitor picked it with the theme button
+        if (localStorage.getItem("extract-theme-choice") === "dark") document.documentElement.classList.add("dark");
       } catch (e) {}
     </script>
     <style>

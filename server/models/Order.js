@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-export const ORDER_STATUSES = ["created", "paid", "shipped", "delivered", "return-requested", "exchange-requested", "returned", "exchanged", "failed", "cancelled"];
+export const ORDER_STATUSES = ["created", "paid", "shipped", "delivered", "return-requested", "return-approved", "exchange-requested", "returned", "exchanged", "failed", "cancelled"];
 
 const orderSchema = new mongoose.Schema({
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },

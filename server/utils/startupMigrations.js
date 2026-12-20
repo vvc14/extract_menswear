@@ -10,7 +10,7 @@ export const runStartupMigrations = async () => {
     // 1. Orders created before stock reservations existed: stock was deducted at payment,
     //    so paid-and-later orders hold stock; everything else does not.
     const held = await Order.updateMany(
-        { stockReserved: { $exists: false }, status: { $in: ["paid", "shipped", "delivered", "return-requested", "exchange-requested"] } },
+        { stockReserved: { $exists: false }, status: { $in: ["paid", "shipped", "delivered", "return-requested", "return-approved", "exchange-requested"] } },
         { $set: { stockReserved: true } }
     );
     const notHeld = await Order.updateMany({ stockReserved: { $exists: false } }, { $set: { stockReserved: false } });

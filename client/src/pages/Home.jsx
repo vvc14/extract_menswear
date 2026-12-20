@@ -1,11 +1,9 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlineX, HiOutlinePhone } from "react-icons/hi";
+import { HiOutlineX, HiOutlinePhone } from "react-icons/hi";
 import API from "../services/api";
-import ProductCard from "../components/ProductCard";
 import { Eagle } from "../components/brand/Logo";
-import Hanger from "../components/brand/Hanger";
 import HangTag from "../components/brand/HangTag";
 import useShopStock, { deliveryLine } from "../hooks/useShopStock";
 import { PRICE_BANDS, inBand, inr } from "../utils/priceBands";
@@ -25,7 +23,10 @@ const FABRIC_NOTES = {
     satin: "Smooth with a soft sheen. For weddings and late evenings.",
 };
 
-const PHONES = ["8184836764", "7337526629"];
+// The shop only uses these for shirts, so they never point to the trouser rack.
+const SHIRT_ONLY_FABRICS = new Set(["oxford", "twill"]);
+
+const PHONES = ["6303087021", "7842244095"];
 const rackOf = (p) => (p.category?.toLowerCase() === "trouser" ? "trousers" : "shirts");
 const imageOf = (p) => (p.images?.length ? p.images[0] : p.imageUrl);
 
@@ -40,49 +41,61 @@ function uniqueByName(list) {
     return list.filter((p) => (seen.has(p.name) ? false : (seen.add(p.name), true)));
 }
 
-/* ─────────── The rail in the shop window: three real pieces on hangers ─────────── */
-function HeroRail({ status, picks }) {
-    const slots = status === "ready" ? picks : [null, null, null];
-    return (
-        <div className="relative pt-2">
-            <ul
-                className="hang-rail"
-                aria-label={status === "ready" ? "Picked from the rack today" : "Loading the rack"}
-                aria-busy={status === "loading"}
-            >
-                <li className="rail-rod" aria-hidden="true" />
-                {slots.map((p, i) => (
-                    <li key={p?._id || i} className="hang-settle" style={{ animationDelay: `${0.25 + i * 0.12}s` }}>
-                        <Hanger className="hanger text-white" />
-                        {p ? (
-                            <Link
-                                to={`/product/${p._id}`}
-                                className="group hung block"
-                            >
-                                <span className="sr-only">{p.name}, </span>
-                                <span className="block overflow-hidden bg-slate-100">
-                                    <img
-                                        src={imageOf(p)}
-                                        srcSet={srcSetFor(imageOf(p))}
-                                        sizes="(min-width: 1024px) 18vw, 30vw"
-                                        alt=""
-                                        width="600"
-                                        height="800"
-                                        fetchPriority={i === 1 ? "high" : "auto"}
-                                        className="block w-full aspect-[3/4] object-cover object-top transition-transform duration-700 group-hover:scale-[1.03]"
-                                    />
-                                </span>
-                                <span className="mt-3 block price-tag text-[15px] sm:text-[17px]">{inr(p.price)}</span>
-                                {p.discount > 0 && (
-                                    <span className="stamp absolute top-2 left-2 text-[14px]">{p.discount}% off</span>
-                                )}
-                            </Link>
-                        ) : (
-                            <span className="hung block bg-slate-100 dark:bg-white/5 aspect-[3/4] animate-pulse" />
-                        )}
-                    </li>
+/* ─────────── Shop window: the newest pieces, sliding past on a loop ─────────── */
+function HeroArrivals({ status, items }) {
+    if (status === "loading") {
+        return (
+            <div className="flex gap-4 overflow-hidden" role="status" aria-label="Loading new arrivals">
+                {[0, 1, 2, 3].map((i) => (
+                    <span key={i} className="w-[170px] sm:w-[200px] shrink-0 aspect-[3/4] bg-slate-100 dark:bg-white/5 animate-pulse" />
                 ))}
-            </ul>
+            </div>
+        );
+    }
+    // The track holds the list twice and slides by half its width, so the loop has no seam.
+    // Speed follows the number of pieces so each one is on screen for about the same time.
+    return (
+        <div id="new-arrivals" className="scroll-mt-32">
+            <div className="mb-6">
+                <p className="section-label">New on the rack</p>
+                <h2 className="display text-[40px] sm:text-[56px] text-white">Just in</h2>
+            </div>
+            <div className="overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_6%,#000_94%,transparent)]">
+                <div className="marquee-track" style={{ animationDuration: `${Math.max(20, items.length * 5)}s` }}>
+                    {[0, 1].map((copy) => (
+                        <ul
+                            key={copy}
+                            className="flex shrink-0 gap-4 pr-4"
+                            aria-label={copy === 0 ? "New arrivals, scrolling" : undefined}
+                            aria-hidden={copy === 1 ? true : undefined}
+                        >
+                            {items.map((p) => (
+                                <li key={p._id} className="w-[170px] sm:w-[200px] shrink-0">
+                                    <Link
+                                        to={`/product/${p._id}`}
+                                        tabIndex={copy === 1 ? -1 : undefined}
+                                        className="group relative block"
+                                        aria-label={p.name}
+                                    >
+                                        <span className="block overflow-hidden bg-slate-100">
+                                            <img
+                                                src={imageOf(p)}
+                                                srcSet={srcSetFor(imageOf(p))}
+                                                sizes="200px"
+                                                alt=""
+                                                width="600"
+                                                height="800"
+                                                className="block w-full aspect-[3/4] object-cover object-top transition-transform duration-700 group-hover:scale-[1.03]"
+                                            />
+                                        </span>
+                                        <span className="mt-3 block text-[14px] text-white/85 truncate">{p.name}</span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    ))}
+                </div>
+            </div>
         </div>
     );
 }
@@ -94,22 +107,12 @@ export default function Home() {
     const [newArrivals, setNewArrivals] = useState([]);
     const [arrivalsState, setArrivalsState] = useState("loading"); // loading | ready | error
     const [selectedFabric, setSelectedFabric] = useState(null);
-    const railRef = useRef(null);
     const fabricDialogRef = useDialog(!!selectedFabric, () => setSelectedFabric(null));
 
     /* Everything below is computed from the live catalogue, never typed in. */
     const live = useMemo(() => uniqueByName(stock.products.filter((p) => p.stock > 0)), [stock.products]);
     const delivery = useMemo(() => deliveryLine(stock.products), [stock.products]);
 
-    // Hero rail: deepest markdowns first, alternating racks so both are on show
-    const heroPicks = useMemo(() => {
-        const byCut = [...live].sort((a, b) => (b.discount || 0) - (a.discount || 0));
-        const shirts = byCut.filter((p) => rackOf(p) === "shirts");
-        const trousers = byCut.filter((p) => rackOf(p) === "trousers");
-        const out = [shirts[0], trousers[0], shirts[1]].filter(Boolean);
-        for (const p of byCut) if (out.length < 3 && !out.includes(p)) out.push(p);
-        return out.slice(0, 3);
-    }, [live]);
 
     const bands = useMemo(() => PRICE_BANDS.map((band) => {
         const pieces = live.filter((p) => inBand(p.price, band));
@@ -163,6 +166,7 @@ export default function Home() {
                 const map = new Map();
                 racks.forEach(([, rack], i) => {
                     for (const { value } of facets[i].fabric || []) {
+                        if (rack === "trousers" && SHIRT_ONLY_FABRICS.has(value.toLowerCase())) continue;
                         if (!map.has(value)) map.set(value, { name: value, racks: [] });
                         map.get(value).racks.push(rack);
                     }
@@ -180,11 +184,6 @@ export default function Home() {
         else setSelectedFabric(fabric.name);
     };
 
-    const scrollRail = (dir) => {
-        const el = railRef.current;
-        if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: "smooth" });
-    };
-
     const [lead, ...restCuts] = cuts;
 
     return (
@@ -194,14 +193,14 @@ export default function Home() {
             <section className="board relative overflow-hidden border-b border-line">
                 <Eagle className="pointer-events-none absolute -left-24 -bottom-24 h-[420px] w-auto text-white opacity-[0.06] lg:left-auto lg:right-[52%] lg:-bottom-32 lg:h-[560px]" />
 
-                <div className="page-wrap relative grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center pt-10 pb-16 sm:pt-14 sm:pb-20 lg:py-20">
+                <div className="page-wrap relative grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-start pt-10 pb-16 sm:pt-14 sm:pb-20 lg:py-20">
                     <div className="lg:col-span-5 @container">
                         <motion.p
                             initial="hidden" animate="visible" variants={rise} custom={0}
                             className="text-[14px] sm:text-[14px] font-medium uppercase tracking-[0.08em] text-white/85 mb-5"
                             
                         >
-                            EXTRACT Premium Wear · NTR Road, Suraram Colony
+                            EXTRACT Premium Wear · Hyderabad
                         </motion.p>
 
                         <h1 className="display text-[min(42px,12cqi)] min-[400px]:text-[min(50px,12cqi)] sm:text-[min(78px,12cqi)] lg:text-[min(54px,12cqi)] xl:text-[min(68px,12cqi)] 2xl:text-[min(84px,12cqi)]">
@@ -213,7 +212,7 @@ export default function Home() {
                             initial="hidden" animate="visible" variants={rise} custom={3}
                             className="mt-7 max-w-md text-[17px] sm:text-[19px] leading-relaxed text-white/90"
                         >
-                            Picked off our own racks in Suraram Colony and sent anywhere in India.
+                            Picked off our own racks in Hyderabad and sent anywhere in India.
                             {delivery?.free && <> <strong className="text-sign font-medium">{delivery.text}.</strong></>}
                         </motion.p>
 
@@ -230,17 +229,12 @@ export default function Home() {
                     </div>
 
                     <div className="lg:col-span-7 lg:pl-6">
-                        {stock.status === "error" || (stock.status === "ready" && heroPicks.length < 3) ? (
+                        {arrivalsState === "error" || (arrivalsState === "ready" && newArrivals.length < 3) ? (
                             <div className="relative mx-2 sm:mx-10 lg:mx-0 border border-line bg-white p-2 sm:p-3">
                                 <img src="/images/site/home-hero.jpg" alt="Folded shirts and trousers laid out with a tie" width="1920" height="1280" fetchPriority="high" className="w-full aspect-[4/3] object-cover" />
                             </div>
                         ) : (
-                            <>
-                                <HeroRail status={stock.status} picks={heroPicks} />
-                                <p className="mt-10 text-center text-[14px] font-bold text-white/85">
-                                    Today's deepest cuts, straight off the rail. <a href="#cuts" className="underline underline-offset-4 hover:text-sign">See all</a>
-                                </p>
-                            </>
+                            <HeroArrivals status={arrivalsState} items={newArrivals} />
                         )}
                     </div>
                 </div>
@@ -373,73 +367,6 @@ export default function Home() {
                 </section>
             )}
 
-            {/* ═══════════ JUST IN ═══════════ */}
-            <section id="new-arrivals" aria-labelledby="arrivals-heading" className="bg-slate-50 dark:bg-[#121212] border-b border-line">
-                <div className="page-wrap py-16 sm:py-20">
-                    <div className="flex flex-wrap items-end justify-between gap-4 mb-8 sm:mb-10">
-                        <div>
-                            <p className="section-label">New on the rack</p>
-                            <h2 id="arrivals-heading" className="display text-[44px] sm:text-[64px] text-slate-900 dark:text-white">Just in</h2>
-                        </div>
-                        {arrivalsState === "ready" && newArrivals.length > 0 && (
-                            <div className="flex items-center gap-2">
-                                <button type="button" onClick={() => scrollRail(-1)} className="w-11 h-11 flex items-center justify-center border border-line bg-white dark:bg-slate-900 text-ink dark:text-white hover:bg-sign hover:text-ink" aria-label="Scroll new arrivals left">
-                                    <HiOutlineChevronLeft className="w-5 h-5" aria-hidden="true" />
-                                </button>
-                                <button type="button" onClick={() => scrollRail(1)} className="w-11 h-11 flex items-center justify-center border border-line bg-white dark:bg-slate-900 text-ink dark:text-white hover:bg-sign hover:text-ink" aria-label="Scroll new arrivals right">
-                                    <HiOutlineChevronRight className="w-5 h-5" aria-hidden="true" />
-                                </button>
-                            </div>
-                        )}
-                    </div>
-
-                    {arrivalsState === "loading" && (
-                        <div className="flex gap-5 overflow-hidden" role="status" aria-label="Loading new arrivals">
-                            {[...Array(5)].map((_, i) => (
-                                <div key={i} className="w-[220px] sm:w-[260px] shrink-0 border border-line bg-white dark:bg-slate-900 animate-pulse">
-                                    <div className="bg-slate-200 dark:bg-slate-800" style={{ aspectRatio: "3/4" }} />
-                                    <div className="p-4 space-y-3">
-                                        <div className="h-3 bg-slate-200 dark:bg-slate-800 w-20" />
-                                        <div className="h-4 bg-slate-200 dark:bg-slate-800 w-full" />
-                                        <div className="h-7 bg-slate-200 dark:bg-slate-800 w-24" />
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-
-                    {arrivalsState === "error" && (
-                        <div className="bg-slate-50 dark:bg-white/5 p-8 sm:p-10 max-w-xl">
-                            <p className="text-[18px] font-bold text-slate-900 dark:text-white mb-2">New arrivals did not load.</p>
-                            <p className="text-[15px] text-slate-600 dark:text-slate-400 mb-5">The store could not be reached. Check your connection, then try again.</p>
-                            <button type="button" onClick={fetchNewArrivals} className="btn-primary">Try again</button>
-                        </div>
-                    )}
-
-                    {arrivalsState === "ready" && newArrivals.length === 0 && (
-                        <div className="bg-slate-50 dark:bg-white/5 p-8 sm:p-10 max-w-xl">
-                            <p className="text-[18px] font-bold text-slate-900 dark:text-white mb-2">Nothing new this week yet.</p>
-                            <p className="text-[15px] text-slate-600 dark:text-slate-400 mb-5">Fresh stock is being tagged. Meanwhile the full racks are open.</p>
-                            <Link to="/shirts" className="btn-primary">Browse all shirts</Link>
-                        </div>
-                    )}
-
-                    {arrivalsState === "ready" && newArrivals.length > 0 && (
-                        <ul
-                            ref={railRef}
-                            className="flex gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory pb-4 pr-2 -mx-4 px-4 sm:mx-0 sm:px-1 [scrollbar-width:thin]"
-                            aria-label="New arrivals"
-                        >
-                            {newArrivals.map((product) => (
-                                <li key={product._id} className="w-[200px] min-[400px]:w-[220px] sm:w-[260px] shrink-0 snap-start pt-1 pl-1">
-                                    <ProductCard product={product} />
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </div>
-            </section>
-
             {/* ═══════════ FABRIC BOARD: built from what is actually in stock ═══════════ */}
             {fabrics?.length !== 0 && (
                 <section aria-labelledby="fabric-heading" className="bg-white dark:bg-night">
@@ -521,7 +448,6 @@ export default function Home() {
                                     </li>
                                 ))}
                             </ul>
-                            <p className="mt-4 text-[14px] font-semibold text-white/85">H.No. 5-360, NTR Road, Suraram Colony, Hyderabad</p>
                         </div>
                     </div>
                 </div>

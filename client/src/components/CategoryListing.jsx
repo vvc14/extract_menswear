@@ -198,7 +198,7 @@ export default function CategoryListing({ config }) {
 
     return (
         <main id="main-content">
-            {/* Rack header: the rack's name on the board, its price bands hanging underneath */}
+            {/* Rack header: the rack's name on the board */}
             <section className="board relative overflow-hidden border-b border-line">
                 <img src={heroImage} alt="" width="1920" height="2880" fetchPriority="high" className="hidden md:block absolute right-0 top-0 h-full w-[38%] object-cover border-l border-line" />
                 <Eagle className="pointer-events-none absolute left-[45%] -bottom-20 h-[320px] w-auto text-white opacity-[0.06]" />
@@ -210,31 +210,6 @@ export default function CategoryListing({ config }) {
                     </nav>
                     <h1 className="display sign-type text-[min(110px,13cqi)]">{title}</h1>
                     <p className="mt-5 max-w-md text-[16px] sm:text-[18px] leading-relaxed text-white/90">{blurb}</p>
-
-                    <div className="mt-8">
-                        <p className="text-[14px] font-medium uppercase tracking-[0.06em] text-white/85 mb-2" >By price</p>
-                        <ul className="flex flex-wrap gap-x-3 gap-y-4">
-                            {PRICE_BANDS.map((band) => {
-                                const active = filters.price === band.id;
-                                return (
-                                    <li key={band.id}>
-                                        <button
-                                            type="button"
-                                            onClick={() => setFilters({ ...filters, price: active ? "" : band.id })}
-                                            aria-pressed={active}
-                                            className={`relative inline-flex items-center min-h-[44px] px-5 text-[15px] font-medium border border-line transition-transform  ${active
-                                                ? "bg-ink text-white !border-white  "
-                                                : "bg-sign text-ink  "}`}
-                                           
-                                        >
-                                            
-                                            {band.label}
-                                        </button>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                    </div>
                 </div>
             </section>
 
@@ -304,7 +279,7 @@ export default function CategoryListing({ config }) {
 
                 <div className="flex flex-col lg:flex-row gap-6 lg:gap-10">
                     <div id={`filters-${category}`} className={`${showMobileFilter ? "block" : "hidden"} lg:block w-full lg:w-[260px] shrink-0`}>
-                        <div className="lg:sticky lg:top-32">
+                        <div className="lg:sticky lg:top-32 lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto lg:overscroll-contain">
                             <FilterSidebar category={category} value={filters} onChange={setFilters} facets={facets} />
                             <button
                                 type="button"

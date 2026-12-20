@@ -9,7 +9,7 @@ import usePageTitle from "../hooks/usePageTitle";
 const JOURNEY = [
     { stamp: "Paid", what: "Your order is confirmed and the invoice is emailed. Until it ships you can cancel from your Orders page for a full refund." },
     { stamp: "Shipped", what: "We pack it at the shop and hand it to the courier. You get an email with the courier name and tracking number, also shown on your Orders page." },
-    { stamp: "Delivered", what: "Marked delivered on your Orders page. From this day you have 7 days to ask for a return or a size exchange." },
+    { stamp: "Delivered", what: "Marked delivered on your Orders page. From this day you have 7 days to ask for a return." },
 ];
 
 export default function ShippingInfo() {
@@ -19,8 +19,8 @@ export default function ShippingInfo() {
 
     return (
         <main id="main-content">
-            <PageHero title="Shipping" kicker="Parcels from NTR Road">
-                From our counter in Suraram Colony to any Indian pin code our couriers reach.
+            <PageHero title="Shipping" kicker="Parcels from Hyderabad">
+                From our counter in Hyderabad to any Indian pin code our couriers reach.
             </PageHero>
 
             <div className="page-wrap py-14 sm:py-20 flex flex-col gap-20">
@@ -55,7 +55,7 @@ export default function ShippingInfo() {
                                     <dt className="text-[14px] font-medium uppercase tracking-[0.1em] text-[#474747]">From</dt>
                                     <dd className="mt-1 text-[15px] leading-relaxed font-semibold">
                                         <span className="block font-medium text-[17px]">EXTRACT Premium Wear</span>
-                                        H.No. 5-360, NTR Road<br />Suraram Colony, Hyderabad 500055
+                                        Hyderabad
                                     </dd>
                                 </div>
                                 <div className="p-5">
@@ -115,7 +115,7 @@ export default function ShippingInfo() {
                         </div>
                         <div>
                             <dt className="text-[18px] font-medium text-slate-900 dark:text-white">Parcel running late?</dt>
-                            <dd className="mt-2 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400">Call the shop on <a href="tel:+918184836764" className="font-bold text-primary dark:text-sign underline underline-offset-4 whitespace-nowrap">81848 36764</a> with your invoice number and we will chase the courier.</dd>
+                            <dd className="mt-2 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400"><Link to="/contact" className="font-bold text-primary dark:text-sign underline underline-offset-4">Write to us</Link> with your invoice number and we will chase the courier.</dd>
                         </div>
                     </dl>
                 </section>

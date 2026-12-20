@@ -230,7 +230,7 @@ export const generateInvoicePDFBuffer = async (order) => {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(6.5);
     doc.setTextColor(148, 163, 184);
-    doc.text("Returns & exchanges within 7 days  •  Quality guaranteed  •  www.extractmenswear.com", pw / 2, footY + 10, { align: "center" });
+    doc.text("Returns within 7 days  •  Quality guaranteed  •  www.extractmenswear.com", pw / 2, footY + 10, { align: "center" });
 
     return Buffer.from(doc.output("arraybuffer"));
 };
