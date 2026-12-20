@@ -71,6 +71,17 @@ API.interceptors.response.use(
     }
 );
 
+// Download the invoice PDF, the same file the shop emails (the server draws it)
+export const downloadInvoice = async (order) => {
+    const { data } = await API.get(`/orders/${order._id}/invoice`, { responseType: "blob" });
+    const url = URL.createObjectURL(data);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `Extract_Invoice_${order.invoiceNumber || "order"}.pdf`;
+    link.click();
+    URL.revokeObjectURL(url);
+};
+
 // Human-readable message from an API error
 export const apiErrorMessage = (err, fallback = "Something went wrong. Please try again.") =>
     err?.response?.data?.message || (err?.message === "Network Error" ? "Could not reach the server. Check your connection." : fallback);

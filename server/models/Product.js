@@ -47,5 +47,4 @@ productSchema.index({ color: 1 });
 productSchema.index({ sizes: 1 });
 productSchema.index({ price: 1 });
 productSchema.index({ createdAt: -1 });
-productSchema.index({ name: "text" });
 export default mongoose.model("Product", productSchema);

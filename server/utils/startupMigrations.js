@@ -52,13 +52,14 @@ export const runStartupMigrations = async () => {
         $map: { input: { $ifNull: [`$${field}`, []] }, in: { $mergeObjects: ["$$this", Object.fromEntries(keys.map((k) => [k, up(`$$this.${k}`)]))] } },
     });
     const lower = /[a-z]/;
+    const pipeline = { updatePipeline: true }; // Mongoose 9 asks for this flag on aggregation-pipeline updates
     await Product.updateMany({ $or: [{ sizes: lower }, { "sizeStock.size": lower }] }, [
         { $set: { sizes: { $map: { input: { $ifNull: ["$sizes", []] }, in: up("$$this") } }, sizeStock: upLines("sizeStock", ["size"]) } },
-    ]);
-    await Cart.updateMany({ "items.size": lower }, [{ $set: { items: upLines("items", ["size"]) } }]);
+    ], pipeline);
+    await Cart.updateMany({ "items.size": lower }, [{ $set: { items: upLines("items", ["size"]) } }], pipeline);
     await Order.updateMany({ $or: [{ "items.size": lower }, { "exchangeItems.fromSize": lower }, { "exchangeItems.toSize": lower }] }, [
         { $set: { items: upLines("items", ["size"]), exchangeItems: upLines("exchangeItems", ["fromSize", "toSize"]) } },
-    ]);
+    ], pipeline);
 
     try {
         await Promise.all([Order.syncIndexes(), Otp.syncIndexes(), WebhookEvent.syncIndexes(), Product.createIndexes()]);

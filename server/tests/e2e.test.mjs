@@ -22,10 +22,9 @@ await mongoose.connect(mongo.getUri());
 const { default: app, markStarting, markReady } = await imp("app.js");
 const { runStartupMigrations } = await imp("utils/startupMigrations.js");
 const { expireStaleOrders, failUnpaidOrder } = await imp("services/orderService.js");
-const { signUserToken, signAdminToken, signOtpToken } = await imp("utils/tokens.js");
+const { signUserToken, signOtpToken } = await imp("utils/tokens.js");
 const { default: razorpay } = await imp("config/razorpay.js");
 const { default: User } = await imp("models/User.js");
-const { default: Admin } = await imp("models/Admin.js");
 const { default: Product } = await imp("models/Product.js");
 const { default: Order } = await imp("models/Order.js");
 const { default: Coupon } = await imp("models/Coupon.js");
@@ -96,8 +95,7 @@ const stockOf = async (id, size) => {
     return size && p.sizeStock.length ? p.sizeStock.find((s) => s.size === size).stock : p.stock;
 };
 
-const adminDoc = await Admin.create({ username: "boss", password: "correct horse battery" });
-const adminAuth = { Authorization: `Bearer ${signAdminToken(adminDoc, "admin")}` };
+const adminAuth = (await makeUser({ role: "admin" })).auth;
 
 let passed = 0;
 const failures = [];
@@ -138,7 +136,7 @@ await test("admin token can list orders and stats", async () => {
 });
 await test("demoted admin loses access immediately", async () => {
     const u = await makeUser({ role: "admin" });
-    const tok = { Authorization: `Bearer ${signAdminToken(u.user, "user")}` };
+    const tok = u.auth;
     assert.equal((await request(app).get("/api/orders/admin").set(tok)).status, 200);
     assert.equal((await request(app).put(`/api/admin/users/${u.user._id}/role`).set(adminAuth).send({ role: "user" })).status, 200);
     assert.equal((await request(app).get("/api/orders/admin").set(tok)).status, 401);
@@ -716,6 +714,67 @@ await test("lowercase sizes saved earlier are upper-cased everywhere", async () 
     // a cancel now restocks the real size
     assert.equal((await request(app).post(`/api/orders/${o.insertedId}/cancel`).set(u.auth).send({})).status, 200);
     assert.equal((await Product.findById(p.insertedId).lean()).sizeStock.find((e) => e.size === "S").stock, 3);
+});
+
+console.log("\nFailure paths");
+await test("a database error in the webhook gives a 500 for Razorpay to retry, not a crash", async () => {
+    const { default: WebhookEvent } = await imp("models/WebhookEvent.js");
+    const original = WebhookEvent.create;
+    WebhookEvent.create = async () => { throw new Error("Atlas failover"); };
+    try {
+        const res = await webhook({ event: "payment.failed", payload: {} }, "evt_db_down");
+        assert.equal(res.status, 500);
+    } finally {
+        WebhookEvent.create = original;
+    }
+    assert.equal((await webhook({ event: "payment.failed", payload: {} }, "evt_db_down")).status, 200); // the retry works
+});
+await test("a paid order that missed its invoice is finished by the next confirmation", async () => {
+    const { default: Counter } = await imp("models/Counter.js");
+    const u = await makeUser();
+    const p = await makeProduct();
+    const res = await checkout(u.auth, [{ productId: p._id, size: "M", quantity: 1 }]);
+    const original = Counter.findOneAndUpdate;
+    Counter.findOneAndUpdate = async () => { throw new Error("database blip"); };
+    let verify;
+    try {
+        verify = await request(app).post("/api/payment/razorpay/verify").send(pay(res.body.orderId));
+    } finally {
+        Counter.findOneAndUpdate = original;
+    }
+    assert.equal(verify.status, 500);
+    const stuck = await Order.findOne({ razorpayOrderId: res.body.orderId });
+    assert.equal(stuck.status, "paid");
+    assert.equal(stuck.invoiceNumber, undefined);
+    const evt = { event: "payment.captured", payload: { payment: { entity: { id: stuck.razorpayPaymentId, order_id: res.body.orderId } } } };
+    assert.equal((await webhook(evt, "evt_finish_1")).status, 200);
+    assert.match((await Order.findOne({ razorpayOrderId: res.body.orderId })).invoiceNumber, /^EXT-\d{4}-\d{6}$/);
+});
+await test("a refund stuck at pending with no gateway id can be retried, a fresh one cannot", async () => {
+    const u = await makeUser();
+    const p = await makeProduct();
+    const order = await placePaidOrder(u, [{ productId: p._id, size: "M", quantity: 1 }]);
+    const set = (requestedAt) => Order.updateOne({ _id: order._id }, { $set: { status: "cancelled", refund: { status: "pending", amount: 1050, reason: "x", requestedAt } } });
+    await set(new Date());
+    assert.equal((await request(app).post(`/api/orders/${order._id}/refund`).set(adminAuth)).status, 400);
+    await set(new Date(Date.now() - 60 * 60 * 1000));
+    assert.equal((await request(app).post(`/api/orders/${order._id}/refund`).set(adminAuth)).status, 200);
+    assert.equal((await Order.findById(order._id)).refund.status, "processed");
+});
+
+await test("invoice PDF downloads for the owner and an admin only", async () => {
+    const u = await makeUser();
+    const other = await makeUser();
+    const p = await makeProduct();
+    const order = await placePaidOrder(u, [{ productId: p._id, size: "M", quantity: 1 }]);
+    const get = (auth) => request(app).get(`/api/orders/${order._id}/invoice`).set(auth || {}).buffer().parse((res, cb) => { const c = []; res.on("data", (d) => c.push(d)); res.on("end", () => cb(null, Buffer.concat(c))); });
+    const mine = await get(u.auth);
+    assert.equal(mine.status, 200);
+    assert.match(mine.headers["content-type"], /application\/pdf/);
+    assert.equal(mine.body.subarray(0, 4).toString(), "%PDF");
+    assert.equal((await get(adminAuth)).status, 200);
+    assert.equal((await get(other.auth)).status, 404);
+    assert.equal((await get()).status, 401);
 });
 
 console.log("\nCatalogue filters");

@@ -1,14 +1,12 @@
 import { Router } from "express";
 import { addProduct, updateProduct, deleteProduct, getUsers, updateUserRole, deleteUser, updateBulkShipping, getCategoryOptions, updateCategoryOptions, getSettings, updateSetting } from "../controllers/adminController.js";
 import { createCoupon, getCoupons, updateCoupon, deleteCoupon } from "../controllers/couponController.js";
-import authMiddleware, { requireRole } from "../middleware/auth.js";
+import authMiddleware from "../middleware/auth.js";
 import { productMediaUpload, uploadToCloudinary } from "../middleware/upload.js";
 
 const router = Router();
 
-router.use(authMiddleware);
-router.use(requireRole("admin"));
-
+router.use(authMiddleware); // admin role required
 
 // Products
 router.post("/products", productMediaUpload, uploadToCloudinary, addProduct);

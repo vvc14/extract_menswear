@@ -3,9 +3,8 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { motion, AnimatePresence } from "framer-motion";
 import { HiOutlineDownload, HiOutlineRefresh, HiOutlineReply, HiOutlineX, HiOutlineShoppingCart, HiOutlineArrowLeft } from "react-icons/hi";
-import API, { apiErrorMessage } from "../services/api";
+import API, { apiErrorMessage, downloadInvoice } from "../services/api";
 import { stockForSize } from "../utils/stock";
-import { generateInvoicePDF } from "../utils/invoiceGenerator";
 import { usePrompt } from "../context/ConfirmContext";
 import Receipt, { ReceiptHead, ReceiptRule } from "../components/brand/Receipt";
 import usePageTitle from "../hooks/usePageTitle";
@@ -145,7 +144,7 @@ export default function Orders() {
 
     const handleDownload = async (order) => {
         try {
-            await generateInvoicePDF(order);
+            await downloadInvoice(order);
         } catch {
             showToast("Could not generate the invoice. Please try again.");
         }
