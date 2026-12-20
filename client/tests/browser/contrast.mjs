@@ -1,6 +1,6 @@
 // WCAG contrast of every visible text element against the nearest solid background behind it.
 import { base, launch, productPath } from "./browser.mjs";
-const paths = ["/", "/shirts", await productPath(), "/cart", "/about", "/contact", "/shipping", "/returns", "/faq", "/size-guide", "/nope", "/login", "/wishlist", "/orders"];
+const paths = ["/", "/shirts", "/trousers", await productPath(), "/cart", "/register", "/about", "/contact", "/shipping", "/returns", "/faq", "/size-guide", "/nope", "/login", "/wishlist", "/orders"];
 const browser = await launch();
 let fails = 0;
 for (const theme of ["light", "dark"]) {

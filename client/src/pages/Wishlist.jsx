@@ -94,10 +94,10 @@ export default function Wishlist() {
                     <button onClick={() => navigate(-1)} className="flex items-center gap-1.5 text-[14px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0">
                         <HiOutlineArrowLeft className="w-4 h-4" /> Back
                     </button>
-                    <span className="text-slate-300 dark:text-slate-600">|</span>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">|</span>
                     <ol className="flex items-center gap-2 text-[15px]">
                         <li><Link to="/" className="text-slate-400 hover:text-primary dark:hover:text-gold transition-colors tap">Home</Link></li>
-                        <li className="text-slate-300 dark:text-slate-600">/</li>
+                        <li aria-hidden="true" className="text-slate-300 dark:text-slate-600">/</li>
                         <li className="text-slate-900 dark:text-white font-semibold">Wishlist</li>
                     </ol>
                 </nav>
@@ -179,7 +179,7 @@ export default function Wishlist() {
                                             onClick={() => handleAddToCart(item)}
                                             className={`flex-1 flex items-center justify-center gap-2 min-h-[44px] text-[14px] sm:text-[14px] font-medium border border-line  transition-colors ${isAdded
                                                 ? "bg-emerald text-white dark:text-ink"
-                                                : "bg-primary text-white hover:bg-primary-dark dark:bg-sign dark:text-ink "}`}
+                                                : "bg-primary text-white hover:bg-primary-dark dark:bg-sign dark:text-ink dark:hover:bg-white"}`}
                                             
                                         >
                                             {isAdded ? "Added to bag" : (

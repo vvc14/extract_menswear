@@ -191,7 +191,7 @@ export default function Navbar() {
                                 <Link to="/wishlist" className={`${iconBtn} relative hidden sm:flex`} aria-label={`Wishlist, ${wishlistCount} items`}>
                                     <HiOutlineHeart className="w-[22px] h-[22px]" aria-hidden="true" />
                                     {wishlistCount > 0 && (
-                                        <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 bg-hot text-white text-[10px] font-medium flex items-center justify-center border border-primary leading-none">
+                                        <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 bg-hot text-[#ffffff] text-[10px] font-medium flex items-center justify-center border border-primary leading-none">
                                             {wishlistCount}
                                         </span>
                                     )}
@@ -208,7 +208,7 @@ export default function Navbar() {
                                             aria-expanded={userMenuOpen}
                                             aria-label={`Account menu, ${displayName}`}
                                         >
-                                            <span className="w-8 h-8 flex items-center justify-center text-[14px] font-medium bg-white text-primary border border-line" aria-hidden="true">
+                                            <span className="w-8 h-8 flex items-center justify-center text-[14px] font-medium bg-[#ffffff] text-primary border border-line" aria-hidden="true">
                                                 {displayName.charAt(0).toUpperCase()}
                                             </span>
                                             <span className="hidden xl:block text-[14px] font-bold max-w-[100px] truncate">{displayName.split(" ")[0]}</span>
@@ -222,7 +222,7 @@ export default function Navbar() {
                                                     animate={{ opacity: 1, y: 0 }}
                                                     exit={{ opacity: 0, y: -6 }}
                                                     transition={{ duration: 0.12 }}
-                                                    className="absolute right-0 top-full mt-2 w-60 bg-white dark:bg-slate-900 shadow-xl z-50"
+                                                    className="absolute right-0 top-full mt-2 w-60 bg-[#ffffff] dark:bg-slate-900 shadow-xl z-50"
                                                 >
                                                     <div className="px-4 py-3 border-b border-line bg-sign text-ink">
                                                         <p className="text-[15px] font-medium truncate">{displayName}</p>

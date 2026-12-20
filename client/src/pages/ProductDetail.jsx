@@ -508,7 +508,7 @@ export default function ProductDetail() {
                                     <button
                                         disabled={qty <= 1}
                                         onClick={() => setQty(Math.max(1, qty - 1))}
-                                        className="w-11 h-11 text-[18px] font-medium text-slate-900 dark:text-white dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                        className="w-11 h-11 text-[18px] font-medium text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                         aria-label="Decrease quantity"
                                     >−</button>
                                     <span className="px-5 leading-[44px] text-[16px] font-medium tabular-nums text-slate-900 dark:text-white border-x border-line min-w-[52px] text-center" aria-live="polite">
@@ -517,7 +517,7 @@ export default function ProductDetail() {
                                     <button
                                         disabled={qty >= maxQty}
                                         onClick={() => setQty(Math.min(maxQty, qty + 1))}
-                                        className="w-11 h-11 text-[18px] font-medium text-slate-900 dark:text-white dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                        className="w-11 h-11 text-[18px] font-medium text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                         aria-label="Increase quantity"
                                     >+</button>
                                 </div>

@@ -89,10 +89,10 @@ export default function FAQ() {
                                 {cat.items.map((item) => {
                                     return (
                                         <details key={item.q} className="group border-b border-line">
-                                            <summary className="list-none [&::-webkit-details-marker]:hidden flex items-center gap-4 min-h-[60px] py-3 px-1 sm:px-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900 group-open:bg-sign group-open:text-ink">
-                                                <span className="w-10 shrink-0 text-[14px] font-medium tabular-nums text-slate-500 dark:text-slate-400 group-open:text-ink">Q{String(item.n).padStart(2, "0")}</span>
-                                                <span className="flex-1 text-[16px] sm:text-[17px] font-bold text-slate-900 dark:text-white group-open:text-ink">{item.q}</span>
-                                                <HiOutlinePlus className="w-5 h-5 shrink-0 text-slate-500 dark:text-slate-400 group-open:text-ink group-open:rotate-45 transition-transform" aria-hidden="true" />
+                                            <summary className="list-none [&::-webkit-details-marker]:hidden flex items-center gap-4 min-h-[60px] py-3 px-1 sm:px-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900 group-open:bg-sign dark:group-open:hover:bg-sign group-open:text-ink">
+                                                <span className="w-10 shrink-0 text-[14px] font-medium tabular-nums text-slate-500 dark:text-slate-400 group-open:text-ink dark:group-open:text-ink">Q{String(item.n).padStart(2, "0")}</span>
+                                                <span className="flex-1 text-[16px] sm:text-[17px] font-bold text-slate-900 dark:text-white group-open:text-ink dark:group-open:text-ink">{item.q}</span>
+                                                <HiOutlinePlus className="w-5 h-5 shrink-0 text-slate-500 dark:text-slate-400 group-open:text-ink dark:group-open:text-ink group-open:rotate-45 transition-transform" aria-hidden="true" />
                                             </summary>
                                             <div className="pl-[3.5rem] sm:pl-[4.25rem] pr-3 pt-3 pb-6 text-[15px] sm:text-[16px] leading-relaxed text-slate-700 dark:text-slate-300 [&_a]:font-bold [&_a]:text-primary dark:[&_a]:text-sign [&_a]:underline [&_a]:underline-offset-4">
                                                 {item.a}

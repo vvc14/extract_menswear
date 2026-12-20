@@ -220,7 +220,7 @@ export default function Home() {
                             <Link to="/shirts" className="btn-buy text-[17px] px-8 py-4">Shop shirts</Link>
                             <Link
                                 to="/trousers"
-                                className="inline-flex items-center justify-center min-h-[44px] px-8 py-4 text-[17px] font-medium text-white border border-white hover:bg-white hover:text-primary transition-colors"
+                                className="inline-flex items-center justify-center min-h-[44px] px-8 py-4 text-[17px] font-medium text-white border border-white hover:bg-white hover:text-ink transition-colors"
                                 
                             >
                                 Shop trousers
