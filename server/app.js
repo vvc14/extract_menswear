@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import express from "express";
 import cors from "cors";
 import compression from "compression";
@@ -18,6 +19,7 @@ import couponRoutes from "./routes/couponRoutes.js";
 import { razorpayWebhook } from "./controllers/paymentController.js";
 import { getPublicSettings } from "./controllers/adminController.js";
 import { createApiGuard } from "./middleware/apiGuard.js";
+import { expireStaleOrders } from "./services/orderService.js";
 import Product from "./models/Product.js";
 
 const isProduction = process.env.NODE_ENV === "production";
@@ -73,18 +75,30 @@ const SITEMAP_STATIC = [
     { path: "/privacy", changefreq: "yearly", priority: "0.3" },
 ];
 const escapeXml = (s) => String(s).replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[c]));
+const sha256Digest = (s) => crypto.createHash("sha256").update(String(s || ""), "utf8").digest();
 let sitemapCache = { xml: "", expiresAt: 0 };
 
-app.get("/sitemap.xml", async (req, res) => {
+const sitemapLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: "Too many requests.",
+});
+
+app.get("/sitemap.xml", sitemapLimiter, async (req, res) => {
     const now = Date.now();
     if (sitemapCache.xml && now < sitemapCache.expiresAt) {
         return res.type("application/xml").set("Cache-Control", "public, max-age=300").send(sitemapCache.xml);
     }
     const baseUrl = (process.env.CLIENT_URL || "https://www.extractmenswear.com").trim().replace(/\/+$/, "");
     let products = [];
-    if (mongoose.connection.readyState === 1 && startupGate.ready) {
+    const dbReady = mongoose.connection.readyState === 1 && startupGate.ready;
+    let queryOk = false;
+    if (dbReady) {
         try {
             products = await Product.find({}, "_id createdAt").sort({ createdAt: -1 }).limit(1000).lean();
+            queryOk = true;
         } catch {
             products = [];
         }
@@ -92,13 +106,16 @@ app.get("/sitemap.xml", async (req, res) => {
     const urls = [
         ...SITEMAP_STATIC.map((u) => `  <url>\n    <loc>${escapeXml(baseUrl + u.path)}</loc>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`),
         ...products.map((p) => {
-            const lastmod = p.createdAt ? `\n    <lastmod>${new Date(p.createdAt).toISOString().slice(0, 10)}</lastmod>` : "";
+            const parsedDate = p.createdAt ? new Date(p.createdAt) : null;
+            const lastmod = parsedDate && !Number.isNaN(parsedDate.getTime())
+                ? `\n    <lastmod>${parsedDate.toISOString().slice(0, 10)}</lastmod>`
+                : "";
             return `  <url>\n    <loc>${escapeXml(`${baseUrl}/product/${p._id}`)}</loc>${lastmod}\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>`;
         }),
     ];
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
-    if (products.length > 0) {
-        sitemapCache = { xml, expiresAt: now + 5 * 60 * 1000 };
+    if (queryOk) {
+        sitemapCache = { xml, expiresAt: now + (products.length > 0 ? 5 * 60 * 1000 : 60 * 1000) };
     }
     return res.type("application/xml").set("Cache-Control", "public, max-age=300").send(xml);
 });
@@ -172,6 +189,32 @@ app.post(
 app.get("/api/health", (_, res) => {
     const dbReady = mongoose.connection.readyState === 1 && startupGate.ready;
     res.status(dbReady ? 200 : 503).json({ status: dbReady ? "ok" : "starting", db: mongoose.connection.readyState === 1 ? "connected" : "disconnected" });
+});
+
+// Optional cron trigger (e.g. Google Cloud Scheduler when running Cloud Run with min-instances=0).
+// Invisible (404) unless CRON_SECRET (>= 24 chars) is configured in environment variables.
+const cronLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: "Too many cron requests." },
+});
+app.post("/api/internal/expire-orders", cronLimiter, requireReady, async (req, res) => {
+    const secret = (process.env.CRON_SECRET || "").trim();
+    if (secret.length < 24) return res.status(404).json({ message: "Not found" });
+    const header = typeof req.headers.authorization === "string" ? req.headers.authorization : "";
+    const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+    if (!token || !crypto.timingSafeEqual(sha256Digest(secret), sha256Digest(token))) {
+        return res.status(401).json({ message: "Unauthorized" });
+    }
+    try {
+        await expireStaleOrders();
+        return res.json({ ok: true });
+    } catch (error) {
+        console.error("Cron expire-orders error:", error.message);
+        return res.status(500).json({ message: "Expiry job failed" });
+    }
 });
 
 app.use("/api", requireReady);

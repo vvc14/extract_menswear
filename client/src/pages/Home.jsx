@@ -8,7 +8,7 @@ import HangTag from "../components/brand/HangTag";
 import ImageWall from "../components/ImageWall";
 import AvaraButton from "../components/AvaraButton";
 import useShopStock, { deliveryLine } from "../hooks/useShopStock";
-import { PRICE_BANDS, inBand, inr } from "../utils/priceBands";
+import { buildDynamicPriceBands, inBand, inr } from "../utils/priceBands";
 import { FABRIC_NOTES } from "../utils/fabrics";
 import usePageTitle from "../hooks/usePageTitle";
 import useDialog from "../hooks/useDialog";
@@ -180,7 +180,7 @@ export default function Home() {
     const delivery = useMemo(() => deliveryLine(stock.products), [stock.products]);
 
 
-    const bands = useMemo(() => PRICE_BANDS.map((band) => {
+    const bands = useMemo(() => buildDynamicPriceBands(live).map((band) => {
         const pieces = live.filter((p) => inBand(p.price, band));
         return {
             ...band,
@@ -252,8 +252,13 @@ export default function Home() {
     }, [stock.status, live]);
 
     const handleFabricClick = (fabric) => {
-        if (fabric.racks.length === 1) navigate(`/${fabric.racks[0]}?fabric=${encodeURIComponent(fabric.name)}`);
-        else setSelectedFabric(fabric.name);
+        if (fabric.racks.length === 1) {
+            navigate(`/${fabric.racks[0]}`, {
+                state: { rackState: { filters: { fabric: [fabric.name] } }, fromFabricLink: true },
+            });
+        } else {
+            setSelectedFabric(fabric.name);
+        }
     };
 
     const [lead, ...restCuts] = cuts;
@@ -367,7 +372,9 @@ export default function Home() {
                                                     {band.racks.map(({ rack, count }) => (
                                                         <AvaraButton
                                                             key={rack}
-                                                            to={`/${rack}?price=${band.id}`}
+                                                            to={`/${rack}`}
+                                                            state={{ rackState: { filters: { price: band.id } } }}
+                                                            data-price-band={band.id}
                                                             variant="slide-bg"
                                                             inverted={onBlue}
                                                             className="!px-3.5 lg:!px-2.5 xl:!px-4 text-[13px] xl:text-[14px]"
@@ -597,10 +604,20 @@ export default function Home() {
                                 </button>
                             </div>
                             <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3 sm:gap-4 p-5 sm:p-6">
-                                <Link to={`/shirts?fabric=${encodeURIComponent(selectedFabric)}`} onClick={() => setSelectedFabric(null)} className="btn-buy !px-3">
+                                <Link
+                                    to="/shirts"
+                                    state={{ rackState: { filters: { fabric: [selectedFabric] } }, fromFabricLink: true }}
+                                    onClick={() => setSelectedFabric(null)}
+                                    className="btn-buy !px-3"
+                                >
                                     Shirts
                                 </Link>
-                                <Link to={`/trousers?fabric=${encodeURIComponent(selectedFabric)}`} onClick={() => setSelectedFabric(null)} className="btn-outline !px-3">
+                                <Link
+                                    to="/trousers"
+                                    state={{ rackState: { filters: { fabric: [selectedFabric] } }, fromFabricLink: true }}
+                                    onClick={() => setSelectedFabric(null)}
+                                    className="btn-outline !px-3"
+                                >
                                     Trousers
                                 </Link>
                             </div>

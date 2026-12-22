@@ -34,17 +34,45 @@ const STORAGE_KEY = "extractStorefrontSettings";
 const TTL = 30 * 1000;
 const FOCUS_REFRESH_GAP = 5 * 1000;
 
+const hasControlChars = (s) => {
+    for (let i = 0; i < s.length; i++) {
+        const c = s.charCodeAt(i);
+        if (c <= 0x1f || c === 0x7f) return true;
+    }
+    return false;
+};
+
+// Reject javascript:/data:/protocol-relative URLs on both API responses and cached localStorage settings
+function sanitizeStoreUrl(raw, fallback = "") {
+    if (typeof raw !== "string") return fallback;
+    const s = raw.trim();
+    if (!s || hasControlChars(s)) return fallback;
+    if (/^https?:\/\//i.test(s)) {
+        try {
+            const u = new URL(s);
+            return u.protocol === "http:" || u.protocol === "https:" ? s : fallback;
+        } catch {
+            return fallback;
+        }
+    }
+    if (s.startsWith("/") && !s.startsWith("//") && !s.includes("\\")) return s;
+    return fallback;
+}
+
 function mergeData(raw) {
+    const rawBar = raw?.announcementBar && typeof raw.announcementBar === "object" ? raw.announcementBar : {};
+    const rawPopup = raw?.offerPopup && typeof raw.offerPopup === "object" ? raw.offerPopup : {};
     return {
         announcementBar: {
             ...DEFAULT_ANNOUNCEMENT_BAR,
-            ...(raw?.announcementBar && typeof raw.announcementBar === "object"
-                ? raw.announcementBar
-                : {}),
+            ...rawBar,
+            link: sanitizeStoreUrl(rawBar.link, ""),
         },
         offerPopup: {
             ...DEFAULT_OFFER_POPUP,
-            ...(raw?.offerPopup && typeof raw.offerPopup === "object" ? raw.offerPopup : {}),
+            ...rawPopup,
+            ctaLink: sanitizeStoreUrl(rawPopup.ctaLink, DEFAULT_OFFER_POPUP.ctaLink),
+            imageUrl: sanitizeStoreUrl(rawPopup.imageUrl, ""),
         },
     };
 }

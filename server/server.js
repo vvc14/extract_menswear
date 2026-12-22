@@ -18,6 +18,9 @@ if (isProduction && !process.env.RAZORPAY_WEBHOOK_SECRET) {
 if (isProduction && !process.env.CLIENT_URL?.startsWith("https://")) {
     console.warn("⚠️  CLIENT_URL should be your https:// storefront URL in production (used for CORS).");
 }
+if (process.env.CRON_SECRET && process.env.CRON_SECRET.trim().length < 24) {
+    console.warn("⚠️  CRON_SECRET is shorter than 24 characters; /api/internal/expire-orders remains disabled (404).");
+}
 
 // Load the app only after the environment has been validated (static imports would run first)
 const { default: app, markStarting, markReady, abortStartup } = await import("./app.js");

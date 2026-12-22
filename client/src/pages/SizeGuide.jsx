@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import PageHero from "../components/PageHero";
 import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
 
@@ -46,17 +46,29 @@ export default function SizeGuide() {
         description: "Indian men's shirt (S–XXL) and trouser (28–38) measurement charts in inches, plus how to measure chest, waist, shoulder, and hip accurately.",
         jsonLd: SIZE_GUIDE_LD,
     });
-    const [searchParams, setSearchParams] = useSearchParams();
-    const tabParam = searchParams.get("tab") === "trousers" ? "trousers" : "shirts";
-    const [active, setActive] = useState(tabParam);
+    const location = useLocation();
+    const navigate = useNavigate();
+    const searchTab = new URLSearchParams(location.search).get("tab");
+    const resolvedTab = (searchTab || location.state?.tab) === "trousers" ? "trousers" : "shirts";
+    const [active, setActive] = useState(resolvedTab);
+
+    useLayoutEffect(() => {
+        if (!location.search) return;
+        const tab = new URLSearchParams(location.search).get("tab") === "trousers" ? "trousers" : "shirts";
+        navigate("/size-guide", { replace: true, state: { keepScroll: true, tab } });
+    }, [location.search, navigate]);
 
     useEffect(() => {
-        setActive(tabParam);
-    }, [tabParam]);
+        if (searchTab === "trousers" || searchTab === "shirts") {
+            setActive(searchTab);
+        } else if (location.state?.tab === "trousers" || location.state?.tab === "shirts") {
+            setActive(location.state.tab);
+        }
+    }, [searchTab, location.state?.tab]);
 
     const selectTab = (key) => {
         setActive(key);
-        setSearchParams(key === "shirts" ? {} : { tab: key }, { replace: true });
+        navigate("/size-guide", { replace: true, state: { keepScroll: true, tab: key } });
     };
 
     const chart = CHARTS[active];

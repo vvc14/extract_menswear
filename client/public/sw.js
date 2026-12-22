@@ -2,7 +2,7 @@
 // Caches the app shell, hashed static assets/fonts, images, and public read-only catalog reads.
 // Never caches authenticated account, cart, wishlist, order, payment, or admin requests.
 
-const VERSION = "extract-v2";
+const VERSION = "extract-v3";
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 const IMAGE_CACHE = `${VERSION}-images`;
@@ -81,13 +81,15 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (!/^https?:$/.test(url.protocol)) return;
 
-  // 1. Navigation requests (HTML shell): Network-first with fast cached fallback on stalled 2G/offline
-  if (request.mode === "navigate") {
+  // 1. Navigation requests (HTML shell): Network-first with fast cached fallback on stalled 2G/offline.
+  //    Skip /api/* and only store genuine text/html responses so non-HTML files never poison /index.html.
+  if (request.mode === "navigate" && !url.pathname.startsWith("/api/")) {
     event.respondWith(
       caches.open(SHELL_CACHE).then(async (cache) => {
         const cached = (await cache.match("/index.html")) || (await cache.match("/"));
         const networkPromise = fetch(request).then((res) => {
-          if (res.ok && url.origin === self.location.origin) {
+          const ct = (res.headers.get("content-type") || "").toLowerCase();
+          if (res.ok && url.origin === self.location.origin && ct.includes("text/html")) {
             cache.put("/index.html", res.clone()).catch(() => {});
           }
           return res;
@@ -128,11 +130,17 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 3. Images (same-origin /images/*, SVGs, and Cloudinary product photography): Stale-while-revalidate
+  // 3. Images (same-origin /images/*, SVGs, and Cloudinary product photography): Stale-while-revalidate.
+  //    Never intercept video/audio range streams (e.g. Cloudinary /video/upload/*).
+  const isMediaStream =
+    request.destination === "video" ||
+    request.destination === "audio" ||
+    /\/video\/upload\//i.test(url.pathname);
   const isImage =
-    request.destination === "image" ||
-    (url.origin === self.location.origin && /^\/(images\/|favicon\.svg|eagle-mark\.svg)/.test(url.pathname)) ||
-    url.hostname === "res.cloudinary.com";
+    !isMediaStream &&
+    (request.destination === "image" ||
+      (url.origin === self.location.origin && /^\/(images\/|favicon\.svg|eagle-mark\.svg)/.test(url.pathname)) ||
+      url.hostname === "res.cloudinary.com");
 
   if (isImage) {
     event.respondWith(
@@ -140,7 +148,7 @@ self.addEventListener("fetch", (event) => {
         const hit = await cache.match(request);
         const networkPromise = fetch(request)
           .then((res) => {
-            if (res.ok || res.type === "opaque") {
+            if (res.status === 200 || res.type === "opaque") {
               cache.put(request, res.clone()).then(() => trimCache(IMAGE_CACHE, 80)).catch(() => {});
             }
             return res;

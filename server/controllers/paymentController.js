@@ -13,6 +13,7 @@ import {
     reserveCouponUse,
     markOrderPaid,
     failUnpaidOrder,
+    expireStaleOrdersIfDue,
 } from "../services/orderService.js";
 
 const MAX_LINES = 50;
@@ -135,6 +136,11 @@ export const createOrder = async (req, res) => {
 
         const address = validateAddress(shippingAddress);
 
+        // On serverless runtimes that scale to zero, ensure expired unpaid reservations are freed before checking stock
+        if (process.env.NODE_ENV !== "test") {
+            await expireStaleOrdersIfDue(60_000);
+        }
+
         // A new checkout supersedes this user's earlier unpaid ones (frees their stock first)
         const previous = await Order.find({ userId, status: "created" }).select("_id").lean();
         for (const p of previous) await failUnpaidOrder(p._id, "Superseded by a new checkout", "system");
@@ -245,8 +251,11 @@ export const verifyPayment = async (req, res) => {
         });
 
         if (cancelled || order.status === "cancelled") {
+            const isCouponIssue = /coupon/i.test(order.cancelReason || "");
             return res.status(409).json({
-                message: "Sorry, an item sold out while you were paying. Your order was cancelled and a full refund has been initiated.",
+                message: isCouponIssue
+                    ? "This coupon was no longer available before payment completed. Your order was cancelled and a full refund has been initiated."
+                    : "Sorry, an item sold out while you were paying. Your order was cancelled and a full refund has been initiated.",
                 orderId: order._id,
             });
         }
@@ -322,7 +331,9 @@ export const razorpayCallback = async (req, res) => {
             return back(`/cart?payment=failed&reason=${encodeURIComponent(reason)}`);
         }
 
-        if (typeof razorpay_order_id !== "string" || !isHex(razorpay_signature)) throw httpError(400, "Payment verification failed");
+        if (typeof razorpay_order_id !== "string" || typeof razorpay_payment_id !== "string" || !isHex(razorpay_signature)) {
+            throw httpError(400, "Payment verification failed");
+        }
         const expected = Buffer.from(
             crypto.createHmac("sha256", process.env.RAZORPAY_KEY_SECRET).update(`${razorpay_order_id}|${razorpay_payment_id}`).digest("hex"),
             "hex"

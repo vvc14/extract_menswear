@@ -23,10 +23,12 @@ const originOf = (raw) => {
 };
 
 const safeTimingEqual = (a, b) => {
-    const bufA = Buffer.from(String(a || ""), "utf8");
-    const bufB = Buffer.from(String(b || ""), "utf8");
-    if (bufA.length === 0 || bufA.length !== bufB.length) return false;
-    return crypto.timingSafeEqual(bufA, bufB);
+    const strA = String(a || "");
+    const strB = String(b || "");
+    if (!strA || !strB) return false;
+    const hashA = crypto.createHash("sha256").update(strA, "utf8").digest();
+    const hashB = crypto.createHash("sha256").update(strB, "utf8").digest();
+    return crypto.timingSafeEqual(hashA, hashB);
 };
 
 export const createApiGuard = ({ allowedOrigins = [], strict = false } = {}) => {

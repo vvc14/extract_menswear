@@ -195,8 +195,8 @@ const safeSend = (options, label) => {
 };
 
 export const sendOrderConfirmation = (order) => {
-    if (!order.userEmail || !isEmailConfigured()) return;
-    (async () => {
+    if (!order.userEmail || !isEmailConfigured()) return null;
+    return (async () => {
         try {
             const pdfBuffer = await generateInvoicePDFBuffer(order);
             await sendEmail({
@@ -350,6 +350,9 @@ export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source
     }
 
     let reservedNow = false;
+    let couponReservedNow = false;
+    let reservedCouponId = null;
+    let reservedCouponOncePerUser = false;
     let lockReleased = false;
     try {
         // An expired/failed order no longer holds stock: take it again now
@@ -388,16 +391,66 @@ export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source
             reservedNow = true;
         }
 
+        // An expired/failed order with a coupon also released its coupon claim: re-validate and atomically
+        // re-reserve it before marking paid so superseded/cancelled orders can never bypass usageLimit or oncePerUser.
+        if (locked.couponCode && locked.couponReserved !== true) {
+            const coupon = await Coupon.findOne({ code: locked.couponCode }).lean();
+            const claimed = coupon ? await reserveCouponUse(coupon, locked.userId) : null;
+            if (!claimed) {
+                if (reservedNow) {
+                    await releaseItems(locked.items.map((i) => ({ productId: i.productId, size: i.size, quantity: i.quantity })));
+                    reservedNow = false;
+                }
+                const cancelled = await Order.findOneAndUpdate(
+                    { _id: locked._id, status: locked.status, paymentLockAt: lockTime },
+                    {
+                        $set: {
+                            status: "cancelled",
+                            razorpayPaymentId,
+                            paidAt: new Date(),
+                            cancelledAt: new Date(),
+                            cancelReason: "Coupon was no longer available before payment completed",
+                            couponReserved: false,
+                        },
+                        $unset: { paymentLockAt: 1 },
+                        $push: { statusHistory: { status: "cancelled", by: source, note: "Coupon unavailable at payment confirmation" } },
+                    },
+                    { new: true }
+                );
+                if (!cancelled) {
+                    const latest = await Order.findById(locked._id);
+                    return { order: latest, alreadyProcessed: true };
+                }
+                lockReleased = true;
+                await releaseOrderStock(locked._id);
+                const refund = await issueRefund(locked._id, "Coupon unavailable at payment confirmation", source);
+                const fresh = await Order.findById(locked._id);
+                notifyCustomer(fresh, "cancelled", { refundAmount: refund.amount });
+                log("order.paid_coupon_unavailable", { orderId: String(locked._id), couponCode: locked.couponCode, source });
+                return { order: fresh, alreadyProcessed: false, cancelled: true };
+            }
+            couponReservedNow = true;
+            reservedCouponId = claimed._id;
+            reservedCouponOncePerUser = Boolean(claimed.oncePerUser);
+        }
+
         const paidFilter = {
             _id: locked._id,
             status: locked.status,
             paymentLockAt: lockTime,
             stockReserved: reservedNow ? { $ne: true } : true,
+            ...(couponReservedNow ? { couponReserved: { $ne: true } } : {}),
         };
         const paid = await Order.findOneAndUpdate(
             paidFilter,
             {
-                $set: { status: "paid", razorpayPaymentId, paidAt: new Date(), stockReserved: true },
+                $set: {
+                    status: "paid",
+                    razorpayPaymentId,
+                    paidAt: new Date(),
+                    stockReserved: true,
+                    ...(couponReservedNow ? { couponReserved: true } : {}),
+                },
                 $unset: { reservedUntil: 1, paymentLockAt: 1 },
                 $push: { statusHistory: { status: "paid", by: source } },
             },
@@ -405,10 +458,16 @@ export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source
         );
 
         if (!paid) {
-            // The status or stockReserved state changed under us: undo our reservation, release lock, then inspect.
+            // The status or reservation state changed under us: undo our reservations, release lock, then inspect.
             if (reservedNow) {
                 await releaseItems(locked.items.map((i) => ({ productId: i.productId, size: i.size, quantity: i.quantity })));
                 reservedNow = false;
+            }
+            if (couponReservedNow && reservedCouponId) {
+                const undo = { $inc: { usedCount: -1 } };
+                if (reservedCouponOncePerUser && locked.userId) undo.$pull = { usedBy: locked.userId };
+                await Coupon.updateOne({ _id: reservedCouponId, usedCount: { $gt: 0 } }, undo).catch(() => {});
+                couponReservedNow = false;
             }
             await Order.updateOne({ _id: locked._id, paymentLockAt: lockTime }, { $unset: { paymentLockAt: 1 } }).catch(() => {});
             lockReleased = true;
@@ -420,7 +479,7 @@ export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source
                 return { order: latest, alreadyProcessed: true };
             }
             // The expiry job or a closed checkout failed the order at the same moment it was paid:
-            // the money is captured, so process it again as a late payment (re-reserves stock).
+            // the money is captured, so process it again as a late payment (re-reserves stock & coupon).
             if (latest && ["created", "failed"].includes(latest.status) && attempt < 3) {
                 return markOrderPaid({ razorpayOrderId, razorpayPaymentId, source }, attempt + 1);
             }
@@ -428,11 +487,17 @@ export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source
         }
 
         reservedNow = false;
+        couponReservedNow = false;
         lockReleased = true;
         return { order: await finishPaidOrder(paid, razorpayOrderId, razorpayPaymentId, source), alreadyProcessed: false };
     } finally {
         if (reservedNow) {
             await releaseItems(locked.items.map((i) => ({ productId: i.productId, size: i.size, quantity: i.quantity }))).catch(() => {});
+        }
+        if (couponReservedNow && reservedCouponId) {
+            const undo = { $inc: { usedCount: -1 } };
+            if (reservedCouponOncePerUser && locked.userId) undo.$pull = { usedBy: locked.userId };
+            await Coupon.updateOne({ _id: reservedCouponId, usedCount: { $gt: 0 } }, undo).catch(() => {});
         }
         if (!lockReleased) {
             await Order.updateOne({ _id: locked._id, paymentLockAt: lockTime }, { $unset: { paymentLockAt: 1 } }).catch(() => {});
@@ -506,7 +571,18 @@ const finishPaidOrder = async (paid, razorpayOrderId, razorpayPaymentId, source)
     if (assigned.userId) await Cart.updateOne({ userId: assigned.userId }, { $set: { items: [] } });
 
     log("order.paid", { orderId: String(assigned._id), razorpayOrderId, razorpayPaymentId, amount: orderChargeRupees(assigned), source });
-    sendOrderConfirmation(assigned);
+    const emailTask = sendOrderConfirmation(assigned);
+    // On Cloud Run (K_SERVICE) with request-based CPU, await briefly so invoice emails finish before CPU throttles
+    if (emailTask && process.env.K_SERVICE) {
+        let timer;
+        await Promise.race([
+            emailTask,
+            new Promise((resolve) => {
+                timer = setTimeout(resolve, 3500);
+                timer.unref?.();
+            }),
+        ]).finally(() => clearTimeout(timer));
+    }
     return assigned;
 };
 
@@ -523,8 +599,13 @@ export const failUnpaidOrder = async (orderId, reason, by) => {
     return true;
 };
 
-// Periodic job: expire unpaid orders whose reservation window passed, and reclaim any leaked reservations
-export const expireStaleOrders = async () => {
+// Periodic job: expire unpaid orders whose reservation window passed, and reclaim any leaked reservations.
+// Single-flight coalesced across startup sweeps, cron calls, and on-demand checkout sweeps so concurrent
+// callers await the active sweep instead of racing on un-released stock.
+let lastExpiryRunAt = 0;
+let expiryInFlight = null;
+
+const runExpirySweep = async () => {
     const stale = await Order.find({ status: "created", reservedUntil: { $lt: new Date() } }).select("_id").limit(200).lean();
     for (const { _id } of stale) {
         try {
@@ -559,4 +640,23 @@ export const expireStaleOrders = async () => {
             console.error(`Failed to release leaked coupon for order ${_id}:`, err.message);
         }
     }
+
+    lastExpiryRunAt = Date.now();
+};
+
+export const expireStaleOrders = async () => {
+    if (expiryInFlight) return expiryInFlight;
+    const p = runExpirySweep().finally(() => {
+        if (expiryInFlight === p) expiryInFlight = null;
+    });
+    expiryInFlight = p;
+    return p;
+};
+
+// Throttled sweep for serverless cold starts (e.g. Cloud Run min-instances=0) so expired checkout
+// reservations are reclaimed automatically before new buyers check stock.
+export const expireStaleOrdersIfDue = async (minIntervalMs = 60_000) => {
+    if (expiryInFlight) return expiryInFlight.catch(() => {});
+    if (Date.now() - lastExpiryRunAt < minIntervalMs) return;
+    return expireStaleOrders().catch((err) => console.error("On-demand order expiry error:", err.message));
 };

@@ -108,6 +108,88 @@ const combine = (base, parts, except) => {
     return list.length ? { $and: [base, ...list] } : base;
 };
 
+// Choose a clean human-friendly rounding unit (always a multiple of 50 so ₹50 buckets divide slabs cleanly)
+const nicePriceUnit = (span) => {
+    if (span <= 300) return 50;
+    if (span <= 1200) return 100;
+    if (span <= 3500) return 250;
+    if (span <= 10000) return 500;
+    return 1000;
+};
+
+// Build live price bounds, 3 dynamic human-rounded slabs with exact counts, and a 12-bar distribution histogram
+// from MongoDB's ₹50 price buckets (single pass, zero extra DB queries).
+function summarizePrices(buckets = []) {
+    if (!buckets.length) return { priceRange: null, priceSlabs: [], priceHistogram: [] };
+    let rawMin = Infinity;
+    let rawMax = -Infinity;
+    for (const b of buckets) {
+        if (b.min < rawMin) rawMin = b.min;
+        if (b.max > rawMax) rawMax = b.max;
+    }
+    if (!Number.isFinite(rawMin) || !Number.isFinite(rawMax)) {
+        return { priceRange: null, priceSlabs: [], priceHistogram: [] };
+    }
+    const span = Math.max(0, rawMax - rawMin);
+    const unit = nicePriceUnit(span);
+    const floorMin = Math.floor(rawMin / unit) * unit;
+    const ceilMax = Math.max(floorMin + unit, Math.ceil(rawMax / unit) * unit);
+    const rangeSpan = ceilMax - floorMin;
+
+    // 12-bar histogram across [floorMin, ceilMax]
+    const BIN_COUNT = 12;
+    const bins = Array(BIN_COUNT).fill(0);
+    for (const b of buckets) {
+        const mid = (b.min + b.max) / 2;
+        const idx = Math.min(BIN_COUNT - 1, Math.max(0, Math.floor(((mid - floorMin) / rangeSpan) * BIN_COUNT)));
+        bins[idx] += b.count;
+    }
+    const maxBin = Math.max(1, ...bins);
+    const priceHistogram = bins.map((count) => ({ count, ratio: Number((count / maxBin).toFixed(3)) }));
+
+    // 2 or 3 clean dynamic slabs covering [floorMin, ceilMax]
+    const cuts = [];
+    if (rangeSpan >= unit * 3) {
+        const c1 = Math.round((floorMin + rangeSpan / 3) / unit) * unit;
+        const c2 = Math.round((floorMin + (2 * rangeSpan) / 3) / unit) * unit;
+        if (c1 > floorMin && c1 < ceilMax) cuts.push(c1);
+        if (c2 > c1 && c2 < ceilMax) cuts.push(c2);
+    } else if (rangeSpan >= unit * 2) {
+        const mid = Math.round((floorMin + rangeSpan / 2) / unit) * unit;
+        if (mid > floorMin && mid < ceilMax) cuts.push(mid);
+    }
+
+    const edges = [floorMin, ...cuts, ceilMax];
+    const priceSlabs = [];
+    for (let i = 0; i < edges.length - 1; i++) {
+        const isFirst = i === 0;
+        const isLast = i === edges.length - 2;
+        const lo = edges[i];
+        const hi = isLast ? edges[i + 1] : edges[i + 1] - 1;
+        let count = 0;
+        for (const b of buckets) {
+            // Every slab edge is an exact multiple of 50, matching the ₹50 bucket floor
+            if (b._id >= lo && (isLast ? b._id <= ceilMax : b._id < edges[i + 1])) {
+                count += b.count;
+            }
+        }
+        priceSlabs.push({
+            id: isFirst && lo === 0 ? `0-${hi}` : isLast ? `${lo}-${ceilMax}` : `${lo}-${hi}`,
+            min: lo,
+            max: hi,
+            isFirst,
+            isLast,
+            count,
+        });
+    }
+
+    return {
+        priceRange: { min: Math.floor(rawMin), max: Math.ceil(rawMax), floor: floorMin, ceil: ceilMax, step: unit >= 500 ? 100 : 50 },
+        priceSlabs,
+        priceHistogram,
+    };
+}
+
 // Apply short public Cache-Control only for anonymous storefront reads (authenticated admin calls stay no-store)
 const setPublicCache = (req, res, maxAge = 30, swr = 120) => {
     if (!req.headers.authorization && process.env.NODE_ENV !== "test") {
@@ -132,7 +214,8 @@ export const getProducts = async (req, res) => {
         };
         const sortOrder = Object.hasOwn(sortMap, req.query.sort) ? sortMap[req.query.sort] : { createdAt: -1 };
 
-        const page = parseInt(req.query.page, 10) || 0;
+        const rawPage = parseInt(req.query.page, 10) || 0;
+        const page = rawPage >= 1 ? Math.min(rawPage, 10_000) : 0;
         const limit = Math.min(parseInt(req.query.limit, 10) || 0, MAX_PAGE_SIZE);
 
         setPublicCache(req, res, 30, 120);
@@ -203,6 +286,19 @@ export const getFacets = async (req, res) => {
                         { $group: { _id: "$sizes", count: { $sum: 1 } } },
                     ],
                     ...(edges.length && { bands: [without("price"), { $bucket: { groupBy: "$price", boundaries: [...edges, Infinity], default: "below" } }] }),
+                    priceStats: [
+                        without("price"),
+                        { $match: { price: { $gte: 0 } } },
+                        {
+                            $group: {
+                                _id: { $multiply: [{ $floor: { $divide: ["$price", 50] } }, 50] },
+                                count: { $sum: 1 },
+                                min: { $min: "$price" },
+                                max: { $max: "$price" },
+                            },
+                        },
+                        { $sort: { _id: 1 } },
+                    ],
                     inStock: [without("inStock"), { $match: { stock: { $gt: 0 } } }, { $count: "n" }],
                     onSale: [without("onSale"), { $match: { originalPrice: { $gt: 0 }, $expr: { $gt: ["$originalPrice", "$price"] } } }, { $count: "n" }],
                     total: [without(), { $count: "n" }],
@@ -210,12 +306,16 @@ export const getFacets = async (req, res) => {
             },
         ]);
         const list = (rows) => rows.map((r) => ({ value: r._id, count: r.count }));
+        const { priceRange, priceSlabs, priceHistogram } = summarizePrices(result.priceStats || []);
         const payload = {
             fabric: list(result.fabric),
             style: list(result.style),
             color: list(result.color),
             size: list(result.size),
             bands: Object.fromEntries((result.bands || []).filter((b) => b._id !== "below").map((b) => [b._id, b.count])),
+            priceRange,
+            priceSlabs,
+            priceHistogram,
             inStock: result.inStock[0]?.n || 0,
             onSale: result.onSale[0]?.n || 0,
             total: result.total[0]?.n || 0,

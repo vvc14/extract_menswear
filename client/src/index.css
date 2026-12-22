@@ -893,6 +893,67 @@ a.hang-tag-wrap:hover .hang-tag {
   100% { transform: translateX(250%); }
 }
 
+/* Avara UI Not Found & Empty State animations (auto-paused when off-screen or reduced-motion) */
+@keyframes nf-rise {
+  from { opacity: 0; transform: translateY(14px); filter: blur(10px); }
+  to { opacity: 1; transform: none; filter: blur(0px); }
+}
+
+@keyframes nf-focus {
+  from { opacity: 0; transform: scale(0.94); filter: blur(20px); }
+  to { opacity: 1; transform: none; filter: blur(0px); }
+}
+
+@keyframes nf-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes nf-breathe {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
+@keyframes nf-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+
+@keyframes nf-ripple {
+  0% { transform: scale(0.42); opacity: 0.3; }
+  100% { transform: scale(1.75); opacity: 0; }
+}
+
+@keyframes nf-drift {
+  from { transform: translate3d(-1.5%, 0, 0) scale(1.02); }
+  to { transform: translate3d(1.5%, -1%, 0) scale(1.06); }
+}
+
+@keyframes nf-sway {
+  0%, 100% { transform: rotate(-3.5deg); }
+  50% { transform: rotate(3.5deg); }
+}
+
+.nf-rise {
+  animation: nf-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: var(--nf-d, 0ms);
+}
+
+.nf-focus {
+  animation: nf-focus 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: var(--nf-d, 0ms);
+}
+
+.nf-draw {
+  stroke-dasharray: 1;
+  animation: nf-draw 1.15s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: var(--nf-d, 0ms);
+}
+
+[data-nf-paused="true"] .nf-loop {
+  animation-play-state: paused;
+}
+
 }
 
 /* ─── Interaction affordances (R-39) ─── */
@@ -928,7 +989,11 @@ select:disabled {
     scroll-behavior: auto !important;
   }
 
-  .marquee-track {
+  .marquee-track,
+  .nf-rise,
+  .nf-focus,
+  .nf-draw,
+  .nf-loop {
     animation: none !important;
   }
 

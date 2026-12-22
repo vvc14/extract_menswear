@@ -835,6 +835,15 @@ await test("size filter means in stock in that size; facets leave their own filt
     assert.deepEqual(f.size, []);
     const b = (await request(app).get("/api/products/facets").query({ bands: "0,500,1000" })).body.bands;
     assert.deepEqual(b, { 0: 1, 1000: 2 }); // 400 under 500, two at 1000
+    // Dynamic priceRange, priceSlabs, and priceHistogram adapt automatically (including all-₹1000+ catalogs)
+    await makeProduct({ name: "Premium Linen", category: "trouser", price: 2400 });
+    await makeProduct({ name: "Tailored Wool", category: "trouser", price: 3200 });
+    const tf = (await request(app).get("/api/products/facets").query({ category: "trouser" })).body;
+    assert.equal(tf.priceRange.min, 1000);
+    assert.equal(tf.priceRange.max, 3200);
+    assert.equal(tf.priceSlabs.length, 3);
+    assert.equal(tf.priceSlabs.reduce((sum, s) => sum + s.count, 0), 3);
+    assert.equal(tf.priceHistogram.length, 12);
     assert.equal((await request(app).get("/api/products/facets").query({ bands: "500,0" })).status, 400);
     assert.equal((await request(app).get("/api/products?sort=constructor")).status, 200);
     assert.equal((await request(app).get("/api/products").query("size[$gt]=a")).status, 400);
@@ -920,6 +929,54 @@ await test("sitemap.xml serves static pages and live product URLs, rupeesInWords
     );
     assert.equal(wh.status, 200);
     assert.equal((await Order.findById(ord._id)).refund.amount, 1075);
+
+    // Optional Cloud Scheduler cron endpoint is 404 when unconfigured, 401 on bad token, 200 on valid CRON_SECRET
+    delete process.env.CRON_SECRET;
+    assert.equal((await request(app).post("/api/internal/expire-orders")).status, 404);
+    process.env.CRON_SECRET = "cron_test_secret_at_least_24_chars_ok";
+    try {
+        assert.equal((await request(app).post("/api/internal/expire-orders")).status, 401);
+        assert.equal((await request(app).post("/api/internal/expire-orders").set("Authorization", "Bearer wrong_secret")).status, 401);
+        const okCron = await request(app).post("/api/internal/expire-orders").set("Authorization", `Bearer ${process.env.CRON_SECRET}`);
+        assert.equal(okCron.status, 200);
+        assert.equal(okCron.body.ok, true);
+    } finally {
+        delete process.env.CRON_SECRET;
+    }
+
+    // Reviving a superseded/failed order with a oncePerUser coupon cannot bypass coupon limits
+    const p2 = await makeProduct({ name: "Coupon Guard Shirt", price: 1000 });
+    await Coupon.create({ code: "ONCEONLY", discountType: "percentage", discountValue: 10, oncePerUser: true, isActive: true });
+    const u2 = await makeUser();
+    const firstTry = await checkout(u2.auth, [{ productId: p2._id, size: "M", quantity: 1 }], { couponCode: "ONCEONLY" });
+    assert.equal(firstTry.status, 200);
+    // Second checkout supersedes firstTry (marking firstTry failed and releasing its coupon claim)
+    const secondTry = await checkout(u2.auth, [{ productId: p2._id, size: "M", quantity: 1 }], { couponCode: "ONCEONLY" });
+    assert.equal(secondTry.status, 200);
+    // Pay the second order (consumes ONCEONLY for u2)
+    const paidSecond = await request(app).post("/api/payment/razorpay/verify").send(pay(secondTry.body.orderId));
+    assert.equal(paidSecond.status, 200);
+    // Now attempt to pay the old superseded Razorpay order ID: must return 409, cancel & refund instead of reviving paid
+    const paidFirst = await request(app).post("/api/payment/razorpay/verify").send(pay(firstTry.body.orderId));
+    assert.equal(paidFirst.status, 409);
+    assert.match(paidFirst.body.message || "", /coupon/i);
+    const oldOrd = await Order.findOne({ razorpayOrderId: firstTry.body.orderId });
+    assert.equal(oldOrd.status, "cancelled");
+    assert.equal(oldOrd.refund?.amount, 950);
+    assert.equal((await Coupon.findOne({ code: "ONCEONLY" })).usedCount, 1);
+
+    // Oversized page query parameter is capped cleanly (no BSON skip 500)
+    const bigPage = await request(app).get("/api/products?page=999999999999999999&limit=12");
+    assert.equal(bigPage.status, 200);
+    assert.deepEqual(bigPage.body.products, []);
+
+    // razorpayCallback rejects non-string razorpay_payment_id array payloads
+    const badCb = await request(app)
+        .post("/api/payment/razorpay/callback")
+        .type("form")
+        .send("razorpay_order_id=order_x&razorpay_payment_id[]=pay_1&razorpay_signature=" + "a".repeat(64));
+    assert.equal(badCb.status, 303);
+    assert.match(badCb.headers.location || "", /\/orders\?payment=pending/);
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

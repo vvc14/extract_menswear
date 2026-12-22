@@ -4,12 +4,12 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { HiOutlineAdjustments, HiOutlineX, HiOutlineSearch, HiOutlineChevronDown } from "react-icons/hi";
 import API from "../services/api";
 import { showAlert } from "../redux/alertSlice";
-import { PRICE_BANDS, bandById } from "../utils/priceBands";
+import { formatPriceLabel, formatPriceParam, parsePriceParam } from "../utils/priceBands";
 import ProductCard from "./ProductCard";
 import FilterSidebar, { EMPTY_FILTERS } from "./FilterSidebar";
 import CategoryHeroShowcase from "./CategoryHeroShowcase";
+import RackEmptyState from "./RackEmptyState";
 import { Eagle } from "./brand/Logo";
-import Hanger from "./brand/Hanger";
 import usePageTitle, { breadcrumbLd, resolveSiteUrl } from "../hooks/usePageTitle";
 import useDialog from "../hooks/useDialog";
 import { lockBodyScroll } from "../utils/scrollLock";
@@ -54,23 +54,51 @@ function SkeletonCard() {
     );
 }
 
-// Rack URL (?size=M,L&color=Navy&price=under-500&sale=1&stock=1&sort=discount&q=linen) -> state
+const DEFAULT_RACK_STATE = { filters: EMPTY_FILTERS, sort: "newest", text: "" };
+
+const normalizeRackState = (raw) => {
+    if (!raw || typeof raw !== "object") return DEFAULT_RACK_STATE;
+    const f = raw.filters && typeof raw.filters === "object" ? raw.filters : {};
+    const parsedPrice = parsePriceParam(typeof f.price === "string" ? f.price : "");
+    return {
+        filters: {
+            ...Object.fromEntries(
+                LIST_KEYS.map((k) => [
+                    k,
+                    Array.isArray(f[k])
+                        ? [...new Set(f[k].map((s) => String(s).trim()).filter(Boolean))]
+                        : [],
+                ]),
+            ),
+            price: parsedPrice ? formatPriceParam(parsedPrice.min, parsedPrice.max) : "",
+            sale: Boolean(f.sale),
+            stock: Boolean(f.stock),
+        },
+        sort: SORTS.some((s) => s.value === raw.sort) ? raw.sort : "newest",
+        text: typeof raw.text === "string" ? raw.text.trim().slice(0, 100) : "",
+    };
+};
+
+// Incoming shared/legacy rack URL (?size=M,L&price=600-1499&sale=1&stock=1&sort=discount&q=linen) -> state
 const readUrl = (search) => {
     const q = new URLSearchParams(search);
     const list = (k) => (q.get(k) || "").split(",").map((s) => s.trim()).filter(Boolean);
-    return {
+    const rawPrice = q.get("price") || "";
+    const parsedPrice = parsePriceParam(rawPrice);
+    return normalizeRackState({
         filters: {
             ...Object.fromEntries(LIST_KEYS.map((k) => [k, list(k)])),
-            price: bandById(q.get("price"))?.id || "",
+            price: parsedPrice ? formatPriceParam(parsedPrice.min, parsedPrice.max) : "",
             sale: q.get("sale") === "1",
             stock: q.get("stock") === "1",
         },
         sort: SORTS.some((s) => s.value === q.get("sort")) ? q.get("sort") : "newest",
         text: (q.get("q") || "").slice(0, 100),
-    };
+    });
 };
 
-const writeUrl = ({ filters, sort, text }) => {
+// Canonical signature used to avoid duplicate history pushes when rack state is unchanged
+const rackStateKey = ({ filters, sort, text }) => {
     const q = new URLSearchParams();
     for (const k of LIST_KEYS) if (filters[k].length) q.set(k, filters[k].join(","));
     if (filters.price) q.set("price", filters.price);
@@ -78,18 +106,18 @@ const writeUrl = ({ filters, sort, text }) => {
     if (filters.stock) q.set("stock", "1");
     if (sort !== "newest") q.set("sort", sort);
     if (text) q.set("q", text);
-    return q.toString() ? `?${q}` : "";
+    return q.toString();
 };
 
 // State -> API query (shared by the product list and the facet counts)
 const apiQuery = (category, { filters, sort, text }) => {
     const q = new URLSearchParams({ category, sort });
     for (const k of LIST_KEYS) if (filters[k].length) q.set(k, filters[k].join(","));
-    const band = bandById(filters.price);
-    if (band) {
-        if (band.min) q.set("minPrice", band.min);
-        // Use .99 upper bound so decimal prices (e.g. ₹499.50) align with MongoDB $bucket `< 500`
-        if (band.max != null) q.set("maxPrice", band.max + 0.99);
+    const parsedPrice = parsePriceParam(filters.price);
+    if (parsedPrice) {
+        if (parsedPrice.min > 0) q.set("minPrice", parsedPrice.min);
+        // Use .99 upper bound so decimal prices (e.g. ₹599.50) align with slab/bucket boundaries
+        if (parsedPrice.max != null) q.set("maxPrice", parsedPrice.max + 0.99);
     }
     if (filters.sale) q.set("onSale", "true");
     if (filters.stock) q.set("inStock", "true");
@@ -101,8 +129,10 @@ const apiQuery = (category, { filters, sort, text }) => {
  * Shared rack page for /shirts and /trousers.
  * config: { category, path, title, plural, blurb, heroImage, other: { to, label } }
  *
- * Every filter, the sort and the search live in the URL, so a filtered rack can be shared and
- * the back button undoes a filter. Options and counts come from /products/facets (live stock).
+ * Filters, sort and rack search live in browser history state (location.state.rackState), keeping
+ * the address bar cleanly on /shirts or /trousers while preserving Back-button undo, refresh
+ * persistence, and returning from a product page. Incoming preset URLs (?sale=1, ?price=..., etc.)
+ * are absorbed into history state and immediately scrubbed from the address bar.
  */
 export default function CategoryListing({ config }) {
     const { category, path, title, plural, blurb, heroImage, other } = config;
@@ -147,11 +177,43 @@ export default function CategoryListing({ config }) {
     const pendingFocus = useRef(false);
     const requestSeq = useRef(0); // only the latest request may update the list
     const page1AbortRef = useRef(null);
-    // Arrived from a fabric link (home page): if that fabric is empty, say so and show the whole rack
-    const cameFromLink = useRef(new URLSearchParams(location.search).has("fabric"));
-
-    const state = useMemo(() => readUrl(location.search), [location.search]);
+    const state = useMemo(
+        () => (location.search ? readUrl(location.search) : normalizeRackState(location.state?.rackState)),
+        [location.search, location.state],
+    );
     const { filters, sort } = state;
+    // Arrived from a pure fabric preset link: if that fabric alone is empty, notify and show the whole rack
+    const onlyFabricActive =
+        filters.fabric.length > 0 &&
+        !filters.price &&
+        !filters.sale &&
+        !filters.stock &&
+        !filters.size.length &&
+        !filters.color.length &&
+        !filters.style.length &&
+        !state.text;
+    const isFabricLink = Boolean(
+        onlyFabricActive &&
+        (location.state?.fromFabricLink || (location.search && new URLSearchParams(location.search).has("fabric"))),
+    );
+    const fabricLabel = filters.fabric.join(", ");
+
+    // Absorb any incoming query string (popups, bookmarks, shared links) into hidden history state
+    // and scrub the address bar back to the clean /shirts or /trousers path before paint.
+    useLayoutEffect(() => {
+        if (!location.search) return;
+        const fromSearch = readUrl(location.search);
+        const hasFabric = new URLSearchParams(location.search).has("fabric");
+        const baseState = location.state && typeof location.state === "object" ? location.state : {};
+        navigate(path, {
+            replace: true,
+            state: {
+                ...baseState,
+                rackState: fromSearch,
+                fromFabricLink: Boolean(baseState.fromFabricLink || hasFabric),
+            },
+        });
+    }, [location.search, location.state, navigate, path]);
 
     // Group sibling products that share the same garment name so each card can display interactive color swatches
     const colorVariantsByName = useMemo(() => {
@@ -210,11 +272,13 @@ export default function CategoryListing({ config }) {
         };
     }, [showMobileFilter]);
 
-    // Filters push a history entry (back undoes them); typing in search replaces it
+    // Filters push a hidden history entry on the clean path (Back undoes them without exposing query params);
+    // typing in rack search replaces the current history entry.
     const go = useCallback((next, replace = false) => {
-        cameFromLink.current = false;
-        const search = writeUrl({ ...state, ...next });
-        if (search !== location.search) navigate(`${path}${search}`, { replace, state: { keepScroll: true } });
+        const nextState = normalizeRackState({ ...state, ...next });
+        if (rackStateKey(nextState) !== rackStateKey(state) || location.search) {
+            navigate(path, { replace, state: { keepScroll: true, rackState: nextState } });
+        }
     }, [state, location.search, navigate, path]);
 
     const setFilters = useCallback((f) => {
@@ -297,16 +361,15 @@ export default function CategoryListing({ config }) {
             const reqOpts = controller ? { signal: controller.signal } : undefined;
             const [{ data }, facetRes] = await Promise.all([
                 API.get(`/products?${query}&page=${pageNum}&limit=${PER_PAGE}`, reqOpts),
-                append ? Promise.resolve(null) : API.get(`/products/facets?${query}&bands=${PRICE_BANDS.map((b) => b.min).join(",")}`, reqOpts).catch(() => null),
+                append ? Promise.resolve(null) : API.get(`/products/facets?${query}`, reqOpts).catch(() => null),
             ]);
             if (seq !== requestSeq.current) return;
-            if (pageNum === 1 && cameFromLink.current && filters.fabric.length && data.total === 0) {
-                cameFromLink.current = false;
+            if (pageNum === 1 && isFabricLink && fabricLabel && data.total === 0) {
                 dispatch(showAlert({
                     title: "Fabric not available",
-                    message: `We don't have any ${filters.fabric.join(", ")} ${plural} right now. Showing all ${plural} instead.`,
+                    message: `We don't have any ${fabricLabel} ${plural} right now. Showing all ${plural} instead.`,
                 }));
-                navigate(path, { replace: true });
+                navigate(path, { replace: true, state: { rackState: DEFAULT_RACK_STATE } });
                 return;
             }
             setProducts((prev) => {
@@ -346,7 +409,7 @@ export default function CategoryListing({ config }) {
                 if (!append) setFetchTick((t) => t + 1);
             }
         }
-    }, [category, query, filters.fabric, dispatch, navigate, plural, path]);
+    }, [category, query, isFabricLink, fabricLabel, dispatch, navigate, plural, path]);
 
     useEffect(() => {
         fetchPage(1);
@@ -378,11 +441,12 @@ export default function CategoryListing({ config }) {
 
     // Removable chips for whatever is filtering the rack right now
     const drop = (k, v) => ({ ...filters, [k]: filters[k].filter((x) => x !== v) });
+    const activePriceObj = parsePriceParam(filters.price);
     const activeChips = [
         ...(state.text ? [{ key: "q", label: `"${state.text}"`, remove: () => { setSearchDraft(""); go({ text: "" }); } }] : []),
         ...(filters.sale ? [{ key: "sale", label: "On sale", remove: () => setFilters({ ...filters, sale: false }) }] : []),
         ...(filters.stock ? [{ key: "stock", label: "In stock", remove: () => setFilters({ ...filters, stock: false }) }] : []),
-        ...(filters.price ? [{ key: "price", label: bandById(filters.price).label, remove: () => setFilters({ ...filters, price: "" }) }] : []),
+        ...(activePriceObj ? [{ key: "price", label: formatPriceLabel(activePriceObj.min, activePriceObj.max), remove: () => setFilters({ ...filters, price: "" }) }] : []),
         ...filters.size.map((s) => ({ key: `size-${s}`, label: `Size ${s}`, remove: () => setFilters(drop("size", s)) })),
         ...filters.color.map((c) => ({ key: `color-${c}`, label: c, remove: () => setFilters(drop("color", c)) })),
         ...filters.fabric.map((f) => ({ key: `fabric-${f}`, label: f, remove: () => setFilters(drop("fabric", f)) })),
@@ -554,33 +618,25 @@ export default function CategoryListing({ config }) {
                                 {[...Array(8)].map((_, i) => <SkeletonCard key={i} />)}
                             </div>
                         ) : status === "error" ? (
-                            <div className="bg-slate-50 dark:bg-white/5 p-8 sm:p-12 max-w-xl">
-                                <p className="display text-[32px] text-slate-900 dark:text-white mb-3">
-                                    {isOffline() ? "You're offline" : "Rack did not load"}
-                                </p>
-                                <p className="text-[16px] text-slate-600 dark:text-slate-400 mb-6">
-                                    {isOffline()
-                                        ? "Reconnect to browse live stock and filters — we'll reload this rack automatically as soon as you're back online."
-                                        : "We could not reach the store. Check your connection and try again."}
-                                </p>
-                                <button type="button" onClick={() => fetchPage(1)} className="btn-primary">Try again</button>
-                            </div>
+                            <RackEmptyState
+                                mode="error"
+                                offline={isOffline()}
+                                plural={plural}
+                                onRetry={() => fetchPage(1)}
+                                other={other}
+                            />
                         ) : products.length === 0 ? (
-                            <div className="relative bg-slate-50 dark:bg-white/5 p-8 sm:p-12 max-w-xl">
-                                <div className="flex gap-6 mb-6 text-slate-300 dark:text-slate-600" aria-hidden="true">
-                                    <Hanger className="w-20" /><Hanger className="w-20" /><Hanger className="w-20" />
-                                </div>
-                                <p className="display text-[32px] text-slate-900 dark:text-white mb-3">Empty hangers</p>
-                                <p className="text-[16px] text-slate-600 dark:text-slate-400 mb-6">
-                                    No {plural} match these filters. Clear a filter or two, or try the other rack.
-                                </p>
-                                <div className="flex flex-wrap gap-3">
-                                    {activeChips.length > 0 && (
-                                        <button type="button" onClick={clearAll} className="btn-primary">Clear filters</button>
-                                    )}
-                                    <Link to={other.to} className="btn-outline">{other.label}</Link>
-                                </div>
-                            </div>
+                            <RackEmptyState
+                                mode="empty"
+                                plural={plural}
+                                activeChips={activeChips}
+                                onClear={clearAll}
+                                onQuickSale={() => {
+                                    setSearchDraft("");
+                                    go({ filters: { ...EMPTY_FILTERS, sale: true }, text: "" });
+                                }}
+                                other={other}
+                            />
                         ) : (
                             <>
                                 <h2 className="sr-only">{title}</h2>

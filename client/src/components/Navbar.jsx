@@ -34,7 +34,7 @@ import useShopStock, { deliveryLine } from "../hooks/useShopStock";
 import useStorefrontSettings from "../hooks/useStorefrontSettings";
 import useDialog from "../hooks/useDialog";
 import useHoverPill from "../hooks/useHoverPill";
-import { PRICE_BANDS, inr } from "../utils/priceBands";
+import { buildDynamicPriceBands, inBand, inr } from "../utils/priceBands";
 import { optimizeImageUrl, srcSetFor } from "../utils/imageSrcSet";
 import { lockBodyScroll } from "../utils/scrollLock";
 
@@ -161,6 +161,7 @@ function MegaMenuContent({ category, onNavigate }) {
                   <Link
                     key={link.name}
                     to={link.href}
+                    state={link.state}
                     onClick={onNavigate}
                     className={`rounded-full px-3 py-1.5 text-[12px] font-medium text-[#1c1a17] dark:text-[#ece8e1] transition-colors duration-300 hover:bg-[#1c1a17] hover:text-[#f7f5f0] dark:hover:bg-[#ece8e1] dark:hover:text-[#12110f] ${EASE} ${WELL}`}
                   >
@@ -295,6 +296,14 @@ export default function Navbar() {
         ),
       ].slice(0, 6);
 
+      const priceLinks = buildDynamicPriceBands(rackProducts)
+        .filter((b) => rackProducts.some((p) => inBand(p.price, b)))
+        .map((b) => ({
+          name: b.label,
+          href,
+          state: { rackState: { filters: { price: b.id } } },
+        }));
+
       return {
         id,
         name,
@@ -309,18 +318,20 @@ export default function Navbar() {
                   title: "By fabric",
                   links: fabrics.map((f) => ({
                     name: f,
-                    href: `${href}?fabric=${encodeURIComponent(f)}`,
+                    href,
+                    state: { rackState: { filters: { fabric: [f] } }, fromFabricLink: true },
                   })),
                 },
               ]
             : []),
-          {
-            title: "By price",
-            links: PRICE_BANDS.map((b) => ({
-              name: b.label,
-              href: `${href}?price=${b.id}`,
-            })),
-          },
+          ...(priceLinks.length
+            ? [
+                {
+                  title: "By price",
+                  links: priceLinks,
+                },
+              ]
+            : []),
         ],
         promo: {
           tag: `${rackProducts.length || "All"} in stock`,
@@ -687,7 +698,8 @@ export default function Navbar() {
 
                 <li>
                   <Link
-                    to="/shirts?sale=1"
+                    to="/shirts"
+                    state={{ rackState: { filters: { sale: true } } }}
                     data-pill
                     onMouseEnter={scheduleClose}
                     className="relative z-10 flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-[#1c1a17] dark:text-[#ece8e1]"
@@ -1261,7 +1273,8 @@ export default function Navbar() {
                 </p>
 
                 <Link
-                  to="/shirts?sale=1"
+                  to="/shirts"
+                  state={{ rackState: { filters: { sale: true } } }}
                   onClick={() => setMobileOpen(false)}
                   className="flex min-h-[46px] items-center justify-between rounded-[12px] px-2.5 py-2.5 text-[15px] font-semibold hover:bg-[#1c1a17]/[0.05] dark:hover:bg-[#dcd6cc]/[0.07] transition-colors"
                 >
@@ -1328,6 +1341,7 @@ export default function Navbar() {
                                     <Link
                                       key={l.name}
                                       to={l.href}
+                                      state={l.state}
                                       onClick={() => setMobileOpen(false)}
                                       className={`inline-flex min-h-[36px] items-center rounded-full border border-line/70 px-3 py-1 text-[12.5px] font-medium ${WELL}`}
                                     >
@@ -1576,7 +1590,8 @@ export default function Navbar() {
                     {searchQuery.trim() && !searchLoading && searchResults.length > 0 && (
                       <div className="mt-2 pt-2 border-t border-line/70 flex flex-wrap items-center gap-2 px-2">
                         <Link
-                          to={`/shirts?q=${encodeURIComponent(searchQuery.trim())}`}
+                          to="/shirts"
+                          state={{ rackState: { text: searchQuery.trim() } }}
                           onClick={closeSearch}
                           className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold text-[#1c1a17] dark:text-[#ece8e1] hover:bg-[#1c1a17] hover:text-[#f7f5f0] dark:hover:bg-[#ece8e1] dark:hover:text-[#12110f] transition-colors ${WELL}`}
                         >
@@ -1584,7 +1599,8 @@ export default function Navbar() {
                           <HiOutlineArrowRight className="size-3.5" aria-hidden="true" />
                         </Link>
                         <Link
-                          to={`/trousers?q=${encodeURIComponent(searchQuery.trim())}`}
+                          to="/trousers"
+                          state={{ rackState: { text: searchQuery.trim() } }}
                           onClick={closeSearch}
                           className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold text-[#1c1a17] dark:text-[#ece8e1] hover:bg-[#1c1a17] hover:text-[#f7f5f0] dark:hover:bg-[#ece8e1] dark:hover:text-[#12110f] transition-colors ${WELL}`}
                         >

@@ -98,12 +98,24 @@ export default function Login() {
     const dispatch = useDispatch();
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
-    // Where to go after signing in: only paths on this site ("profile" → "/profile"; never "//other.site")
+    // Where to go after signing in: strictly same-origin paths ("profile" → "/profile"; rejects //, \, and control chars)
     const redirect = (() => {
         const raw = (searchParams.get("redirect") || "/").trim();
+        const hasControl = [...raw].some((ch) => {
+            const c = ch.charCodeAt(0);
+            return c <= 0x1f || c === 0x7f;
+        });
+        if (!raw || hasControl || raw.includes("\\")) return "/";
         if (raw === "cart") return "/cart";
-        const path = raw.startsWith("/") ? raw : `/${raw}`;
-        return path.startsWith("//") || path.includes("\\") ? "/" : path;
+        const candidate = raw.startsWith("/") ? raw : `/${raw}`;
+        if (candidate.startsWith("//")) return "/";
+        try {
+            const parsed = new URL(candidate, window.location.origin);
+            if (parsed.origin !== window.location.origin) return "/";
+            return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+        } catch {
+            return "/";
+        }
     })();
     const { token, user } = useSelector((s) => s.auth);
 

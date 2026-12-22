@@ -677,7 +677,8 @@ export default function ProductDetail() {
                                 <div className="flex items-center justify-between mb-2.5">
                                     <p className="text-[15px] font-medium text-slate-900 dark:text-white">Pick a size</p>
                                     <Link
-                                        to={`/size-guide?tab=${product.category === "trouser" ? "trousers" : "shirts"}`}
+                                        to="/size-guide"
+                                        state={{ tab: product.category === "trouser" ? "trousers" : "shirts" }}
                                         className="min-h-[44px] inline-flex items-center text-[14px] font-bold text-primary dark:text-sign underline underline-offset-4"
                                     >
                                         Size guide
