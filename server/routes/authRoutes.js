@@ -16,6 +16,15 @@ const authLimiter = rateLimit({
     message: { message: "Too many attempts, please try again later." },
 });
 
+// Tighter per-IP limit on OTP email dispatch to prevent email bombing
+const otpSendLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: process.env.NODE_ENV === "test" ? 100 : 15,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: "Too many verification codes requested. Please try again in 15 minutes." },
+});
+
 // Failed sign-ins per account, whatever IP they come from (successful logins don't count)
 const accountLoginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -23,14 +32,14 @@ const accountLoginLimiter = rateLimit({
     skipSuccessfulRequests: true,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => `acct:${String(req.body?.email || req.body?.username || "").toLowerCase().trim() || "unknown"}`,
+    keyGenerator: (req) => `acct:${String(req.body?.email || req.body?.username || "").toLowerCase().trim().slice(0, 254) || "unknown"}`,
     message: { message: "Too many failed sign-in attempts for this account. Try again in 15 minutes or reset your password." },
 });
 
 router.post("/check-email", authLimiter, checkEmail);
-router.post("/send-otp", authLimiter, sendOtp);
+router.post("/send-otp", authLimiter, otpSendLimiter, sendOtp);
 router.post("/verify-otp", authLimiter, verifyOtp);
-router.post("/forgot-password-send-otp", authLimiter, sendForgotPasswordOtp);
+router.post("/forgot-password-send-otp", authLimiter, otpSendLimiter, sendForgotPasswordOtp);
 router.post("/forgot-password-reset", authLimiter, resetPassword);
 router.post("/google", authLimiter, googleLogin);
 router.post("/register", authLimiter, userRegister);

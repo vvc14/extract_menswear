@@ -66,9 +66,9 @@ export default function ShippingInfo() {
                                     </dd>
                                 </div>
                             </dl>
-                            <div className="flex items-center justify-between gap-4 border-t-[3px] border-line px-5 py-4 bg-sign">
-                                <span className="text-[14px] font-medium uppercase" >Delivery</span>
-                                <span className="text-[22px] font-medium tabular-nums" >
+                            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4 border-t-[3px] border-line px-4 sm:px-5 py-4 bg-sign">
+                                <span className="text-[14px] font-medium uppercase">Delivery</span>
+                                <span className="text-[18px] sm:text-[22px] font-medium tabular-nums">
                                     {stock.status === "loading" ? "..." : delivery?.free ? "₹0" : "Shown per piece"}
                                 </span>
                             </div>
@@ -80,12 +80,13 @@ export default function ShippingInfo() {
                 <section aria-labelledby="journey-heading">
                     <p className="section-label">After you pay</p>
                     <h2 id="journey-heading" className="display text-[40px] sm:text-[56px] text-slate-900 dark:text-white max-w-3xl">Three stamps on every order</h2>
-                    <div className="mt-12">
+                    <div className="mt-10 md:mt-12">
+                        <p className="md:hidden text-[12px] font-medium text-slate-500 dark:text-slate-400 mb-3">Swipe through stages →</p>
                         <div className="rail-rod" aria-hidden="true" />
                         {/* phones: the tags scroll along the rail instead of stacking off nothing */}
-                        <ol tabIndex={0} aria-labelledby="journey-heading" className="-mt-[7px] flex gap-5 overflow-x-auto snap-x snap-mandatory pb-6 pl-2 pr-6 md:grid md:grid-cols-3 md:gap-x-6 md:overflow-visible md:px-8">
+                        <ol tabIndex={0} aria-labelledby="journey-heading" className="-mt-[7px] flex gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory pb-6 pl-2 pr-6 md:grid md:grid-cols-3 md:gap-x-6 md:overflow-visible md:px-8">
                             {JOURNEY.map((s, i) => (
-                                <li key={s.stamp} className={`hang-settle w-[min(300px,80vw)] shrink-0 snap-start md:w-full md:max-w-[400px] md:mx-auto ${i === 1 ? "md:[--drop:84px]" : ""}`} style={{ animationDelay: `${i * 0.12}s` }}>
+                                <li key={s.stamp} className={`hang-settle w-[min(270px,78vw)] shrink-0 snap-start md:w-full md:max-w-[400px] md:mx-auto ${i === 1 ? "md:[--drop:84px]" : ""}`} style={{ animationDelay: `${i * 0.12}s` }}>
                                     <HangTag tone={["white", "yellow", "blue"][i]} className="swing" tagClassName="@container" style={{ "--string": "var(--drop, 40px)" }}>
                                         <p className={`text-[14px] font-medium tabular-nums ${i === 2 ? "text-white/85" : "text-ink/75"}`}>Stage {i + 1}</p>
                                         <h3 className="display text-[min(34px,13cqi)] mt-1">{s.stamp}</h3>

@@ -1,15 +1,18 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { HiOutlineX, HiOutlinePhone } from "react-icons/hi";
+import { HiOutlineX, HiOutlinePhone, HiOutlineArrowRight } from "react-icons/hi";
 import API from "../services/api";
 import { Eagle } from "../components/brand/Logo";
 import HangTag from "../components/brand/HangTag";
+import ImageWall from "../components/ImageWall";
+import AvaraButton from "../components/AvaraButton";
 import useShopStock, { deliveryLine } from "../hooks/useShopStock";
 import { PRICE_BANDS, inBand, inr } from "../utils/priceBands";
 import usePageTitle from "../hooks/usePageTitle";
 import useDialog from "../hooks/useDialog";
 import { srcSetFor } from "../utils/imageSrcSet";
+import { lockBodyScroll } from "../utils/scrollLock";
 
 // What each cloth is like. Only fabrics that are actually in stock get shown (see fabric list below).
 const FABRIC_NOTES = {
@@ -41,60 +44,108 @@ function uniqueByName(list) {
     return list.filter((p) => (seen.has(p.name) ? false : (seen.add(p.name), true)));
 }
 
-/* ─────────── Shop window: the newest pieces, sliding past on a loop ─────────── */
+/* ─────────── Shop window: interactive infinite Image Wall of the newest pieces ─────────── */
 function HeroArrivals({ status, items }) {
+    const navigate = useNavigate();
+    const [activeIdx, setActiveIdx] = useState(0);
+    const [halted, setHalted] = useState(true);
+
+    const wallItems = useMemo(
+        () =>
+            items.map((p) => {
+                const img = imageOf(p);
+                return {
+                    id: p._id,
+                    title: p.name,
+                    subtitle: inr(p.price),
+                    image: img,
+                    srcSet: srcSetFor(img),
+                };
+            }),
+        [items],
+    );
+
+    const handleItemClick = useCallback(
+        (item) => {
+            if (item?.id) navigate(`/product/${item.id}`);
+        },
+        [navigate],
+    );
+
+    const handleFocus = useCallback((idx) => {
+        setActiveIdx(idx);
+    }, []);
+
+    const handleHaltedChange = useCallback((isHalted) => {
+        setHalted(isHalted);
+    }, []);
+
     if (status === "loading") {
         return (
-            <div className="flex gap-4 overflow-hidden" role="status" aria-label="Loading new arrivals">
-                {[0, 1, 2, 3].map((i) => (
-                    <span key={i} className="w-[170px] sm:w-[200px] shrink-0 aspect-[3/4] bg-slate-100 dark:bg-white/5 animate-pulse" />
-                ))}
+            <div id="new-arrivals" className="scroll-mt-32" role="status" aria-label="Loading new arrivals">
+                <div className="mb-1.5">
+                    <p className="section-label !mb-0.5 !text-[12px]">New on the rack</p>
+                    <h2 className="display text-[30px] sm:text-[38px] text-white">Just in</h2>
+                </div>
+                <div className="h-[400px] sm:h-[440px] lg:h-[clamp(420px,calc(100dvh-225px),560px)] w-full bg-[var(--page-alt)]/50 wall-blend animate-pulse" />
             </div>
         );
     }
-    // The track holds the list twice and slides by half its width, so the loop has no seam.
-    // Speed follows the number of pieces so each one is on screen for about the same time.
+
+    const focused = items[activeIdx] || items[0];
+
     return (
         <div id="new-arrivals" className="scroll-mt-32">
-            <div className="mb-6">
-                <p className="section-label">New on the rack</p>
-                <h2 className="display text-[40px] sm:text-[56px] text-white">Just in</h2>
-            </div>
-            <div className="overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_6%,#000_94%,transparent)]">
-                <div className="marquee-track" style={{ animationDuration: `${Math.max(20, items.length * 5)}s` }}>
-                    {[0, 1].map((copy) => (
-                        <ul
-                            key={copy}
-                            className="flex shrink-0 gap-4 pr-4"
-                            aria-label={copy === 0 ? "New arrivals, scrolling" : undefined}
-                            aria-hidden={copy === 1 ? true : undefined}
-                        >
-                            {items.map((p) => (
-                                <li key={p._id} className="w-[170px] sm:w-[200px] shrink-0">
-                                    <Link
-                                        to={`/product/${p._id}`}
-                                        tabIndex={copy === 1 ? -1 : undefined}
-                                        className="group relative block"
-                                        aria-label={p.name}
-                                    >
-                                        <span className="block overflow-hidden bg-slate-100">
-                                            <img
-                                                src={imageOf(p)}
-                                                srcSet={srcSetFor(imageOf(p))}
-                                                sizes="200px"
-                                                alt=""
-                                                width="600"
-                                                height="800"
-                                                className="block w-full aspect-[3/4] object-cover object-top transition-transform duration-700 group-hover:scale-[1.03]"
-                                            />
-                                        </span>
-                                        <span className="mt-3 block text-[14px] text-white/85 truncate">{p.name}</span>
-                                    </Link>
-                                </li>
-                            ))}
-                        </ul>
-                    ))}
+            <div className="mb-1.5 flex flex-wrap items-end justify-between gap-2">
+                <div>
+                    <p className="section-label !mb-0.5 !text-[12px]">New on the rack</p>
+                    <h2 className="display text-[30px] sm:text-[38px] text-white">Just in</h2>
                 </div>
+                <p className="text-[12px] font-medium text-white/75 pb-0.5">Drag to explore · Tap any piece</p>
+            </div>
+            <ImageWall
+                items={wallItems}
+                columns={4}
+                gap={18}
+                stagger={64}
+                cardWidth={280}
+                frameRatio={3 / 4}
+                zoom={1.06}
+                mobileZoom={0.88}
+                interval={1800}
+                order="serial"
+                draggable
+                cardShadow
+                highlightFocus
+                onFocus={handleFocus}
+                onHaltedChange={handleHaltedChange}
+                onItemClick={handleItemClick}
+                className="h-[400px] sm:h-[440px] lg:h-[clamp(420px,calc(100dvh-225px),560px)] w-full bg-transparent wall-blend"
+            />
+            <div
+                className={`mt-1 min-h-[44px] flex items-center justify-between gap-4 px-1 transition-opacity duration-200 ${
+                    halted && focused ? "opacity-100" : "opacity-0 pointer-events-none"
+                }`}
+                aria-hidden={!halted || !focused || undefined}
+            >
+                {focused && (
+                    <>
+                        <Link
+                            to={`/product/${focused._id}`}
+                            tabIndex={halted ? undefined : -1}
+                            className="min-w-0 truncate py-2 text-[14px] font-medium text-white hover:underline underline-offset-4"
+                        >
+                            {focused.name}
+                        </Link>
+                        <Link
+                            to={`/product/${focused._id}`}
+                            tabIndex={halted ? undefined : -1}
+                            className="shrink-0 py-2 text-[14px] font-medium text-white tabular-nums hover:underline underline-offset-4"
+                        >
+                            {inr(focused.price)} →
+                        </Link>
+                    </>
+                )}
             </div>
         </div>
     );
@@ -108,6 +159,11 @@ export default function Home() {
     const [arrivalsState, setArrivalsState] = useState("loading"); // loading | ready | error
     const [selectedFabric, setSelectedFabric] = useState(null);
     const fabricDialogRef = useDialog(!!selectedFabric, () => setSelectedFabric(null));
+
+    useEffect(() => {
+        if (!selectedFabric) return;
+        return lockBodyScroll();
+    }, [selectedFabric]);
 
     /* Everything below is computed from the live catalogue, never typed in. */
     const live = useMemo(() => uniqueByName(stock.products.filter((p) => p.stock > 0)), [stock.products]);
@@ -136,13 +192,28 @@ export default function Home() {
         try {
             const { data } = await API.get("/products?limit=30&sort=newest&newArrivals=true");
             const unique = uniqueByName(Array.isArray(data) ? data : []);
-            // Alternate shirts and trousers so the rail shows both racks
-            const shirts = unique.filter((p) => rackOf(p) === "shirts");
-            const trousers = unique.filter((p) => rackOf(p) === "trousers");
+            let shirts = unique.filter((p) => rackOf(p) === "shirts");
+            let trousers = unique.filter((p) => rackOf(p) === "trousers");
+
+            // If one rack has no recent arrivals, pull its newest pieces so the wall always alternates shirt -> trouser
+            if (shirts.length > 0 && trousers.length === 0) {
+                const { data: tData } = await API.get("/products?category=trouser&limit=12&sort=newest").catch(() => ({ data: [] }));
+                trousers = uniqueByName(Array.isArray(tData) ? tData : []);
+            } else if (trousers.length > 0 && shirts.length === 0) {
+                const { data: sData } = await API.get("/products?category=shirt&limit=12&sort=newest").catch(() => ({ data: [] }));
+                shirts = uniqueByName(Array.isArray(sData) ? sData : []);
+            }
+
+            // Strictly alternate shirt -> trouser -> shirt -> trouser for the entire cycle
             const interleaved = [];
-            for (let i = 0; i < Math.max(shirts.length, trousers.length); i++) {
-                if (shirts[i]) interleaved.push(shirts[i]);
-                if (trousers[i]) interleaved.push(trousers[i]);
+            if (shirts.length && trousers.length) {
+                const pairs = Math.max(shirts.length, trousers.length);
+                for (let i = 0; i < pairs; i++) {
+                    interleaved.push(shirts[i % shirts.length]);
+                    interleaved.push(trousers[i % trousers.length]);
+                }
+            } else {
+                interleaved.push(...shirts, ...trousers);
             }
             setNewArrivals(interleaved);
             setArrivalsState("ready");
@@ -154,30 +225,21 @@ export default function Home() {
 
     useEffect(() => { fetchNewArrivals(); }, [fetchNewArrivals]);
 
-    // Fabrics in stock, and which racks carry each one
-    const [fabrics, setFabrics] = useState(null); // null = loading, [] = none / failed
-    // Fabrics on real products (the same counts the rack filter uses). None stocked = section hidden.
-    useEffect(() => {
-        let cancelled = false;
-        (async () => {
-            try {
-                const racks = [["shirt", "shirts"], ["trouser", "trousers"]];
-                const facets = await Promise.all(racks.map(([cat]) => API.get(`/products/facets?category=${cat}`).then(({ data }) => data)));
-                const map = new Map();
-                racks.forEach(([, rack], i) => {
-                    for (const { value } of facets[i].fabric || []) {
-                        if (rack === "trousers" && SHIRT_ONLY_FABRICS.has(value.toLowerCase())) continue;
-                        if (!map.has(value)) map.set(value, { name: value, racks: [] });
-                        map.get(value).racks.push(rack);
-                    }
-                });
-                if (!cancelled) setFabrics([...map.values()]);
-            } catch {
-                if (!cancelled) setFabrics([]);
-            }
-        })();
-        return () => { cancelled = true; };
-    }, []);
+    // Fabrics currently in stock, derived directly from the cached catalogue (avoids 2 extra facet requests).
+    const fabrics = useMemo(() => {
+        if (stock.status === "loading") return null;
+        const map = new Map();
+        for (const p of live) {
+            const value = p.fabric?.trim();
+            if (!value) continue;
+            const rack = rackOf(p);
+            if (rack === "trousers" && SHIRT_ONLY_FABRICS.has(value.toLowerCase())) continue;
+            if (!map.has(value)) map.set(value, { name: value, racks: [] });
+            const entry = map.get(value);
+            if (!entry.racks.includes(rack)) entry.racks.push(rack);
+        }
+        return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+    }, [stock.status, live]);
 
     const handleFabricClick = (fabric) => {
         if (fabric.racks.length === 1) navigate(`/${fabric.racks[0]}?fabric=${encodeURIComponent(fabric.name)}`);
@@ -193,11 +255,11 @@ export default function Home() {
             <section className="board relative overflow-hidden border-b border-line">
                 <Eagle className="pointer-events-none absolute -left-24 -bottom-24 h-[420px] w-auto text-white opacity-[0.06] lg:left-auto lg:right-[52%] lg:-bottom-32 lg:h-[560px]" />
 
-                <div className="page-wrap relative grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-start pt-10 pb-16 sm:pt-14 sm:pb-20 lg:py-20">
-                    <div className="lg:col-span-5 @container">
+                <div className="page-wrap relative grid grid-cols-1 lg:grid-cols-12 gap-8 items-start lg:items-center pt-3 pb-6 sm:pt-4 sm:pb-8 lg:pt-3 lg:pb-4">
+                    <div className="lg:col-span-5 lg:-mt-6 @container">
                         <motion.p
                             initial="hidden" animate="visible" variants={rise} custom={0}
-                            className="text-[14px] sm:text-[14px] font-medium uppercase tracking-[0.08em] text-white/85 mb-5"
+                            className="text-[13px] font-medium uppercase tracking-[0.08em] text-white/85 mb-3"
                             
                         >
                             EXTRACT Premium Wear · Hyderabad
@@ -210,21 +272,29 @@ export default function Home() {
 
                         <motion.p
                             initial="hidden" animate="visible" variants={rise} custom={3}
-                            className="mt-7 max-w-md text-[17px] sm:text-[19px] leading-relaxed text-white/90"
+                            className="mt-5 max-w-md text-[16px] sm:text-[18px] leading-relaxed text-white/90"
                         >
                             Picked off our own racks in Hyderabad and sent anywhere in India.
                             {delivery?.free && <> <strong className="text-sign font-medium">{delivery.text}.</strong></>}
                         </motion.p>
 
-                        <motion.div initial="hidden" animate="visible" variants={rise} custom={4} className="mt-9 flex flex-wrap gap-4">
-                            <Link to="/shirts" className="btn-buy text-[17px] px-8 py-4">Shop shirts</Link>
-                            <Link
+                        <motion.div initial="hidden" animate="visible" variants={rise} custom={4} className="mt-7 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-3 sm:gap-4">
+                            <AvaraButton
+                                to="/shirts"
+                                variant="spin-border-dark"
+                                spinDirection="cw"
+                                className="w-full sm:w-[196px] text-[14px] sm:text-[15px]"
+                            >
+                                Shop shirts
+                            </AvaraButton>
+                            <AvaraButton
                                 to="/trousers"
-                                className="inline-flex items-center justify-center min-h-[44px] px-8 py-4 text-[17px] font-medium text-white border border-white hover:bg-white hover:text-ink transition-colors"
-                                
+                                variant="spin-border"
+                                spinDirection="ccw"
+                                className="w-full sm:w-[196px] text-[14px] sm:text-[15px]"
                             >
                                 Shop trousers
-                            </Link>
+                            </AvaraButton>
                         </motion.div>
                     </div>
 
@@ -255,31 +325,44 @@ export default function Home() {
                         <div className="lg:col-span-8">
                             <div className="rail-rod" aria-hidden="true" />
                             {/* phones: tags hang side by side and scroll along the rod; wider screens: all three in a row */}
-                            <ul className="-mt-[7px] flex gap-5 overflow-x-auto snap-x snap-mandatory pb-6 pr-6 pl-2 min-[560px]:grid min-[560px]:grid-cols-3 min-[560px]:overflow-visible min-[560px]:pb-2 sm:px-6" aria-label="Price bands">
+                            <ul className="-mt-[7px] flex gap-5 overflow-x-auto snap-x snap-mandatory pb-6 pr-6 pl-2 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-2 sm:px-4 lg:px-2 xl:px-6" aria-label="Price bands">
                                 {bands.map((band, i) => {
                                     const tone = ["yellow", "white", "blue"][i % 3];
                                     const onBlue = tone === "blue";
                                     return (
-                                        <li key={band.id} className={`hang-settle w-[min(240px,72vw)] shrink-0 snap-start min-[560px]:w-auto ${i === 1 ? "min-[560px]:[--drop:80px]" : i === 2 ? "min-[560px]:[--drop:56px]" : ""}`} style={{ animationDelay: `${i * 0.12}s` }}>
-                                            <HangTag tone={tone} className="swing" tagClassName="@container" style={{ "--string": "var(--drop, 40px)" }}>
+                                        <li key={band.id} className={`hang-settle w-[min(240px,72vw)] shrink-0 snap-start sm:w-auto ${i === 1 ? "sm:[--drop:80px]" : i === 2 ? "sm:[--drop:56px]" : ""}`} style={{ animationDelay: `${i * 0.12}s` }}>
+                                            <HangTag tone={tone} className="swing" tagClassName="@container lg:!px-3.5 xl:!px-5" style={{ "--string": "var(--drop, 40px)" }}>
                                                 <p className="text-[14px] font-medium uppercase tracking-[0.06em] opacity-80" >
                                                     {band.count} {band.count === 1 ? "piece" : "pieces"}
                                                 </p>
                                                 <h3 className="display text-[min(34px,19cqi)] sm:text-[min(38px,19cqi)] leading-[0.95] mt-1">{band.label}</h3>
                                                 <p className={`mt-2 text-[14px] font-semibold ${onBlue ? "text-white/90" : "text-ink/80"}`}>From {inr(band.from)}</p>
-                                                <div className="mt-5 flex flex-col gap-2">
+                                                <div className="mt-5 flex flex-col gap-2.5">
                                                     {band.racks.map(({ rack, count }) => (
-                                                        <Link
+                                                        <AvaraButton
                                                             key={rack}
                                                             to={`/${rack}?price=${band.id}`}
-                                                            className={`flex items-center justify-between min-h-[44px] px-3 border text-[15px] font-medium transition-colors ${onBlue
-                                                                ? "border-white text-white hover:bg-white hover:text-primary"
-                                                                : "border-line text-ink hover:bg-ink hover:text-sign"}`}
-                                                            
+                                                            variant="slide-bg"
+                                                            inverted={onBlue}
+                                                            className="!px-3.5 lg:!px-2.5 xl:!px-4 text-[13px] xl:text-[14px]"
                                                         >
-                                                            <span className="capitalize">{rack}</span>
-                                                            <span className="tabular-nums">{count}</span>
-                                                        </Link>
+                                                            <span className="capitalize truncate">{rack}</span>
+                                                            <span className="inline-flex items-center gap-1.5 xl:gap-2 shrink-0">
+                                                                <span
+                                                                    className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[12px] font-bold tabular-nums transition-colors duration-400 ${
+                                                                        onBlue
+                                                                            ? "bg-[#f7f5f0]/15 group-hover:bg-[#1c1a17]/12"
+                                                                            : "bg-[#1c1a17]/[0.07] group-hover:bg-[#f7f5f0]/18"
+                                                                    }`}
+                                                                >
+                                                                    {count}
+                                                                </span>
+                                                                <HiOutlineArrowRight
+                                                                    className="size-3.5 opacity-60 transition-[transform,opacity] duration-300 group-hover:translate-x-0.5 group-hover:opacity-100"
+                                                                    aria-hidden="true"
+                                                                />
+                                                            </span>
+                                                        </AvaraButton>
                                                     ))}
                                                 </div>
                                             </HangTag>
@@ -345,18 +428,19 @@ export default function Home() {
 
                             {restCuts.length > 0 && (
                                 <ol className="lg:col-span-5 flex flex-col gap-4">
-                                    {restCuts.map((p, i) => (
+                                    {restCuts.map((p) => (
                                         <li key={p._id}>
-                                            <Link to={`/product/${p._id}`} className={`group flex items-center gap-4 bg-white text-ink border border-line p-3 pr-4 transition-colors `}>
-                                                <img src={imageOf(p)} srcSet={srcSetFor(imageOf(p))} sizes="72px" alt="" width="120" height="160" loading="lazy" className="w-[72px] h-[96px] object-cover object-top border border-line shrink-0" />
+                                            <Link to={`/product/${p._id}`} className="group flex items-center gap-3 sm:gap-4 bg-white text-ink border border-line p-3 sm:pr-4 transition-colors">
+                                                <img src={imageOf(p)} srcSet={srcSetFor(imageOf(p))} sizes="72px" alt="" width="120" height="160" loading="lazy" className="w-16 h-[86px] sm:w-[72px] sm:h-[96px] object-cover object-top border border-line shrink-0" />
                                                 <div className="min-w-0 flex-1">
-                                                    <p className="text-[15px] font-bold leading-snug line-clamp-2" >{p.name}</p>
-                                                    <p className="mt-2 flex flex-wrap items-baseline gap-2">
-                                                        <span className="price-tag text-[16px]">{inr(p.price)}</span>
-                                                        <span className="text-[14px] text-[#4a4a4a] line-through">{inr(p.originalPrice)}</span>
-                                                    </p>
+                                                    <p className="text-[14px] sm:text-[15px] font-bold leading-snug line-clamp-2">{p.name}</p>
+                                                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                                                        <span className="price-tag text-[15px] sm:text-[16px]">{inr(p.price)}</span>
+                                                        <span className="text-[13px] sm:text-[14px] text-[#4a4a4a] line-through">{inr(p.originalPrice)}</span>
+                                                        <span className="stamp text-[12px] sm:hidden">{p.discount}% off</span>
+                                                    </div>
                                                 </div>
-                                                <span className="stamp text-[14px] shrink-0">{p.discount}% off</span>
+                                                <span className="stamp text-[14px] shrink-0 hidden sm:inline-block">{p.discount}% off</span>
                                             </Link>
                                         </li>
                                     ))}
@@ -430,19 +514,19 @@ export default function Home() {
                         </p>
                     </div>
                     <div className="lg:col-span-6 lg:justify-self-end w-full max-w-[520px]">
-                        <div className="bolted board border border-line px-6 pt-8 pb-6 sm:px-8">
-                            <div className="flex items-center gap-3">
-                                <Eagle className="w-12 h-auto text-white shrink-0" />
-                                <div className="leading-none">
-                                    <p className="logo-word text-[30px]">EXTRACT</p>
-                                    <p className="logo-tag text-[10px]">WHOLESALE &amp; RETAIL</p>
+                        <div className="bolted board border border-line px-5 pt-7 pb-5 sm:px-8 sm:pt-8 sm:pb-6">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <Eagle className="w-10 sm:w-12 h-auto text-white shrink-0" />
+                                <div className="leading-none min-w-0">
+                                    <p className="logo-word text-[24px] sm:text-[30px]">EXTRACT</p>
+                                    <p className="logo-tag text-[9px] sm:text-[10px]">WHOLESALE &amp; RETAIL</p>
                                 </div>
                             </div>
-                            <ul className="mt-6 grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
+                            <ul className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 {PHONES.map((p) => (
                                     <li key={p}>
-                                        <a href={`tel:+91${p}`} className="flex items-center justify-center gap-2 min-h-[52px] px-4 bg-sign text-ink border border-line text-[19px] font-medium tabular-nums transition-transform" >
-                                            <HiOutlinePhone className="w-5 h-5" aria-hidden="true" />
+                                        <a href={`tel:+91${p}`} className="flex items-center justify-center gap-2 min-h-[52px] px-4 bg-sign text-ink border border-line text-[17px] sm:text-[18px] whitespace-nowrap font-medium tabular-nums transition-transform">
+                                            <HiOutlinePhone className="w-5 h-5 shrink-0" aria-hidden="true" />
                                             {p.slice(0, 5)} {p.slice(5)}
                                         </a>
                                     </li>
@@ -472,25 +556,25 @@ export default function Home() {
                             aria-modal="true"
                             aria-labelledby="fabric-dialog-title"
                             onClick={(e) => e.stopPropagation()}
-                            className="relative w-full max-w-md bg-white dark:bg-slate-900 shadow-2xl"
+                            className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain bg-white dark:bg-slate-900 border border-line shadow-2xl"
                         >
-                            <div className="board border-b border-line px-6 py-5 pr-16">
-                                <h3 id="fabric-dialog-title" className="display text-[34px] sign-type">{selectedFabric}</h3>
+                            <div className="board relative border-b border-line px-6 py-5 pr-16">
+                                <h3 id="fabric-dialog-title" className="display text-[32px] sm:text-[34px] sign-type">{selectedFabric}</h3>
                                 <p className="mt-2 text-[15px] text-white/90">We stock {selectedFabric.toLowerCase()} in both racks. Which one?</p>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedFabric(null)}
+                                    className="absolute top-3 right-3 w-11 h-11 flex items-center justify-center text-white hover:bg-white/10"
+                                    aria-label="Close"
+                                >
+                                    <HiOutlineX className="w-6 h-6" aria-hidden="true" />
+                                </button>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setSelectedFabric(null)}
-                                className="absolute top-3 right-3 w-11 h-11 flex items-center justify-center text-white hover:bg-white/10"
-                                aria-label="Close"
-                            >
-                                <HiOutlineX className="w-6 h-6" aria-hidden="true" />
-                            </button>
-                            <div className="grid grid-cols-2 gap-4 p-6">
-                                <Link to={`/shirts?fabric=${selectedFabric}`} onClick={() => setSelectedFabric(null)} className="btn-buy">
+                            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3 sm:gap-4 p-5 sm:p-6">
+                                <Link to={`/shirts?fabric=${encodeURIComponent(selectedFabric)}`} onClick={() => setSelectedFabric(null)} className="btn-buy !px-3">
                                     Shirts
                                 </Link>
-                                <Link to={`/trousers?fabric=${selectedFabric}`} onClick={() => setSelectedFabric(null)} className="btn-outline">
+                                <Link to={`/trousers?fabric=${encodeURIComponent(selectedFabric)}`} onClick={() => setSelectedFabric(null)} className="btn-outline !px-3">
                                     Trousers
                                 </Link>
                             </div>

@@ -1,2 +1,6 @@
 // Secret admin path — loaded from env so it's not hardcoded or guessable
-export const ADMIN_PATH = import.meta.env.VITE_ADMIN_PATH || "store-mgmt-x9k2";
+const rawAdminPath = String(import.meta.env.VITE_ADMIN_PATH || "store-mgmt-x9k2")
+  .trim()
+  .replace(/^\/+|\/+$/g, "");
+
+export const ADMIN_PATH = rawAdminPath || "store-mgmt-x9k2";

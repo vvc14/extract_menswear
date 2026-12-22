@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
-import { fetchWishlist, syncWishlistToDB, removeFromWishlist } from "../redux/wishlistSlice";
+import { fetchWishlist, syncWishlistToDB } from "../redux/wishlistSlice";
 
 const wishlistSignature = (items) => items.map((i) => i._id).sort().join(",");
 
@@ -10,7 +10,6 @@ export default function useWishlistSync() {
     const user = useSelector((s) => s.auth.user);
     const items = useSelector((s) => s.wishlist.items);
     const synced = useSelector((s) => s.wishlist.synced);
-    const cartItems = useSelector((s) => s.cart.items);
     const prevUser = useRef(null);
     const syncTimeout = useRef(null);
     const lastSaved = useRef(null);
@@ -23,17 +22,6 @@ export default function useWishlistSync() {
         }
         prevUser.current = user?.id || null;
     }, [user, dispatch]);
-
-    // If a product is in cart, remove it from the wishlist automatically
-    useEffect(() => {
-        if (items.length === 0 || cartItems.length === 0) return;
-        items.forEach((item) => {
-            const inCart = cartItems.some((c) => c._id === item._id);
-            if (inCart) {
-                dispatch(removeFromWishlist(item._id));
-            }
-        });
-    }, [items, cartItems, dispatch]);
 
     const signature = wishlistSignature(items);
 
@@ -48,8 +36,11 @@ export default function useWishlistSync() {
 
         if (syncTimeout.current) clearTimeout(syncTimeout.current);
         syncTimeout.current = setTimeout(() => {
-            lastSaved.current = signature;
-            dispatch(syncWishlistToDB());
+            const targetSignature = signature;
+            dispatch(syncWishlistToDB())
+                .unwrap()
+                .then(() => { lastSaved.current = targetSignature; })
+                .catch(() => { /* keep previous lastSaved so next change retries */ });
         }, 500);
 
         return () => { if (syncTimeout.current) clearTimeout(syncTimeout.current); };

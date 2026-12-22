@@ -22,4 +22,6 @@ const cartSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
+cartSchema.index({ "items.productId": 1 });
+
 export default mongoose.model("Cart", cartSchema);

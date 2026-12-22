@@ -85,25 +85,41 @@ function isDisposableDomain(domain) {
  * Verify domain has valid MX (mail exchange) records via DNS lookup.
  * This confirms the domain can actually receive email.
  */
-// Short timeouts so a slow DNS server can't stall sign-up
+// Short timeouts + 10-minute bounded cache so slow DNS lookups never stall repeated sign-ups
 const resolver = new dns.Resolver({ timeout: 4000, tries: 2 });
+const mxCache = new Map();
+const MX_TTL_MS = 10 * 60 * 1000;
+const MX_MAX_ENTRIES = 1000;
 
 async function hasMxRecords(domain) {
+    const cached = mxCache.get(domain);
+    if (cached && Date.now() < cached.expiresAt) return cached.ok;
+
+    const remember = (ok) => {
+        if (mxCache.size >= MX_MAX_ENTRIES && !mxCache.has(domain)) {
+            const oldest = mxCache.keys().next().value;
+            if (oldest !== undefined) mxCache.delete(oldest);
+        }
+        mxCache.set(domain, { ok, expiresAt: Date.now() + MX_TTL_MS });
+        return ok;
+    };
+
     try {
         const records = await resolver.resolveMx(domain);
-        if (records && records.length > 0) return true;
+        if (records && records.length > 0) return remember(true);
     } catch (err) {
         // The domain definitely doesn't exist
-        if (err.code === "ENOTFOUND") return false;
-        // Any other DNS problem (timeout, server failure) is ours, not the customer's: don't block sign-up
+        if (err.code === "ENOTFOUND") return remember(false);
+        // Any other DNS problem (timeout, server failure) is ours, not the customer's: don't cache transient failures
         if (err.code !== "ENODATA") return true;
     }
     // No MX record: mail can still be delivered to the domain's address record (RFC 5321 implicit MX)
     try {
         const a = await resolver.resolve4(domain);
-        return a.length > 0;
+        return remember(a.length > 0);
     } catch (err) {
-        return !["ENOTFOUND", "ENODATA"].includes(err.code);
+        if (["ENOTFOUND", "ENODATA"].includes(err.code)) return remember(false);
+        return true;
     }
 }
 

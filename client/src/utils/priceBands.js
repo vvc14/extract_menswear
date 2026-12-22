@@ -10,4 +10,7 @@ export const bandById = (id) => PRICE_BANDS.find((b) => b.id === id) || null;
 
 export const inBand = (price, band) => price >= band.min && (band.max == null || price <= band.max);
 
-export const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
+export const inr = (n) => {
+    const num = Number(n);
+    return `₹${(Number.isFinite(num) ? num : 0).toLocaleString("en-IN")}`;
+};

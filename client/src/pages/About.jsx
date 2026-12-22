@@ -13,14 +13,14 @@ const fmt = (p) => `${p.slice(0, 5)} ${p.slice(5)}`;
 function ShopSign() {
     return (
         <figure aria-label="The EXTRACT shop sign" className="bolted board border border-line overflow-hidden">
-            <div className="grid grid-cols-[auto_1fr] items-center gap-4 sm:gap-8 px-5 pt-9 pb-6 sm:px-10 sm:pt-12 sm:pb-8">
-                <Eagle className="w-[72px] sm:w-[150px] lg:w-[190px] h-auto text-white" />
+            <div className="grid grid-cols-[auto_1fr] items-center gap-3.5 sm:gap-8 px-4 pt-8 pb-6 sm:px-10 sm:pt-12 sm:pb-8">
+                <Eagle className="w-[56px] min-[360px]:w-[72px] sm:w-[150px] lg:w-[190px] h-auto text-white shrink-0" />
                 <div className="min-w-0 @container">
                     <p className="logo-word text-[min(44px,11.5cqi)] min-[400px]:text-[min(54px,11.5cqi)] sm:text-[min(96px,11.5cqi)] lg:text-[min(128px,11.5cqi)] leading-[0.9]">EXTRACT</p>
-                    <p className="mt-2 sm:mt-3 text-[14px] sm:text-[20px] lg:text-[24px] font-medium uppercase tracking-[0.14em] text-white" >
+                    <p className="mt-2 sm:mt-3 text-[13px] sm:text-[20px] lg:text-[24px] font-medium uppercase tracking-[0.14em] text-white">
                         Premium Wear
                     </p>
-                    <p className="mt-1 text-[14px] sm:text-[15px] lg:text-[17px] font-medium uppercase tracking-[0.3em] text-sign" >
+                    <p className="mt-1 text-[12px] sm:text-[15px] lg:text-[17px] font-medium uppercase tracking-[0.16em] sm:tracking-[0.3em] text-sign">
                         Wholesale &amp; retail
                     </p>
                 </div>
@@ -107,7 +107,7 @@ export default function About() {
                             No small print. Each line links to the page that explains it.
                         </p>
                     </div>
-                    <div className="lg:col-span-6 lg:col-start-7 max-w-[480px] w-full">
+                    <div className="lg:col-span-6 lg:col-start-7 max-w-[480px] w-full mx-auto lg:mx-0">
                         <Receipt>
                             <ReceiptHead sub="Online order: what's included" />
                             <ReceiptRule />

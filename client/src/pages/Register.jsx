@@ -6,5 +6,5 @@ export default function Register() {
     usePageTitle("Create account");
     const [searchParams] = useSearchParams();
     const redirect = searchParams.get("redirect") || "/";
-    return <Navigate to={`/login${redirect !== "/" ? `?redirect=${redirect}` : ""}`} replace />;
+    return <Navigate to={`/login${redirect !== "/" ? `?redirect=${encodeURIComponent(redirect)}` : ""}`} replace />;
 }
