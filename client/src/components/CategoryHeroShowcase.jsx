@@ -47,7 +47,7 @@ function FanCard({ item, slot, isFront, intro, onSelect }) {
         : { ...rest, x: `${slot * FAN_REACH}%`, scale: 0.72, opacity: 0 };
 
     const cardBody = (
-        <div className="relative size-full overflow-hidden rounded-[20px] isolate bg-[#f7f5f0]/88 dark:bg-[#1a1916]/82 backdrop-blur-xl">
+        <div className="relative size-full overflow-hidden rounded-[20px] isolate bg-[#f7f5f0]/88 dark:bg-[#292724]/86 backdrop-blur-xl">
             <img
                 src={item.image}
                 srcSet={item.srcSet}
@@ -58,9 +58,9 @@ function FanCard({ item, slot, isFront, intro, onSelect }) {
                 className="size-full object-cover object-center mix-blend-multiply dark:mix-blend-normal transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/fancard:scale-[1.04]"
             />
             {isFront && (
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#f7f5f0]/95 via-[#f7f5f0]/78 to-transparent dark:from-[#12110f]/95 dark:via-[#12110f]/78 dark:to-transparent pt-7 pb-2.5 px-3">
-                    <div className="rounded-[12px] bg-[#f7f5f0]/60 dark:bg-[#12110f]/55 backdrop-blur-md px-2.5 py-1.5 ring-1 ring-[#1c1a17]/[0.08] dark:ring-[#ece8e1]/[0.12]">
-                        <p className="truncate text-[12px] font-semibold leading-tight text-[#1c1a17] dark:text-[#ece8e1]">
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#f7f5f0]/95 via-[#f7f5f0]/78 to-transparent dark:from-[#22211f]/95 dark:via-[#22211f]/78 dark:to-transparent pt-7 pb-2.5 px-3">
+                    <div className="rounded-[12px] bg-[#f7f5f0]/60 dark:bg-[#22211f]/60 backdrop-blur-md px-2.5 py-1.5 ring-1 ring-[#1c1a17]/[0.08] dark:ring-[#dcd6cc]/[0.14]">
+                        <p className="truncate text-[12px] font-semibold leading-tight text-[#1c1a17] dark:text-[#dcd6cc]">
                             {item.title}
                         </p>
                         <div className="mt-0.5 flex items-center justify-between gap-2">
@@ -79,7 +79,7 @@ function FanCard({ item, slot, isFront, intro, onSelect }) {
             {!isFront && (
                 <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-[#f7f5f0]/24 dark:bg-[#12110f]/32 transition-opacity duration-300 group-hover/fancard:opacity-0"
+                    className="pointer-events-none absolute inset-0 bg-[#f7f5f0]/24 dark:bg-[#22211f]/32 transition-opacity duration-300 group-hover/fancard:opacity-0"
                 />
             )}
         </div>
@@ -243,7 +243,7 @@ export default function CategoryHeroShowcase({ category, title, fallbackImage })
     if (total === 0) {
         if (!fallbackImage) return null;
         return (
-            <div className="w-[210px] lg:w-[230px] aspect-[3/4] isolate overflow-hidden rounded-[20px] bg-[#f7f5f0]/88 dark:bg-[#1a1916]/82 backdrop-blur-xl ring-1 ring-[#1c1a17]/[0.09] dark:ring-[#ece8e1]/[0.13] shadow-[0_18px_38px_-22px_rgba(28,26,23,0.22)]">
+            <div className="w-[210px] lg:w-[230px] aspect-[3/4] isolate overflow-hidden rounded-[20px] bg-[#f7f5f0]/88 dark:bg-[#292724]/86 backdrop-blur-xl ring-1 ring-[#1c1a17]/[0.09] dark:ring-[#dcd6cc]/[0.14] shadow-[0_18px_38px_-22px_rgba(28,26,23,0.22)]">
                 <img
                     src={fallbackImage}
                     alt=""

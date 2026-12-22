@@ -346,7 +346,7 @@ export default function Login() {
                 </div>
 
                 {/* Card */}
-                <div className="border border-line bg-ink p-5 sm:p-9">
+                <div className="border border-line bg-ink dark:bg-[var(--surface)] p-5 sm:p-9">
                     <AnimatePresence mode="wait">
                         {/* ──────── STEP 1: EMAIL ──────── */}
                         {step === STEP_EMAIL && (

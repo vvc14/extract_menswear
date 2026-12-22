@@ -5,7 +5,6 @@ import {
     getOrderById,
     downloadInvoice,
     requestReturn,
-    requestExchange,
     getAllOrders,
     getOrderStats,
     updateOrderStatus,
@@ -27,6 +26,5 @@ router.get("/:id", userAuth, getOrderById);
 router.get("/:id/invoice", userAuth, downloadInvoice);
 router.post("/:id/cancel", userAuth, cancelOrder);
 router.post("/:id/return", userAuth, requestReturn);
-router.post("/:id/exchange", userAuth, requestExchange);
 
 export default router;

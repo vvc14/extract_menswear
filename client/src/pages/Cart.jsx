@@ -16,6 +16,7 @@ import Receipt, { ReceiptHead, ReceiptLine, ReceiptRule } from "../components/br
 import Hanger from "../components/brand/Hanger";
 import { motion, AnimatePresence } from "framer-motion";
 import { useConfirm } from "../context/ConfirmContext";
+import { suppressBackToTop } from "../components/BackToTop";
 import usePageTitle from "../hooks/usePageTitle";
 import { srcSetFor } from "../utils/imageSrcSet";
 
@@ -121,6 +122,11 @@ export default function Cart() {
     // Inline Add Address Form state
     const [showForm, setShowForm] = useState(false);
     const [savingAddress, setSavingAddress] = useState(false);
+
+    useEffect(() => {
+        if (!showForm) return;
+        return suppressBackToTop();
+    }, [showForm]);
     const [addressForm, setAddressForm] = useState({
         name: "",
         phone: "",
@@ -469,7 +475,7 @@ export default function Cart() {
 
     if (items.length === 0) {
         return (
-            <main id="main-content" className="bg-slate-50 dark:bg-[#121212] min-h-[70dvh]">
+            <main id="main-content" className="bg-slate-50 dark:bg-[var(--page)] min-h-[70dvh]">
                 <div className="page-wrap py-20 sm:py-28 flex flex-col items-center text-center">
                     {/* an empty rail: the bag is the customer's own rack */}
                     <div className="hang-rail w-full max-w-md text-slate-400 dark:text-slate-500" aria-hidden="true">

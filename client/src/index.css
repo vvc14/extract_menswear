@@ -40,23 +40,23 @@
 
 .dark {
   color-scheme: dark;
-  --page: #12110f;
-  --page-alt: #1a1916;
-  --surface: #1f1d1a;
-  --line: #2c2925;
-  --line-strong: #ece8e1;
-  --control: #7a746c;
-  --yellow: #ece8e1;
-  --yellow-press: #d6d1c8;
+  --page: #22211f;
+  --page-alt: #292724;
+  --surface: #302e2a;
+  --line: #413e39;
+  --line-strong: #bdb6aa;
+  --control: #847e75;
+  --yellow: #dcd6cc;
+  --yellow-press: #c7c0b5;
 
-  --accent: #ece8e1;
-  --accent-strong: #ffffff;
-  --accent-soft: rgba(236, 232, 225, 0.08);
-  --focus: #ece8e1;
+  --accent: #dcd6cc;
+  --accent-strong: #e8e2d8;
+  --accent-soft: rgba(220, 214, 204, 0.08);
+  --focus: #dcd6cc;
 
-  --btn-bg: #ece8e1;
-  --btn-fg: #12110f;
-  --btn-hover: #ffffff;
+  --btn-bg: #dcd6cc;
+  --btn-fg: #22211f;
+  --btn-hover: #e8e2d8;
 }
 
 @theme {
@@ -120,18 +120,20 @@
   --shadow-2xl: 0 24px 60px rgb(28 26 23 / 0.12);
 }
 
-/* Dark theme: warm greys that reach 7:1 (easy reading for older eyes) on the night background */
+/* Dark theme: warm matte charcoal surfaces & softened linen ink (comfortable contrast without pitch-black glare) */
 .dark {
-  --color-emerald: #ece8e1;
-  --color-slate-200: #d9d4cb;
-  --color-slate-300: #cac4ba;
-  --color-slate-400: #c2bdb4;
-  --color-slate-500: #b8b2a8;
-  --color-rose-400: #ff8f86;
-  --color-slate-700: #34312c;
-  --color-slate-800: #24221e;
-  --color-slate-900: #1a1916;
-  --color-slate-950: #12110f;
+  --color-night: #22211f;
+  --color-sign: #dfd9cf;
+  --color-emerald: #dcd6cc;
+  --color-slate-200: #ccc6bc;
+  --color-slate-300: #beb8ae;
+  --color-slate-400: #aea89e;
+  --color-slate-500: #a29c92;
+  --color-rose-400: #f08a82;
+  --color-slate-700: #47433e;
+  --color-slate-800: #35332f;
+  --color-slate-900: #292724;
+  --color-slate-950: #22211f;
 }
 
 /* ─── Base ─── */
@@ -176,7 +178,7 @@ body {
 }
 
 .dark body {
-  color: #ece8e1;
+  color: #dcd6cc;
 }
 
 /* Headings are set in the serif: the voice of a tailor's label, not a shop sign */
@@ -209,7 +211,7 @@ body {
 }
 
 html.dark ::-webkit-scrollbar-thumb {
-  background: #3a3a3a;
+  background: #4c4842;
 }
 
 .filter-scroll {
@@ -631,7 +633,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .dark .board {
-  background-color: #12110f;
+  background-color: #22211f;
+  color: #dcd6cc;
 }
 
 /* ─── Skip Link ─── */
@@ -966,4 +969,12 @@ textarea::placeholder {
 
 :is(input, select, textarea):is(.border-line, .border-control):focus {
   border-color: var(--focus);
+}
+
+/* Soften pure-white text glare in dark mode without tinting white photo backdrops or overriding hover states */
+@layer utilities {
+  :where(.dark) .dark\:text-white,
+  :where(.dark .board) .text-white {
+    color: #e0dbd2;
+  }
 }

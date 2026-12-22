@@ -385,7 +385,7 @@ export default function ProductDetail() {
                                             <span className="stamp text-[13px] rounded-full !px-3 !py-1">{discount}% off</span>
                                         )}
                                         {product.stock <= 5 && product.stock > 0 && (
-                                            <span className="self-start rounded-full bg-[#ffffff]/95 dark:bg-[#1f1d1a]/95 text-[#9c2a21] dark:text-[#ff8f86] border border-[#9c2a21]/40 text-[12px] font-medium uppercase tracking-[0.06em] px-3 py-1 backdrop-blur-sm">
+                                            <span className="self-start rounded-full bg-[#ffffff]/95 dark:bg-[#302e2a]/95 text-[#9c2a21] dark:text-[#f08a82] border border-[#9c2a21]/40 text-[12px] font-medium uppercase tracking-[0.06em] px-3 py-1 backdrop-blur-sm">
                                                 Only {product.stock} left
                                             </span>
                                         )}
@@ -399,7 +399,7 @@ export default function ProductDetail() {
                             <div
                                 role="group"
                                 aria-label="Image viewer style"
-                                className="flex flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-1 rounded-[18px] bg-[#f2efe8] dark:bg-[#1a1916] p-1 border border-[#e6e1d7] dark:border-[#2c2925]"
+                                className="flex flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-1 rounded-[18px] bg-[#f2efe8] dark:bg-[#292724] p-1 border border-[#e6e1d7] dark:border-[#413e39]"
                             >
                                 {IMAGE_VIEWER_VARIANTS.map((v) => {
                                     const selected = viewerMode === v.id;
@@ -412,8 +412,8 @@ export default function ProductDetail() {
                                             aria-pressed={selected}
                                             className={`flex-1 shrink-0 min-h-[42px] sm:min-h-[38px] px-3 py-1.5 rounded-full text-[12px] font-medium tracking-[0.02em] transition-all cursor-pointer whitespace-nowrap ${
                                                 selected
-                                                    ? "bg-[#1c1a17] text-[#f7f5f0] dark:bg-[#ece8e1] dark:text-[#12110f] shadow-[0_2px_8px_rgba(28,26,23,0.16)]"
-                                                    : "text-[#45413b] dark:text-[#c2bdb4] hover:text-[#1c1a17] dark:hover:text-[#ffffff] hover:bg-[#ffffff]/70 dark:hover:bg-[#24221e]"
+                                                    ? "bg-[#1c1a17] text-[#f7f5f0] dark:bg-[#dcd6cc] dark:text-[#22211f] shadow-[0_2px_8px_rgba(28,26,23,0.16)]"
+                                                    : "text-[#45413b] dark:text-[#beb8ae] hover:text-[#1c1a17] dark:hover:text-[#e0dbd2] hover:bg-[#ffffff]/70 dark:hover:bg-[#35332f]"
                                             }`}
                                         >
                                             {v.label}
@@ -620,7 +620,7 @@ export default function ProductDetail() {
                             <dl className="mt-2 divide-y divide-line">
                                 {[
                                     { icon: HiOutlineTruck, label: "Delivery", value: Number(product.shippingCost) > 0 ? `₹${Number(product.shippingCost).toLocaleString("en-IN")} per piece` : "Free on this piece", to: "/shipping" },
-                                    { icon: HiOutlineRefresh, label: "Returns", value: "7 days from delivery, return or swap the size", to: "/returns" },
+                                    { icon: HiOutlineRefresh, label: "Returns", value: "7 days from delivery for returns", to: "/returns" },
                                     { icon: HiOutlineShieldCheck, label: "Sold by", value: "EXTRACT Premium Wear, Hyderabad", to: "/about" },
                                 ].map((row) => (
                                     <div key={row.label} className="flex items-start gap-3 py-3">

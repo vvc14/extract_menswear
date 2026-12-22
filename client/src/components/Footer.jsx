@@ -101,7 +101,7 @@ export default function Footer() {
                 </div>
             </div>
 
-            <div className="border-t border-line bg-ink text-white/75">
+            <div className="border-t border-line bg-ink dark:bg-[#1c1b19] text-white/75">
                 <div className="page-wrap py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pr-16 flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between text-[14px]">
                     <p>© {new Date().getFullYear()} EXTRACT Premium Wear, Hyderabad</p>
                     <p className="tabular-nums">GSTIN {GSTIN}</p>

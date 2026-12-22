@@ -32,7 +32,8 @@ const DEFAULT_SETTINGS = {
 let cache = null; // { at, data }
 let inflight = null;
 const listeners = new Set();
-const TTL = 60 * 1000;
+const TTL = 30 * 1000;
+const FOCUS_REFRESH_GAP = 4 * 1000;
 
 function mergeData(raw) {
   return {
@@ -95,9 +96,21 @@ export default function useStorefrontSettings() {
     fetchStorefront(false).then((data) => {
       if (active) setSettings(data);
     });
+
+    // Re-check settings when returning to the storefront tab (e.g. after publishing an offer in Admin)
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (!cache || Date.now() - cache.at > FOCUS_REFRESH_GAP) {
+        fetchStorefront(true);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
     return () => {
       active = false;
       listeners.delete(setSettings);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
     };
   }, []);
 

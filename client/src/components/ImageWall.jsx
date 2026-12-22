@@ -277,8 +277,8 @@ const WallCard = React.memo(function WallCard({
         className={cn(
           "flex h-[20px] shrink-0 items-center justify-between gap-2 px-0.5 text-[12px] leading-none select-none transition-colors duration-300",
           activeFocus
-            ? "font-semibold text-[#1c1a17] dark:text-[#ece8e1]"
-            : "font-medium text-[#45413b] dark:text-[#b8b2a8]",
+            ? "font-semibold text-[#1c1a17] dark:text-[#dcd6cc]"
+            : "font-medium text-[#45413b] dark:text-[#a29c92]",
         )}
       >
         <span className="truncate">{card.title}</span>

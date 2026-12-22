@@ -42,7 +42,7 @@ export default function About() {
     return (
         <main id="main-content">
             {/* Hero: the sign itself */}
-            <section className="bg-slate-50 dark:bg-[#121212] border-b border-line">
+            <section className="bg-slate-50 dark:bg-[var(--page-alt)] border-b border-line">
                 <div className="page-wrap pt-10 pb-16 sm:pt-14 sm:pb-24">
                     <nav aria-label="Breadcrumb" className="mb-8 text-[14px] font-semibold text-slate-600 dark:text-slate-400">
                         <Link to="/" className="hover:text-primary dark:hover:text-sign underline-offset-4 hover:underline tap">Home</Link>
@@ -98,7 +98,7 @@ export default function About() {
             </section>
 
             {/* What every online order comes with, printed as a bill */}
-            <section aria-labelledby="promise-heading" className="bg-slate-50 dark:bg-[#121212]">
+            <section aria-labelledby="promise-heading" className="bg-slate-50 dark:bg-[var(--page-alt)]">
                 <div className="page-wrap py-16 sm:py-24 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
                     <div className="lg:col-span-5">
                         <p className="section-label">Buying online</p>

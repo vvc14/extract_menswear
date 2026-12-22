@@ -40,7 +40,6 @@ const FILTERS = [
     { key: "shipped", label: "Shipped" },
     { key: "delivered", label: "Delivered" },
     { key: "returns", label: "Returns" },
-    { key: "exchanges", label: "Exchanges" },
 ];
 
 export default function AdminOrders() {
@@ -118,7 +117,6 @@ export default function AdminOrders() {
             (o.userEmail || "").toLowerCase().includes(q);
         if (filter === "all") return matchSearch;
         if (filter === "returns") return matchSearch && ["return-requested", "return-approved", "returned"].includes(o.status);
-        if (filter === "exchanges") return matchSearch && ["exchange-requested", "exchanged"].includes(o.status);
         return matchSearch && o.status === filter;
     });
 
@@ -126,9 +124,6 @@ export default function AdminOrders() {
         if (updatingIds.has(orderId)) return;
         if (newStatus === "returned") {
             const ok = await confirm(`${label || newStatus}: the returned items go back into stock. You start the refund in the next step. Continue?`);
-            if (!ok) return;
-        } else if (newStatus === "exchanged") {
-            const ok = await confirm("Approve this size exchange? Returned units will go back into stock and the reserved replacement units remain assigned.");
             if (!ok) return;
         }
         setRowBusy(orderId, true);
@@ -211,7 +206,6 @@ export default function AdminOrders() {
                 { label: "Mark Items Received", value: "returned", icon: HiOutlineReply },
             ];
             case "exchange-requested": return [
-                { label: "Approve Exchange", value: "exchanged", icon: HiOutlineCheck },
                 { label: "Reject", value: "delivered", icon: HiOutlineX, danger: true },
             ];
             default: return [];
@@ -265,7 +259,6 @@ export default function AdminOrders() {
     // Revenue comes from the server so every admin screen uses the same definition
     const totalOrders = stats?.totalOrders ?? orders.length;
     const pendingReturns = stats?.pendingReturns ?? orders.filter((o) => o.status === "return-requested").length;
-    const pendingExchanges = stats?.pendingExchanges ?? orders.filter((o) => o.status === "exchange-requested").length;
     const totalRevenue = stats?.revenue ?? 0;
 
     if (loading) {
@@ -285,12 +278,11 @@ export default function AdminOrders() {
             </div>
 
             {/* Stat Cards */}
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-5 mb-10">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-5 mb-10">
                 {[
                     { label: "Total Orders", value: totalOrders, icon: HiOutlineClipboardList },
                     { label: "Revenue", value: `₹${totalRevenue.toLocaleString("en-IN")}`, icon: HiOutlineShoppingCart },
                     { label: "Pending Returns", value: pendingReturns, icon: HiOutlineReply, alert: pendingReturns > 0 },
-                    { label: "Pending Exchanges", value: pendingExchanges, icon: HiOutlineRefresh, alert: pendingExchanges > 0 },
                 ].map((c) => (
                     <div key={c.label} className="bg-white rounded-2xl border border-line p-4 sm:p-6 relative min-w-0">
                         {c.alert && <span className="absolute top-4 right-4 w-2.5 h-2.5 bg-rose-500 rounded-full animate-pulse" />}
@@ -319,7 +311,6 @@ export default function AdminOrders() {
                             className={`shrink-0 min-h-[44px] px-4 py-2 text-[14px] font-bold rounded-lg whitespace-nowrap transition-all ${filter === f.key ? "bg-primary text-white shadow-sm" : "text-slate-500 hover:text-slate-700 hover:bg-slate-50"}`}>
                             {f.label}
                             {f.key === "returns" && pendingReturns > 0 && <span className="ml-1.5 bg-rose-500 text-white text-[12px] font-bold px-1.5 py-0.5 rounded-full">{pendingReturns}</span>}
-                            {f.key === "exchanges" && pendingExchanges > 0 && <span className="ml-1.5 bg-orange-500 text-white text-[12px] font-bold px-1.5 py-0.5 rounded-full">{pendingExchanges}</span>}
                         </button>
                     ))}
                 </div>

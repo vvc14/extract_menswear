@@ -519,17 +519,17 @@ const mergeStorefrontSettings = (rows) => {
 
 export const getPublicSettings = async (req, res) => {
     try {
-        const allowPublicCache = !req.headers.authorization && process.env.NODE_ENV !== "test";
+        // Always revalidate in the browser so newly published offer pop-ups appear immediately;
+        // the server's in-memory cache (invalidated on every admin update) still keeps DB load tiny.
+        res.set("Cache-Control", "no-cache");
         const cached = process.env.NODE_ENV !== "test" ? cacheGet("setting:storefront") : undefined;
         if (cached) {
-            if (allowPublicCache) res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
             return res.json(cached);
         }
         const rows = await Setting.find({ key: { $in: ["announcementBar", "offerPopup"] } }).lean();
         const { announcementBar, offerPopup } = mergeStorefrontSettings(rows);
         const payload = { announcementBar, offerPopup };
         if (process.env.NODE_ENV !== "test") cacheSet("setting:storefront", payload, 60_000);
-        if (allowPublicCache) res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
         res.json(payload);
     } catch (error) {
         handleError(res, error, "Get storefront settings");

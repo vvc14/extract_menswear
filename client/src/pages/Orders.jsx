@@ -241,7 +241,7 @@ export default function Orders() {
                                 className="bg-white dark:bg-slate-900 border border-line border-t-2 border-t-ink dark:border-t-sign"
                             >
                                 {/* Order header: the top of the bill */}
-                                <div className="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-4 bg-slate-50 dark:bg-[#121212] border-b border-line">
+                                <div className="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-4 bg-slate-50 dark:bg-[var(--surface)] border-b border-line">
                                     <div className="flex flex-wrap items-center gap-4">
                                         <div>
                                             <p className="text-[14px] text-slate-400 font-semibold uppercase tracking-wider">Invoice</p>

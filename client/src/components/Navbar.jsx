@@ -47,12 +47,12 @@ const TRENDING = ["Cotton", "Linen", "Formal", "Slim fit"];
 const SHIRT_ONLY_FABRICS = new Set(["oxford", "twill"]);
 
 const EASE = "ease-[cubic-bezier(0.22,1,0.36,1)]";
-const WELL = "bg-[#efebe3] dark:bg-[#1f1d1a]";
+const WELL = "bg-[#efebe3] dark:bg-[#302e2a]";
 const HOVER_PILL =
-  "pointer-events-none absolute left-0 top-0 rounded-full bg-[#1c1a17]/[0.07] dark:bg-[#ece8e1]/[0.1] opacity-0";
-const ICON_BTN = `relative grid size-9 min-[360px]:size-10 shrink-0 place-items-center rounded-full text-[#1c1a17] dark:text-[#ece8e1] transition-colors duration-300 ${EASE}`;
+  "pointer-events-none absolute left-0 top-0 rounded-full bg-[#1c1a17]/[0.07] dark:bg-[#dcd6cc]/[0.1] opacity-0";
+const ICON_BTN = `relative grid size-9 min-[360px]:size-10 shrink-0 place-items-center rounded-full text-[#1c1a17] dark:text-[#dcd6cc] transition-colors duration-300 ${EASE}`;
 const SOFT_SHADOW =
-  "shadow-[0_1px_2px_rgb(28_26_23/0.05),0_12px_28px_-20px_rgb(28_26_23/0.24)] dark:shadow-[0_1px_2px_rgb(0_0_0/0.25),0_14px_30px_-18px_rgb(0_0_0/0.6)]";
+  "shadow-[0_1px_2px_rgb(28_26_23/0.05),0_12px_28px_-20px_rgb(28_26_23/0.24)] dark:shadow-[0_1px_2px_rgb(0_0_0/0.2),0_14px_30px_-18px_rgb(0_0_0/0.45)]";
 
 const rise = (i) => ({ "--i": i });
 const imageOf = (p) => (p.images?.length ? p.images[0] : p.imageUrl);
@@ -547,7 +547,7 @@ export default function Navbar() {
       {/* ── Announcement strip (admin-controlled): scrolls away naturally above sticky header ── */}
       {showAnnouncement && (
         <div
-          className={`w-full bg-[#1c1a17] text-[#f7f5f0] dark:bg-[#ece8e1] dark:text-[#12110f] ${
+          className={`w-full bg-[#1c1a17] text-[#f7f5f0] dark:bg-[#dcd6cc] dark:text-[#22211f] ${
             tickerPaused ? "marquee-paused" : ""
           }`}
         >
@@ -613,7 +613,7 @@ export default function Navbar() {
       )}
 
       <header
-        className={`sticky top-0 z-50 w-full border-b bg-[#f7f5f0]/88 dark:bg-[#12110f]/88 text-[#1c1a17] dark:text-[#ece8e1] backdrop-blur-xl transition-[box-shadow,border-color] duration-300 ${EASE} ${
+        className={`sticky top-0 z-50 w-full border-b bg-[#f7f5f0]/88 dark:bg-[#22211f]/92 text-[#1c1a17] dark:text-[#dcd6cc] backdrop-blur-xl transition-[box-shadow,border-color] duration-300 ${EASE} ${
           scrolled ? `border-transparent ${SOFT_SHADOW}` : "border-line"
         }`}
       >
@@ -854,7 +854,7 @@ export default function Navbar() {
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: -6, scale: 0.98 }}
                       transition={{ duration: 0.16 }}
-                      className="absolute right-0 top-full mt-2.5 w-60 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-[16px] border border-line bg-[#ffffff] dark:bg-[#1a1916] shadow-xl z-50"
+                      className="absolute right-0 top-full mt-2.5 w-60 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-[16px] border border-line bg-[#ffffff] dark:bg-[#2b2926] shadow-xl z-50"
                     >
                       <div className={`px-4 py-3 border-b border-line ${WELL}`}>
                         <p className="text-[14px] font-semibold text-[#1c1a17] dark:text-[#ece8e1] truncate">
@@ -943,7 +943,7 @@ export default function Navbar() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -6, scale: 0.98 }}
                     transition={{ duration: 0.16 }}
-                    className="absolute right-0 top-full mt-2.5 w-[min(23rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-5rem)] flex flex-col overflow-hidden rounded-[18px] border border-line bg-[#ffffff] dark:bg-[#1a1916] p-4 shadow-2xl z-50"
+                    className="absolute right-0 top-full mt-2.5 w-[min(23rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-5rem)] flex flex-col overflow-hidden rounded-[18px] border border-line bg-[#ffffff] dark:bg-[#2b2926] p-4 shadow-2xl z-50"
                   >
                     <div className="shrink-0 flex items-center justify-between pb-3 border-b border-line">
                       <span className="text-[14px] font-semibold text-[#1c1a17] dark:text-[#ece8e1]">
@@ -1122,7 +1122,7 @@ export default function Navbar() {
             }`}
           >
             <div className="min-h-0 overflow-hidden">
-              <div className="border-y border-line bg-[#ffffff] dark:bg-[#161513] shadow-[0_32px_64px_-32px_rgb(28_26_23/0.35)]">
+              <div className="border-y border-line bg-[#ffffff] dark:bg-[#282623] shadow-[0_32px_64px_-32px_rgb(28_26_23/0.35)]">
                 <MegaMenuContent
                   key={shownCategory.id}
                   category={shownCategory}
@@ -1156,7 +1156,7 @@ export default function Navbar() {
               exit={{ x: "-100%" }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="flex h-dvh max-h-dvh w-[min(22rem,88vw)] flex-col bg-[#f7f5f0] dark:bg-[#141311] text-[#1c1a17] dark:text-[#ece8e1] shadow-2xl"
+              className="flex h-dvh max-h-dvh w-[min(22rem,88vw)] flex-col bg-[#f7f5f0] dark:bg-[#252421] text-[#1c1a17] dark:text-[#dcd6cc] shadow-2xl"
             >
               <div className="flex items-center justify-between px-4 py-3.5 border-b border-line pt-[max(0.875rem,env(safe-area-inset-top))]">
                 <Link
@@ -1425,7 +1425,7 @@ export default function Navbar() {
               role="dialog"
               aria-modal="true"
               aria-label="Search products"
-              className="w-full max-w-xl max-h-[calc(100dvh-2.5rem)] flex flex-col overflow-hidden rounded-[20px] border border-line bg-[#ffffff] dark:bg-[#1a1916] shadow-2xl"
+              className="w-full max-w-xl max-h-[calc(100dvh-2.5rem)] flex flex-col overflow-hidden rounded-[20px] border border-line bg-[#ffffff] dark:bg-[#2b2926] shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="shrink-0 flex items-center gap-2 px-4 pt-4 pb-2 sm:px-5">

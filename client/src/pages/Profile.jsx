@@ -11,6 +11,7 @@ import {
     HiOutlineTrash, HiOutlineCheck, HiOutlinePencil, HiOutlineLockClosed
 } from "react-icons/hi";
 import { useConfirm } from "../context/ConfirmContext";
+import { suppressBackToTop } from "../components/BackToTop";
 import usePageTitle from "../hooks/usePageTitle";
 
 export default function Profile() {
@@ -44,6 +45,11 @@ export default function Profile() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState({ type: "", text: "" });
+
+    useEffect(() => {
+        if (!showForm) return;
+        return suppressBackToTop();
+    }, [showForm]);
 
     useEffect(() => {
         if (!token) {
@@ -249,7 +255,7 @@ export default function Profile() {
                                     <div>
                                         <label htmlFor="profile-name" className={labelClass}>Full Name</label>
                                         <div className="relative">
-                                            <HiOutlineUser className="absolute left-4 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-slate-400" aria-hidden="true" />
+                                            <HiOutlineUser className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 z-20 w-4.5 h-4.5 text-slate-400" aria-hidden="true" />
                                             <input
                                                 id="profile-name"
                                                 type="text"
@@ -266,7 +272,7 @@ export default function Profile() {
                                     <div>
                                         <label htmlFor="profile-email" className={labelClass}>Email Address</label>
                                         <div className="relative">
-                                            <HiOutlineMail className="absolute left-4 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-slate-400" aria-hidden="true" />
+                                            <HiOutlineMail className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 z-20 w-4.5 h-4.5 text-slate-400" aria-hidden="true" />
                                             <input
                                                 id="profile-email"
                                                 type="email"
@@ -281,7 +287,7 @@ export default function Profile() {
                                         <div>
                                             <label htmlFor="profile-current-password" className={labelClass}>Current password</label>
                                             <div className="relative">
-                                                <HiOutlineLockClosed className="absolute left-4 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-slate-400" aria-hidden="true" />
+                                                <HiOutlineLockClosed className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 z-20 w-4.5 h-4.5 text-slate-400" aria-hidden="true" />
                                                 <input
                                                     id="profile-current-password"
                                                     type="password"
@@ -297,7 +303,7 @@ export default function Profile() {
                                     <div>
                                         <label htmlFor="profile-new-password" className={labelClass}>{passwordSet ? "New password (leave blank to keep unchanged)" : "Set a password (optional)"}</label>
                                         <div className="relative">
-                                            <HiOutlineLockClosed className="absolute left-4 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-slate-400" aria-hidden="true" />
+                                            <HiOutlineLockClosed className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 z-20 w-4.5 h-4.5 text-slate-400" aria-hidden="true" />
                                             <input
                                                 id="profile-new-password"
                                                 type="password"

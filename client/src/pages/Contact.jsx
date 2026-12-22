@@ -73,18 +73,18 @@ export default function Contact() {
                 </div>
             </section>
 
-            <section className="bg-slate-50 dark:bg-[#121212]">
+            <section className="bg-slate-50 dark:bg-[var(--page-alt)]">
                 <div className="page-wrap py-14 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14">
 
                     {/* The shop's visiting card: everything needed to reach the counter */}
                     <div className="lg:col-span-5">
                         <h2 className="sr-only">Shop details</h2>
-                        <div className="bolted board border border-line px-4 pt-8 pb-6 sm:px-8 sm:pt-9">
-                            <div className="flex items-center gap-3 pb-5 border-b border-white/25 min-w-0">
-                                <Eagle className="w-10 min-[360px]:w-14 h-auto text-white shrink-0" />
+                        <div className="bolted board @container border border-line px-4 pt-8 pb-6 sm:px-7 sm:pt-9">
+                            <div className="flex items-center gap-2.5 sm:gap-3 pb-5 border-b border-white/25 min-w-0">
+                                <Eagle className="w-10 min-[360px]:w-12 xl:w-14 h-auto text-white shrink-0" />
                                 <div className="leading-none min-w-0">
-                                    <p className="logo-word text-[clamp(22px,6.5vw,34px)]">EXTRACT</p>
-                                    <p className="logo-tag text-[9px] sm:text-[10.5px]">PREMIUM WEAR</p>
+                                    <p className="logo-word text-[clamp(18px,7.2cqi,32px)] !tracking-[0.22em] !mr-[-0.22em] xl:!tracking-[0.3em] xl:!mr-[-0.3em] whitespace-nowrap">EXTRACT</p>
+                                    <p className="logo-tag text-[9px] sm:text-[10px]">PREMIUM WEAR</p>
                                 </div>
                             </div>
 

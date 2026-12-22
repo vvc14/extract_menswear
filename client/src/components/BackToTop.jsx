@@ -2,15 +2,55 @@ import { useState, useEffect } from "react";
 import { HiOutlineChevronUp } from "react-icons/hi";
 import { motion, AnimatePresence } from "framer-motion";
 
+// Ref-counted suppression so open inline forms (e.g. New Address) are never covered by this floating button
+let hideCount = 0;
+const hideListeners = new Set();
+
+export function suppressBackToTop() {
+    hideCount += 1;
+    hideListeners.forEach((fn) => fn(hideCount > 0));
+    let released = false;
+    return () => {
+        if (released) return;
+        released = true;
+        hideCount = Math.max(0, hideCount - 1);
+        hideListeners.forEach((fn) => fn(hideCount > 0));
+    };
+}
+
+const isFormField = (el) => Boolean(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+
 export default function BackToTop() {
     const [visible, setVisible] = useState(() => (typeof window !== "undefined" ? window.scrollY > 300 : false));
+    const [suppressed, setSuppressed] = useState(() => hideCount > 0);
+    const [editingField, setEditingField] = useState(false);
+
+    useEffect(() => {
+        hideListeners.add(setSuppressed);
+        setSuppressed(hideCount > 0);
+        return () => { hideListeners.delete(setSuppressed); };
+    }, []);
 
     useEffect(() => {
         const toggleVisibility = () => {
             setVisible(window.scrollY > 300);
         };
+        const onFocusIn = (e) => {
+            if (isFormField(e.target)) setEditingField(true);
+        };
+        const onFocusOut = () => {
+            window.requestAnimationFrame(() => {
+                setEditingField(isFormField(document.activeElement));
+            });
+        };
         window.addEventListener("scroll", toggleVisibility, { passive: true });
-        return () => window.removeEventListener("scroll", toggleVisibility);
+        document.addEventListener("focusin", onFocusIn);
+        document.addEventListener("focusout", onFocusOut);
+        return () => {
+            window.removeEventListener("scroll", toggleVisibility);
+            document.removeEventListener("focusin", onFocusIn);
+            document.removeEventListener("focusout", onFocusOut);
+        };
     }, []);
 
     const scrollToTop = () => {
@@ -21,9 +61,11 @@ export default function BackToTop() {
         });
     };
 
+    const show = visible && !suppressed && !editingField;
+
     return (
         <AnimatePresence>
-            {visible && (
+            {show && (
                 <motion.button
                     type="button"
                     initial={{ opacity: 0, scale: 0.8, y: 16 }}

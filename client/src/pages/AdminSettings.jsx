@@ -128,7 +128,7 @@ export default function AdminSettings() {
                         <button
                             type="submit"
                             disabled={saving || Boolean(loadError)}
-                            className="min-h-[44px] bg-[#0f172a] text-white hover:bg-slate-800 transition-colors px-6 py-3 text-[15px] font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                            className="min-h-[44px] bg-[#1c1a17] text-[#f7f5f0] hover:bg-black transition-colors px-6 py-3 text-[15px] font-bold rounded-xl cursor-pointer disabled:opacity-50"
                         >
                             {saving ? "Saving..." : "Save Settings"}
                         </button>
@@ -147,7 +147,7 @@ export default function AdminSettings() {
                 </div>
                 <Link
                     to={`/${ADMIN_PATH}/popups`}
-                    className="inline-flex items-center justify-center min-h-[44px] gap-2 bg-[#0f172a] text-white hover:bg-slate-800 transition-colors px-5 py-2.5 text-[14px] font-bold rounded-xl shrink-0"
+                    className="inline-flex items-center justify-center min-h-[44px] gap-2 bg-[#1c1a17] text-[#f7f5f0] hover:bg-black transition-colors px-5 py-2.5 text-[14px] font-bold rounded-xl shrink-0"
                 >
                     Manage Pop-ups <HiOutlineArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>

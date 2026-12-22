@@ -23,23 +23,23 @@ const REVEAL = "cubic-bezier(0.22, 1, 0.36, 1)";
 const MAX_SCALE = 5;
 
 const TRAY =
-    "rounded-[24px] bg-[#ffffff] dark:bg-[#1a1916] p-2 ring-1 ring-[#e6e1d7] dark:ring-[#2c2925] shadow-[0_1px_2px_rgb(28_26_23/0.05),0_18px_40px_-24px_rgb(28_26_23/0.20)]";
-const STAGE_WELL = "bg-[#ffffff] dark:bg-[#161513]";
+    "rounded-[24px] bg-[#ffffff] dark:bg-[#292724] p-2 ring-1 ring-[#e6e1d7] dark:ring-[#413e39] shadow-[0_1px_2px_rgb(28_26_23/0.05),0_18px_40px_-24px_rgb(28_26_23/0.20)]";
+const STAGE_WELL = "bg-[#ffffff] dark:bg-[#252421]";
 const STAGE_HEIGHT = "h-[clamp(290px,48svh,440px)] sm:h-[clamp(320px,52svh,468px)]";
 const LIFT = "shadow-[0_1px_2px_rgba(28,26,23,0.08),0_6px_14px_-6px_rgba(28,26,23,0.18)]";
 const SOFT = "ease-[cubic-bezier(0.22,1,0.36,1)]";
 const FOCUS =
-    "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1c1a17] dark:focus-visible:outline-[#ece8e1]";
+    "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1c1a17] dark:focus-visible:outline-[#dcd6cc]";
 const ROUND_BUTTON = [
-    "grid size-11 shrink-0 place-items-center rounded-full bg-[#ffffff]/95 dark:bg-[#1f1d1a]/95 text-[#1c1a17] dark:text-[#ece8e1] ring-1 ring-[#e6e1d7]/90 dark:ring-[#2c2925]",
-    "transition-[opacity,background-color,transform] duration-300 hover:bg-[#f2efe8] dark:hover:bg-[#2a2723] active:scale-[0.96] cursor-pointer",
+    "grid size-11 shrink-0 place-items-center rounded-full bg-[#ffffff]/95 dark:bg-[#302e2a]/95 text-[#1c1a17] dark:text-[#dcd6cc] ring-1 ring-[#e6e1d7]/90 dark:ring-[#413e39]",
+    "transition-[opacity,background-color,transform] duration-300 hover:bg-[#f2efe8] dark:hover:bg-[#3b3833] active:scale-[0.96] cursor-pointer",
     LIFT,
     SOFT,
     FOCUS,
 ].join(" ");
 const CHIP = [
-    "rounded-full bg-[#ffffff]/92 dark:bg-[#1f1d1a]/92 text-[12px] font-medium tabular-nums text-[#1c1a17] dark:text-[#ece8e1]",
-    "ring-1 ring-[#e6e1d7]/85 dark:ring-[#2c2925] backdrop-blur-md",
+    "rounded-full bg-[#ffffff]/92 dark:bg-[#302e2a]/92 text-[12px] font-medium tabular-nums text-[#1c1a17] dark:text-[#dcd6cc]",
+    "ring-1 ring-[#e6e1d7]/85 dark:ring-[#413e39] backdrop-blur-md",
     LIFT,
 ].join(" ");
 
@@ -617,7 +617,7 @@ export function Lightbox({ images, index, onIndex, onClose }) {
             onClick={(e) => {
                 if (e.target === e.currentTarget || e.target?.dataset?.backdrop) close();
             }}
-            className="fixed inset-0 z-[120] h-dvh flex flex-col overscroll-contain bg-[#f7f5f0]/95 dark:bg-[#12110f]/95 backdrop-blur-2xl"
+            className="fixed inset-0 z-[120] h-dvh flex flex-col overscroll-contain bg-[#f7f5f0]/95 dark:bg-[#22211f]/95 backdrop-blur-2xl"
         >
             <div data-intro className="flex items-center justify-between gap-2 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 sm:pt-6">
                 <div className="flex items-center gap-2">
@@ -1114,7 +1114,7 @@ function CarouselVariant({ images, index, select, open, enableLightbox, badges }
                     >
                         <HiOutlineChevronRight className="size-5" aria-hidden="true" />
                     </button>
-                    <div className={cx(CHIP, "absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center px-1")}>
+                    <div className={cx(CHIP, "absolute bottom-3 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-1")}>
                         {images.map((_, i) => (
                             <button
                                 key={i}
@@ -1122,15 +1122,15 @@ function CarouselVariant({ images, index, select, open, enableLightbox, badges }
                                 onClick={() => select(i)}
                                 aria-label={`Go to photo ${i + 1}`}
                                 aria-current={i === index ? "true" : undefined}
-                                className={cx("grid h-9 min-w-[26px] place-items-center rounded-full px-1 cursor-pointer", FOCUS)}
+                                className={cx("grid h-11 min-w-[44px] shrink-0 place-items-center rounded-full px-1.5 cursor-pointer", FOCUS)}
                             >
                                 <span
                                     className={cx(
-                                        "block h-1.5 rounded-full transition-[width,background-color] duration-500 motion-reduce:transition-none",
+                                        "block h-2 rounded-full transition-[width,background-color] duration-500 motion-reduce:transition-none",
                                         SOFT,
                                         i === index
-                                            ? "w-5 bg-[#1c1a17] dark:bg-[#ece8e1]"
-                                            : "w-1.5 bg-[#1c1a17]/30 dark:bg-[#ece8e1]/30",
+                                            ? "w-6 bg-[#1c1a17] dark:bg-[#dcd6cc]"
+                                            : "w-2 bg-[#1c1a17]/35 dark:bg-[#dcd6cc]/35",
                                     )}
                                 />
                             </button>
@@ -1219,7 +1219,7 @@ function MosaicVariant({ images, open, enableLightbox, badges }) {
                     type="button"
                     onClick={() => open(0)}
                     className={cx(
-                        "absolute bottom-3 right-3 z-20 flex min-h-[44px] items-center gap-2 rounded-full bg-[#ffffff]/95 dark:bg-[#1f1d1a]/95 px-4 text-[13px] font-medium text-[#1c1a17] dark:text-[#ece8e1] ring-1 ring-[#e6e1d7] dark:ring-[#2c2925] transition-[background-color,transform] duration-300 hover:bg-[#f2efe8] dark:hover:bg-[#2a2723] active:scale-[0.98] cursor-pointer",
+                        "absolute bottom-3 right-3 z-20 flex min-h-[44px] items-center gap-2 rounded-full bg-[#ffffff]/95 dark:bg-[#302e2a]/95 px-4 text-[13px] font-medium text-[#1c1a17] dark:text-[#dcd6cc] ring-1 ring-[#e6e1d7] dark:ring-[#413e39] transition-[background-color,transform] duration-300 hover:bg-[#f2efe8] dark:hover:bg-[#3b3833] active:scale-[0.98] cursor-pointer",
                         LIFT,
                         SOFT,
                         FOCUS,

@@ -1,9 +1,8 @@
 import mongoose from "mongoose";
 import Order from "../models/Order.js";
-import Product from "../models/Product.js";
 import { handleError } from "../utils/httpError.js";
 import { generateInvoicePDFBuffer } from "../utils/pdfGenerator.js";
-import { reserveLine, releaseLine } from "../utils/inventory.js";
+import { releaseLine } from "../utils/inventory.js";
 import {
     RETURN_WINDOW_DAYS,
     releaseOrderStock,
@@ -151,84 +150,6 @@ export const requestReturn = async (req, res) => {
         res.json({ message: "Return request submitted successfully" });
     } catch (error) {
         handleError(res, error, "Request return");
-    }
-};
-
-// POST /api/orders/:id/exchange — request a size exchange
-// body: { reason, items: [{ itemId, size }] }  (replacement stock is reserved immediately)
-export const requestExchange = async (req, res) => {
-    const reserved = [];
-    try {
-        const reason = cleanText(req.body.reason) || "Size exchange";
-        const requested = Array.isArray(req.body.items) ? req.body.items : [];
-        if (requested.length === 0) return res.status(400).json({ message: "Select at least one item and the new size" });
-
-        const existing = await findOrder(req.params.id, req.user.id, { lean: true });
-        if (!existing) return res.status(404).json({ message: "Order not found" });
-        if (existing.status !== "delivered") return res.status(400).json({ message: "Exchanges are available once your order is delivered" });
-        if (existing.exchangeRejected) return res.status(400).json({ message: "An exchange for this order was already reviewed. Please contact support." });
-        if (!withinReturnWindow(existing)) return res.status(400).json({ message: `Exchange window (${RETURN_WINDOW_DAYS} days from delivery) has expired` });
-
-        const productIds = [...new Set(existing.items.map((i) => i.productId).filter(Boolean))];
-        const products = productIds.length
-            ? await Product.find({ _id: { $in: productIds } }).select("name sizes").lean()
-            : [];
-        const productsById = new Map(products.map((p) => [String(p._id), p]));
-
-        const seen = new Set();
-        const exchangeItems = [];
-        for (const reqItem of requested) {
-            const itemId = String(reqItem?.itemId || "");
-            const toSize = typeof reqItem?.size === "string" ? reqItem.size.trim().toUpperCase() : "";
-            if (seen.has(itemId)) return res.status(400).json({ message: "Each item can only be exchanged once" });
-            seen.add(itemId);
-
-            const line = existing.items.find((i) => String(i._id) === itemId);
-            if (!line) return res.status(400).json({ message: "Item not found in this order" });
-            if (!toSize || toSize === line.size) return res.status(400).json({ message: `Choose a different size for ${line.name}` });
-
-            const product = productsById.get(String(line.productId));
-            if (!product) return res.status(400).json({ message: `${line.name} is no longer available for exchange` });
-            if (!product.sizes?.includes(toSize)) return res.status(400).json({ message: `Size ${toSize} is not available for ${line.name}` });
-
-            exchangeItems.push({ itemId: line._id, productId: line.productId, name: line.name, fromSize: line.size, toSize, quantity: line.quantity, reserved: true });
-        }
-
-        // Reserve the replacement units now so the exchange can be fulfilled if approved
-        for (const ex of exchangeItems) {
-            const ok = await reserveLine(ex.productId, ex.toSize, ex.quantity);
-            if (!ok) {
-                for (const r of reserved) await releaseLine(r.productId, r.toSize, r.quantity);
-                reserved.length = 0;
-                return res.status(409).json({ message: `Size ${ex.toSize} of ${ex.name} is out of stock right now` });
-            }
-            reserved.push(ex);
-        }
-
-        const order = await Order.findOneAndUpdate(
-            { _id: existing._id, userId: req.user.id, status: "delivered" },
-            {
-                $set: { status: "exchange-requested", exchangeReason: reason, exchangeItems },
-                $push: { statusHistory: { status: "exchange-requested", by: `user:${req.user.id}`, note: reason } },
-            },
-            { new: true }
-        );
-        if (!order) {
-            for (const r of reserved) await releaseLine(r.productId, r.toSize, r.quantity);
-            reserved.length = 0;
-            return res.status(409).json({ message: "Order status changed. Please refresh and try again." });
-        }
-        reserved.length = 0;
-
-        notifyAdmin(
-            `Exchange Request — ${order.invoiceNumber}`,
-            `Exchange request from ${order.userName} (${order.userEmail})\n\nInvoice: ${order.invoiceNumber}\nReason: ${reason}\n\nItems:\n${exchangeItems.map((x) => `- ${x.name} x${x.quantity}: ${x.fromSize || "-"} → ${x.toSize}`).join("\n")}`,
-            order.userEmail
-        );
-        res.json({ message: "Exchange request submitted successfully" });
-    } catch (error) {
-        for (const r of reserved) await releaseLine(r.productId, r.toSize, r.quantity).catch(() => {});
-        handleError(res, error, "Request exchange");
     }
 };
 

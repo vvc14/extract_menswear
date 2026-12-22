@@ -179,6 +179,7 @@ export default function AdminPopups() {
     setOffer((prev) => ({
       ...prev,
       ...preset,
+      enabled: true,
       // Only populate a real active coupon code; never insert a fake placeholder that fails at checkout
       couponCode: preset.couponCode ? (coupons[0]?.code || "") : "",
     }));
@@ -388,18 +389,28 @@ export default function AdminPopups() {
             </div>
           </div>
 
-          <label className="inline-flex items-center min-h-[44px] gap-2.5 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={offer.enabled}
-              onChange={(e) => setOffer((p) => ({ ...p, enabled: e.target.checked }))}
-              className="w-5 h-5 accent-primary cursor-pointer"
-            />
-            <span className="text-[14px] font-bold text-slate-900">
-              {offer.enabled ? "Enabled" : "Disabled"}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={offer.enabled}
+            onClick={() => setOffer((p) => ({ ...p, enabled: !p.enabled }))}
+            className="inline-flex items-center min-h-[44px] gap-3 cursor-pointer select-none"
+          >
+            <span
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                offer.enabled ? "bg-emerald-600" : "bg-slate-300"
+              }`}
+            >
+              <span
+                className={`inline-block size-5 transform rounded-full bg-white shadow-sm transition-transform ${
+                  offer.enabled ? "translate-x-6" : "translate-x-1"
+                }`}
+              />
             </span>
-          </label>
+            <span className="text-[14px] font-bold text-slate-900">
+              {offer.enabled ? "Enabled (Live)" : "Disabled (Hidden)"}
+            </span>
+          </button>
         </div>
 
         {/* Quick Templates */}
@@ -734,13 +745,19 @@ export default function AdminPopups() {
           </div>
         )}
 
+        {!offer.enabled && offer.title.trim() && (
+          <p className="text-[13px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-3.5 py-2.5">
+            This pop-up is currently turned <strong>OFF</strong> and will not appear on your storefront. Turn the switch ON above before saving to publish it live.
+          </p>
+        )}
+
         <div className="flex flex-wrap items-center gap-3 pt-2">
           <button
             type="submit"
             disabled={savingOffer || Boolean(loadError)}
             className="bg-[#1c1a17] text-[#f7f5f0] hover:bg-black transition-colors px-6 py-3 text-[14px] font-bold uppercase tracking-wider disabled:opacity-50"
           >
-            {savingOffer ? "Saving..." : "Save & Publish Pop-up"}
+            {savingOffer ? "Saving..." : offer.enabled ? "Save & Publish Live" : "Save (Currently Off)"}
           </button>
 
           <button

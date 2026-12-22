@@ -312,8 +312,13 @@ export default function Home() {
 
             {/* ═══════════ PRICE TAGS: shop by what you want to spend (counts are live) ═══════════ */}
             {bands.length > 0 && (
-                <section aria-labelledby="budget-heading" className="relative bg-slate-50 dark:bg-[#121212] border-b border-line overflow-hidden">
-                    <div className="page-wrap py-16 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-start">
+                <section aria-labelledby="budget-heading" className="relative bg-slate-50 dark:bg-[var(--page-alt)] border-b border-line overflow-hidden">
+                    {/* Subtle warm ambient glow so the frosted glass price tag catches light cleanly */}
+                    <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute right-[4%] top-1/2 -translate-y-1/2 h-80 w-80 rounded-full bg-[#dfd9cf]/40 dark:bg-[#dfd9cf]/[0.12] blur-3xl"
+                    />
+                    <div className="page-wrap relative py-16 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-start">
                         <div className="lg:col-span-4 lg:pt-10 @container">
                             <p className="section-label">Shop by price</p>
                             <h2 id="budget-heading" className="display text-[min(44px,14cqi)] sm:text-[min(60px,14cqi)] text-slate-900 dark:text-white">What's the budget?</h2>
@@ -400,7 +405,7 @@ export default function Home() {
 
             {/* ═══════════ BIGGEST CUTS: one lead piece, the rest as a bill-style list ═══════════ */}
             {lead && (
-                <section id="cuts" aria-labelledby="cuts-heading" className="bg-[#1c1a17] dark:bg-[#1a1916] text-[#ece8e1] scroll-mt-28">
+                <section id="cuts" aria-labelledby="cuts-heading" className="bg-[#1c1a17] dark:bg-[var(--page-alt)] text-[#e0dbd2] scroll-mt-28">
                     <div className="page-wrap py-16 sm:py-20">
                         <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
                             <h2 id="cuts-heading" className="display text-[44px] sm:text-[68px] lg:text-[80px]">

@@ -16,7 +16,7 @@ const LINKS = [
 export default function NotFound() {
     usePageTitle("Page not found");
     return (
-        <main id="main-content" className="bg-slate-50 dark:bg-[#121212]">
+        <main id="main-content" className="bg-slate-50 dark:bg-[var(--page)]">
             <div className="page-wrap py-10 sm:py-14">
                 {/* sign above the shutter */}
                 <div className="bolted board border border-line px-4 pt-7 pb-4 sm:px-10 flex items-center justify-center gap-3 sm:gap-4">

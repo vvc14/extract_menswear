@@ -465,30 +465,27 @@ await test("return window counts from delivery date", async () => {
     await Order.updateOne({ _id: o2._id }, { status: "delivered", deliveredAt: new Date(Date.now() - 8 * 864e5) });
     assert.equal((await request(app).post(`/api/orders/${o2._id}/return`).set(u.auth).send({ reason: "x" })).status, 400);
 });
-await test("size exchange moves stock between variants", async () => {
+await test("new exchange requests are rejected as unavailable", async () => {
     const u = await makeUser();
     const p = await makeProduct({ sizeStock: [{ size: "S", stock: 3 }, { size: "M", stock: 3 }], stock: 6 });
     const order = await placePaidOrder(u, [{ productId: p._id, size: "S", quantity: 1 }]);
     await Order.updateOne({ _id: order._id }, { status: "delivered", deliveredAt: new Date() });
     const itemId = order.items[0]._id;
-    assert.equal((await request(app).post(`/api/orders/${order._id}/exchange`).set(u.auth).send({ reason: "fit", items: [{ itemId, size: "S" }] })).status, 400);
-    assert.equal((await request(app).post(`/api/orders/${order._id}/exchange`).set(u.auth).send({ reason: "fit", items: [{ itemId, size: "M" }] })).status, 200);
-    assert.equal(await stockOf(p._id, "M"), 2, "replacement reserved");
-    assert.equal(await stockOf(p._id, "S"), 2);
-    assert.equal((await request(app).put(`/api/orders/${order._id}/status`).set(adminAuth).send({ status: "exchanged" })).status, 200);
-    assert.equal(await stockOf(p._id, "S"), 3, "returned unit restocked");
-    assert.equal(await stockOf(p._id, "M"), 2, "replacement stays deducted");
+    assert.equal((await request(app).post(`/api/orders/${order._id}/exchange`).set(u.auth).send({ reason: "fit", items: [{ itemId, size: "M" }] })).status, 404);
+    assert.equal(await stockOf(p._id, "M"), 3, "no stock reserved");
 });
-await test("rejected exchange releases the reserved replacement", async () => {
+await test("legacy exchange-requested order can still be rejected and release its reserved replacement", async () => {
     const u = await makeUser();
-    const p = await makeProduct({ sizeStock: [{ size: "S", stock: 3 }, { size: "M", stock: 3 }], stock: 6 });
+    const p = await makeProduct({ sizeStock: [{ size: "S", stock: 3 }, { size: "M", stock: 2 }], stock: 5 });
     const order = await placePaidOrder(u, [{ productId: p._id, size: "S", quantity: 1 }]);
-    await Order.updateOne({ _id: order._id }, { status: "delivered", deliveredAt: new Date() });
-    await request(app).post(`/api/orders/${order._id}/exchange`).set(u.auth).send({ reason: "fit", items: [{ itemId: order.items[0]._id, size: "M" }] });
-    assert.equal(await stockOf(p._id, "M"), 2);
+    await Order.updateOne({ _id: order._id }, {
+        status: "exchange-requested",
+        deliveredAt: new Date(),
+        exchangeReason: "fit",
+        exchangeItems: [{ itemId: order.items[0]._id, productId: p._id, name: p.name, fromSize: "S", toSize: "M", quantity: 1, reserved: true }],
+    });
     assert.equal((await request(app).put(`/api/orders/${order._id}/status`).set(adminAuth).send({ status: "delivered" })).status, 200);
-    assert.equal(await stockOf(p._id, "M"), 3);
-    assert.equal((await request(app).post(`/api/orders/${order._id}/exchange`).set(u.auth).send({ reason: "again", items: [{ itemId: order.items[0]._id, size: "M" }] })).status, 400);
+    assert.equal(await stockOf(p._id, "M"), 3, "reserved replacement released");
 });
 await test("failed refund can be retried by admin", async () => {
     const u = await makeUser();

@@ -269,8 +269,8 @@ const AvaraButton = React.forwardRef(function AvaraButton(
           className={cn(
             `relative z-10 inline-flex h-[48px] w-full items-center justify-center gap-2 overflow-hidden rounded-full px-4 sm:px-7 text-[14px] sm:text-[15px] font-semibold tracking-[0.03em] transition-[background-color,color,transform] duration-500 ${EASE} active:scale-[0.985]`,
             inverted
-              ? "bg-[#1c1a17] text-[#f7f5f0] dark:bg-[#ece8e1] dark:text-[#12110f]"
-              : "bg-[#ffffff] text-[#1c1a17] dark:bg-[#1f1d1a] dark:text-[#ece8e1]",
+              ? "bg-[#1c1a17] text-[#f7f5f0] dark:bg-[#dcd6cc] dark:text-[#22211f]"
+              : "bg-[#ffffff] text-[#1c1a17] dark:bg-[#302e2a] dark:text-[#dcd6cc]",
           )}
           {...props}
         >
@@ -280,8 +280,8 @@ const AvaraButton = React.forwardRef(function AvaraButton(
             className={cn(
               `pointer-events-none absolute inset-0 z-0 translate-y-full rounded-t-full transition-transform duration-600 ${EASE} group-hover:translate-y-0 group-hover:rounded-none motion-reduce:transition-none`,
               inverted
-                ? "bg-[#ffffff] dark:bg-[#12110f]"
-                : "bg-[#1c1a17] dark:bg-[#ece8e1]",
+                ? "bg-[#ffffff] dark:bg-[#22211f]"
+                : "bg-[#1c1a17] dark:bg-[#dcd6cc]",
             )}
           />
 
@@ -321,7 +321,7 @@ const AvaraButton = React.forwardRef(function AvaraButton(
         className={cn(
           `group relative inline-flex h-12 w-full items-center justify-center gap-3 overflow-hidden rounded-full px-6 text-[14px] font-semibold transition-[background-color,color,border-color,box-shadow,transform] duration-400 ${EASE}`,
           "bg-[#ffffff] text-[#1c1a17] border border-[#1c1a17]/14 hover:bg-[#efebe3] hover:border-[#1c1a17]/25",
-          "dark:bg-[#12110f] dark:text-[#ffffff] dark:border-[#ece8e1]/15 dark:hover:bg-[#24221e] dark:hover:border-[#ece8e1]/28",
+          "dark:bg-[#292724] dark:text-[#e0dbd2] dark:border-[#dcd6cc]/16 dark:hover:bg-[#35332f] dark:hover:border-[#dcd6cc]/28",
           "shadow-[0_1px_2px_rgba(28,26,23,0.05),0_12px_28px_-14px_rgba(28,26,23,0.22)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.3),0_12px_28px_-14px_rgba(0,0,0,0.55)]",
           "active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none",
           className,
@@ -415,15 +415,15 @@ const AvaraButton = React.forwardRef(function AvaraButton(
           onClick={handleClick}
           className={cn(
             `relative z-10 inline-flex h-[52px] w-full items-center justify-center gap-2.5 overflow-hidden rounded-full border border-line px-7 text-[15px] font-semibold tracking-[0.03em] transition-[background-color,color,transform] duration-500 ${EASE} active:scale-[0.98]`,
-            "bg-[#ffffff] text-[#1c1a17] dark:bg-[#1f1d1a] dark:text-[#ece8e1] shadow-[0_1px_2px_rgba(28,26,23,0.06),0_12px_28px_-14px_rgba(28,26,23,0.26)]",
+            "bg-[#ffffff] text-[#1c1a17] dark:bg-[#302e2a] dark:text-[#dcd6cc] shadow-[0_1px_2px_rgba(28,26,23,0.06),0_12px_28px_-14px_rgba(28,26,23,0.26)]",
           )}
           {...props}
         >
           <span
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-0 z-0 translate-y-full rounded-t-full bg-[#1c1a17] dark:bg-[#ece8e1] transition-transform duration-500 ${EASE} group-hover:translate-y-0 group-hover:rounded-none motion-reduce:transition-none`}
+            className={`pointer-events-none absolute inset-0 z-0 translate-y-full rounded-t-full bg-[#1c1a17] dark:bg-[#dcd6cc] transition-transform duration-500 ${EASE} group-hover:translate-y-0 group-hover:rounded-none motion-reduce:transition-none`}
           />
-          <span className="relative z-10 inline-flex items-center justify-center gap-2.5 whitespace-nowrap transition-colors duration-300 group-hover:text-[#f7f5f0] dark:group-hover:text-[#12110f]">
+          <span className="relative z-10 inline-flex items-center justify-center gap-2.5 whitespace-nowrap transition-colors duration-300 group-hover:text-[#f7f5f0] dark:group-hover:text-[#22211f]">
             {loading ? <Spinner className="size-4" /> : iconLeft || icon}
             <span>{children}</span>
             {!loading && iconRight}
@@ -447,7 +447,7 @@ const AvaraButton = React.forwardRef(function AvaraButton(
         className={cn(
           `group relative inline-flex min-h-[46px] w-full items-center justify-between gap-3 overflow-hidden rounded-full border px-4 py-2 text-[14px] font-semibold transition-[border-color,box-shadow,transform] duration-500 ${EASE}`,
           invertedProp
-            ? "border-[#f7f5f0]/28 bg-[#ffffff]/[0.06] text-[#f7f5f0] hover:border-[#f7f5f0]"
+            ? "border-[#f7f5f0]/26 bg-[#ffffff]/[0.09] backdrop-blur-md text-[#f2eee7] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:border-[#f7f5f0]"
             : "border-[#1c1a17]/15 bg-[#ffffff] text-[#1c1a17] shadow-[0_1px_2px_rgba(28,26,23,0.04)] hover:border-[#1c1a17]",
           "active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none",
           className,
