@@ -636,8 +636,8 @@ export default function Navbar() {
         }`}
       >
 
-        {/* ── Unified desktop header: logo centered vertically left · search + nav stacked center (no divider) · actions centered vertically right ── */}
-        <div className="page-wrap flex h-14 sm:h-16 items-center gap-1.5 sm:gap-3 lg:h-auto lg:grid lg:grid-cols-[auto_1fr_auto] xl:grid-cols-[1fr_auto_1fr] lg:items-center lg:gap-6 lg:py-2">
+        {/* ── One-row desktop header: logo left · categories center · open search field + actions right ── */}
+        <div className="page-wrap flex h-14 sm:h-16 items-center gap-1.5 sm:gap-3 lg:h-[72px] lg:grid lg:grid-cols-[auto_1fr_auto] lg:gap-4 xl:gap-6">
           {/* Left: mobile menu trigger + EXTRACT brand lockup (vertically centered across full navbar) */}
           <div className="flex items-center gap-1.5 sm:gap-3 lg:justify-self-start min-w-0">
             <button
@@ -664,30 +664,17 @@ export default function Navbar() {
               className="shrink-0 flex items-center [&_svg]:text-[#1c1a17] dark:[&_svg]:text-[#ece8e1]"
               aria-label="EXTRACT Premium Wear home"
             >
-              <span className="lg:hidden">
+              <span className="xl:hidden">
                 <Logo size="sm" />
               </span>
-              <span className="hidden lg:block">
+              <span className="hidden xl:block">
                 <Logo size="md" />
               </span>
             </Link>
           </div>
 
-          {/* Center (desktop): pill search bar + category navigation stacked seamlessly with no divider line */}
-          <div className="hidden lg:flex flex-col items-center gap-1 min-w-0">
-            <button
-              type="button"
-              onClick={openSearch}
-              aria-label="Search products"
-              className={`flex h-9 w-full max-w-[460px] xl:w-[460px] cursor-text items-center gap-3 rounded-full border border-line/80 px-4 text-left text-[14px] text-[#4d4943] dark:text-[#b8b2a8] transition-colors duration-300 hover:border-[#8a847a] ${EASE} ${WELL}`}
-            >
-              <HiOutlineSearch className="size-4 shrink-0 text-[#1c1a17] dark:text-[#ece8e1]" aria-hidden="true" />
-              <span className="flex-1 truncate">Search shirts, trousers, fabrics...</span>
-              <kbd className="hidden rounded-full border border-line bg-[#ffffff]/80 dark:bg-[#12110f]/80 px-2 py-0.5 text-[10px] font-medium text-[#4d4943] dark:text-[#b8b2a8] xl:inline">
-                ⌘K
-              </kbd>
-            </button>
-
+          {/* Center (desktop): category navigation */}
+          <div className="hidden lg:flex justify-center min-w-0">
             <nav
               aria-label="Main navigation"
               {...categoryPill.containerProps}
@@ -702,7 +689,7 @@ export default function Navbar() {
                     state={{ rackState: { filters: { sale: true } } }}
                     data-pill
                     onMouseEnter={scheduleClose}
-                    className="relative z-10 flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-[#1c1a17] dark:text-[#ece8e1]"
+                    className="relative z-10 flex items-center gap-1.5 rounded-full px-2.5 min-[1400px]:px-3.5 py-1.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-[#1c1a17] dark:text-[#ece8e1]"
                   >
                     <HiOutlineTag className="size-3.5 text-hot" aria-hidden="true" />
                     Deals
@@ -730,7 +717,7 @@ export default function Navbar() {
                               panelRef.current?.querySelector("a, button")?.focus(),
                             );
                           }}
-                          className={`relative flex items-center pl-3.5 pr-1 py-1.5 text-[13px] uppercase tracking-[0.06em] transition-colors duration-300 ${EASE} ${
+                          className={`relative flex items-center pl-2.5 min-[1400px]:pl-3.5 pr-1 py-1.5 text-[13px] uppercase tracking-[0.06em] transition-colors duration-300 ${EASE} ${
                             isRoute || on
                               ? "font-semibold text-[#1c1a17] dark:text-[#ece8e1]"
                               : "font-medium text-[#1c1a17]/85 dark:text-[#ece8e1]/85"
@@ -739,7 +726,7 @@ export default function Navbar() {
                           {cat.name}
                           {isRoute && (
                             <span
-                              className="absolute left-3.5 right-1 bottom-0.5 h-[2px] bg-[#1c1a17] dark:bg-[#ece8e1]"
+                              className="absolute left-2.5 min-[1400px]:left-3.5 right-1 bottom-0.5 h-[2px] bg-[#1c1a17] dark:bg-[#ece8e1]"
                               aria-hidden="true"
                             />
                           )}
@@ -773,7 +760,7 @@ export default function Navbar() {
                         data-pill
                         aria-current={isRoute ? "page" : undefined}
                         onMouseEnter={scheduleClose}
-                        className={`relative z-10 block rounded-full px-3.5 py-1.5 text-[13px] uppercase tracking-[0.06em] ${
+                        className={`relative z-10 block rounded-full px-2.5 min-[1400px]:px-3.5 py-1.5 text-[13px] uppercase tracking-[0.06em] ${
                           isRoute
                             ? "font-semibold text-[#1c1a17] dark:text-[#ece8e1]"
                             : "font-medium text-[#1c1a17]/85 dark:text-[#ece8e1]/85"
@@ -782,7 +769,7 @@ export default function Navbar() {
                         {l.label}
                         {isRoute && (
                           <span
-                            className="absolute left-3.5 right-3.5 bottom-0.5 h-[2px] bg-[#1c1a17] dark:bg-[#ece8e1]"
+                            className="absolute inset-x-2.5 min-[1400px]:inset-x-3.5 bottom-0.5 h-[2px] bg-[#1c1a17] dark:bg-[#ece8e1]"
                             aria-hidden="true"
                           />
                         )}
@@ -803,9 +790,20 @@ export default function Navbar() {
 
             <button
               type="button"
+              onClick={openSearch}
+              aria-label="Search products"
+              className={`hidden min-[1100px]:flex h-10 w-[116px] xl:w-[200px] mr-1 xl:mr-2 cursor-text items-center gap-2.5 rounded-full border border-line px-3.5 text-left text-[14px] text-[#4d4943] dark:text-[#b8b2a8] transition-colors duration-300 hover:border-[#8a847a] ${EASE} ${WELL}`}
+            >
+              <HiOutlineSearch className="size-4 shrink-0 text-[#1c1a17] dark:text-[#ece8e1]" aria-hidden="true" />
+              <span className="truncate xl:hidden">Search</span>
+              <span className="hidden truncate xl:inline">Search products</span>
+            </button>
+
+            <button
+              type="button"
               data-pill
               onClick={openSearch}
-              className={`${ICON_BTN} z-10 lg:hidden`}
+              className={`${ICON_BTN} z-10 min-[1100px]:hidden`}
               aria-label="Search products"
             >
               <HiOutlineSearch className="size-5" aria-hidden="true" />
