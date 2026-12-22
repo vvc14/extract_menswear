@@ -63,6 +63,8 @@ export default function ProductDetail() {
     const [deletingReview, setDeletingReview] = useState(false);
     const [reviewSuccess, setReviewSuccess] = useState(false);
     const [showReviewForm, setShowReviewForm] = useState(false);
+    const [ctaVisible, setCtaVisible] = useState(true);
+    const ctaRef = useRef(null);
     const addedTimerRef = useRef(null);
     const reviewTimerRef = useRef(null);
     const showReviews = true;
@@ -72,6 +74,22 @@ export default function ProductDetail() {
         if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
         if (reviewTimerRef.current) clearTimeout(reviewTimerRef.current);
     }, []);
+
+    // Phones and tablets: show the fixed buy bar only while the page's own buttons are off-screen
+    const showBuyBar = !loading && !loadError && product?.stock > 0 && !ctaVisible && !showReviewForm;
+    useEffect(() => {
+        if (loading || !ctaRef.current) return;
+        const observer = new IntersectionObserver(([entry]) => setCtaVisible(entry.isIntersecting));
+        observer.observe(ctaRef.current);
+        return () => { observer.disconnect(); setCtaVisible(true); };
+    }, [loading, product?._id]);
+    // Lets the footer and the back-to-top button make room for the bar
+    useEffect(() => {
+        if (!showBuyBar) return;
+        const root = document.documentElement;
+        root.style.setProperty("--buy-bar", "calc(4.5rem + env(safe-area-inset-bottom))");
+        return () => root.style.removeProperty("--buy-bar");
+    }, [showBuyBar]);
 
     const selectViewerMode = (mode) => {
         setViewerMode(mode);
@@ -730,7 +748,7 @@ export default function ProductDetail() {
                         )}
 
                         {/* CTA buttons */}
-                        <div className="flex flex-col sm:flex-row gap-3 mb-6">
+                        <div ref={ctaRef} className="flex flex-col sm:flex-row gap-3 mb-6">
                             <button
                                 type="button"
                                 onClick={handleAdd}
@@ -1113,6 +1131,38 @@ export default function ProductDetail() {
                     />
                 )}
             </div>
+
+            {showBuyBar && (
+                <section
+                    aria-label="Quick buy"
+                    className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-line bg-[#ffffff] dark:bg-[#2b2926] pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgb(28_26_23/0.3)]"
+                >
+                    <div className="page-wrap flex items-center gap-3">
+                        <p className="shrink-0 text-[18px] font-semibold tabular-nums text-slate-900 dark:text-white">₹{Number(product.price).toLocaleString("en-IN")}</p>
+                        {isSized && (
+                            <select
+                                aria-label="Size"
+                                value={selectedSize}
+                                onChange={(e) => { setSelectedSize(e.target.value); setQty(1); }}
+                                className="h-12 w-[84px] shrink-0 border border-line bg-[#ffffff] dark:bg-[#22211f] px-2 text-[16px] font-medium text-slate-900 dark:text-white cursor-pointer"
+                            >
+                                <option value="" disabled>Size</option>
+                                {product.sizes.map((s) => (
+                                    <option key={s} value={s} disabled={stockForSize(product, s) <= 0}>{s}</option>
+                                ))}
+                            </select>
+                        )}
+                        <button
+                            type="button"
+                            onClick={handleAdd}
+                            disabled={cannotBuy}
+                            className={`btn-primary flex-1 min-w-0 h-12 !min-h-0 !px-2 !py-0 text-[15px] whitespace-nowrap ${added ? "!bg-emerald !text-white dark:!text-ink" : ""}`}
+                        >
+                            {added ? "Added to bag" : cannotBuy ? "Out of stock" : "Add to bag"}
+                        </button>
+                    </div>
+                </section>
+            )}
         </main>
     );
 }

@@ -34,7 +34,7 @@ export default function ModalAlert() {
                     role="alert"
                     aria-live="assertive"
                     aria-atomic="true"
-                    className="fixed bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))] left-1/2 -translate-x-1/2 z-[9999] w-full max-w-[380px] px-4 pointer-events-none"
+                    className="fixed bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))] left-1/2 -translate-x-1/2 max-lg:mb-[var(--buy-bar,0px)] z-[9999] w-full max-w-[380px] px-4 pointer-events-none"
                 >
                     <motion.div
                         initial={{ opacity: 0, y: 50, scale: 0.9 }}
