@@ -131,8 +131,14 @@ try {
     p = await newPage();
     await p.goto(base + '/', { waitUntil: 'networkidle0' });
     await wait(1200);
-    const railLinks = await p.$$eval('ul[aria-label="New arrivals, scrolling"] a[href^="/product/"]', (a) => a.length);
-    ok('Hero shows a New arrivals marquee of real products', railLinks >= 3, railLinks + ' links');
+    const wallCards = await p.$$eval('#new-arrivals [data-card]:not([aria-hidden]) img', (i) => i.length);
+    ok('Hero shows a New arrivals wall of real products', wallCards >= 3, wallCards + ' cards');
+    await p.focus('#new-arrivals [role=region]');
+    await p.keyboard.press('Enter');
+    await wait(1500);
+    ok('New arrivals wall opens a product from the keyboard', p.url().includes('/product/'), p.url().replace(base, ''));
+    await p.goto(base + '/', { waitUntil: 'networkidle0' });
+    await wait(1200);
     const bandTags = await p.$$eval('ul[aria-label="Price bands"] > li', (l) => l.length);
     ok('Price-band tags render from live stock', bandTags > 0, bandTags + ' tags');
     const tagLink = await p.$('ul[aria-label="Price bands"] a[href*="price="]');
