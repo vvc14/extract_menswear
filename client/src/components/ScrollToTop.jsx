@@ -10,11 +10,33 @@ export default function ScrollToTop() {
 
   useEffect(() => {
     if (keepScroll) return;
-    if (hash) {
-      const el = document.querySelector(hash);
-      if (el) {
-        setTimeout(() => el.scrollIntoView({ behavior: "smooth" }), 100);
-        return;
+    if (hash && hash.length > 1) {
+      let id = "";
+      try {
+        id = decodeURIComponent(hash.slice(1));
+      } catch {
+        id = hash.slice(1);
+      }
+      if (id) {
+        const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        const behavior = reduced ? "instant" : "smooth";
+        let timer = null;
+        let attempts = 0;
+        const tryScroll = () => {
+          const el = document.getElementById(id);
+          if (el) {
+            el.scrollIntoView({ behavior });
+            return;
+          }
+          if (attempts < 6) {
+            attempts += 1;
+            timer = window.setTimeout(tryScroll, 100);
+          } else {
+            window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+          }
+        };
+        timer = window.setTimeout(tryScroll, 80);
+        return () => { if (timer) window.clearTimeout(timer); };
       }
     }
     // Jump instantly: the page-wide smooth scrolling would animate from the footer and can be

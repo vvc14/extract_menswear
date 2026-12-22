@@ -3,13 +3,15 @@ import crypto from "crypto";
 import User from "../models/User.js";
 import { generateOtp, saveOtp, verifyOtp as verifyStoredOtp, clearOtp } from "../utils/otpStore.js";
 import { sendOtpEmail } from "../utils/emailSender.js";
+import { isEmailConfigured } from "../utils/emailTransporter.js";
 import { validateEmailDomain } from "../utils/emailValidator.js";
 import { signUserToken, signOtpToken, verifyOtpToken } from "../utils/tokens.js";
 import { handleError, httpError } from "../utils/httpError.js";
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}$/;
+const MAX_EMAIL_LENGTH = 254;
 const MIN_PASSWORD = 6;
 const MAX_PASSWORD = 72; // bcrypt only uses the first 72 bytes
 
@@ -20,7 +22,7 @@ const normalizeEmail = (email) => {
 
 const requireEmail = (email) => {
     const normalized = normalizeEmail(email);
-    if (!normalized || !EMAIL_RE.test(normalized)) throw httpError(400, "A valid email is required");
+    if (!normalized || normalized.length > MAX_EMAIL_LENGTH || !EMAIL_RE.test(normalized)) throw httpError(400, "A valid email is required");
     return normalized;
 };
 
@@ -28,8 +30,8 @@ const validatePassword = (password) => {
     if (typeof password !== "string" || password.length < MIN_PASSWORD) {
         throw httpError(400, `Password must be at least ${MIN_PASSWORD} characters`);
     }
-    if (password.length > MAX_PASSWORD) {
-        throw httpError(400, `Password must be at most ${MAX_PASSWORD} characters`);
+    if (Buffer.byteLength(password, "utf8") > MAX_PASSWORD) {
+        throw httpError(400, `Password must be at most ${MAX_PASSWORD} bytes`);
     }
 };
 
@@ -52,10 +54,35 @@ const verifyGoogleCredential = async (credential) => {
     return payload;
 };
 
+const verifyGoogleAccessToken = async (accessToken) => {
+    if (!accessToken || typeof accessToken !== "string") throw httpError(400, "Google token is required");
+    if (!process.env.GOOGLE_CLIENT_ID) throw httpError(503, "Google sign-in is not configured");
+    let info;
+    try {
+        info = await googleClient.getTokenInfo(accessToken);
+    } catch {
+        throw httpError(401, "Google authentication failed");
+    }
+    if (info?.aud !== process.env.GOOGLE_CLIENT_ID) {
+        throw httpError(401, "Google authentication failed");
+    }
+    const res = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(8000),
+    }).catch(() => null);
+    if (!res?.ok) throw httpError(401, "Google authentication failed");
+    const payload = await res.json().catch(() => null);
+    if (!payload?.email) throw httpError(400, "Google account must have an email associated.");
+    if (payload.email_verified !== true) throw httpError(401, "Your Google email address is not verified.");
+    return payload;
+};
+
 // ─── Google Sign-In ───
 export const googleLogin = async (req, res) => {
     try {
-        const { email, name } = await verifyGoogleCredential(req.body.credential);
+        const { email, name } = req.body.accessToken
+            ? await verifyGoogleAccessToken(req.body.accessToken)
+            : await verifyGoogleCredential(req.body.credential);
         const normalizedEmail = email.toLowerCase();
 
         let user = await User.findOne({ email: normalizedEmail });
@@ -96,6 +123,9 @@ export const checkEmail = async (req, res) => {
 export const sendOtp = async (req, res) => {
     try {
         const email = requireEmail(req.body.email);
+        if (process.env.NODE_ENV !== "test" && !isEmailConfigured()) {
+            return res.status(503).json({ message: "Email verification is temporarily unavailable. Please try again later." });
+        }
 
         const domainCheck = await validateEmailDomain(email);
         if (!domainCheck.valid) return res.status(400).json({ message: domainCheck.message });
@@ -183,7 +213,7 @@ export const userLogin = async (req, res) => {
     try {
         const { password } = req.body;
         const email = normalizeEmail(req.body.email);
-        if (!email || typeof password !== "string" || !password) {
+        if (!email || email.length > MAX_EMAIL_LENGTH || typeof password !== "string" || !password) {
             return res.status(400).json({ message: "Email and password are required" });
         }
 
@@ -201,7 +231,7 @@ export const userLogin = async (req, res) => {
 // ─── Get Profile ───
 export const getProfile = async (req, res) => {
     try {
-        const user = await User.findById(req.user.id).select("-password -tokenVersion");
+        const user = await User.findById(req.user.id).select("-password -tokenVersion").lean();
         if (!user) return res.status(404).json({ message: "User not found" });
         res.json(user);
     } catch (error) {
@@ -242,11 +272,15 @@ export const updateProfile = async (req, res) => {
             if (addresses.length > 10) return res.status(400).json({ message: "You can save up to 10 addresses" });
 
             const cleaned = [];
+            let hasDefault = false;
             for (const addr of addresses) {
                 if (!addr || typeof addr !== "object") return res.status(400).json({ message: "Invalid address" });
                 const fields = ["name", "phone", "street", "city", "state", "pincode"];
                 if (fields.some((f) => typeof addr[f] !== "string" || !addr[f].trim())) {
                     return res.status(400).json({ message: "All address fields (name, phone, street, city, state, pincode) are required." });
+                }
+                if (["name", "street", "city", "state", "country"].some((f) => typeof addr[f] === "string" && addr[f].trim().length > 200)) {
+                    return res.status(400).json({ message: "Address fields must be 200 characters or fewer." });
                 }
                 if (!/^\d{10}$/.test(addr.phone.trim())) {
                     return res.status(400).json({ message: "Phone number must be exactly 10 digits." });
@@ -254,6 +288,8 @@ export const updateProfile = async (req, res) => {
                 if (!/^\d{6}$/.test(addr.pincode.trim())) {
                     return res.status(400).json({ message: "Pincode must be exactly 6 digits and numeric only." });
                 }
+                const isDefault = Boolean(addr.isDefault) && !hasDefault;
+                if (isDefault) hasDefault = true;
                 cleaned.push({
                     name: addr.name.trim(),
                     phone: addr.phone.trim(),
@@ -262,14 +298,16 @@ export const updateProfile = async (req, res) => {
                     state: addr.state.trim(),
                     pincode: addr.pincode.trim(),
                     country: typeof addr.country === "string" && addr.country.trim() ? addr.country.trim() : "India",
-                    isDefault: !!addr.isDefault,
+                    isDefault,
                 });
             }
             user.addresses = cleaned;
         }
 
         await user.save();
-        const updatedUser = await User.findById(req.user.id).select("-password -tokenVersion").lean();
+        const updatedUser = user.toObject();
+        delete updatedUser.password;
+        delete updatedUser.tokenVersion;
         // A password change revokes old tokens, so hand the caller a fresh one
         res.json(passwordChanged ? { ...updatedUser, token: signUserToken(user) } : updatedUser);
     } catch (error) {
@@ -281,6 +319,9 @@ export const updateProfile = async (req, res) => {
 export const sendForgotPasswordOtp = async (req, res) => {
     try {
         const email = requireEmail(req.body.email);
+        if (process.env.NODE_ENV !== "test" && !isEmailConfigured()) {
+            return res.status(503).json({ message: "Email verification is temporarily unavailable. Please try again later." });
+        }
 
         if (!(await User.exists({ email }))) {
             return res.status(404).json({ message: "No account found with this email address" });

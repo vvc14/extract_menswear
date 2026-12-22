@@ -1,14 +1,31 @@
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import { getProducts, getFacets, getProductById, addReview, deleteReview } from "../controllers/productController.js";
 import { userAuth } from "../middleware/auth.js";
-import { reviewImageUpload, uploadToCloudinary } from "../middleware/upload.js";
+import { reviewImageUpload } from "../middleware/upload.js";
 
 const router = Router();
 
-router.get("/", getProducts);
-router.get("/facets", getFacets);
-router.get("/:id", getProductById);
-router.post("/:id/reviews", userAuth, reviewImageUpload, uploadToCloudinary, addReview);
+const catalogReadLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: process.env.NODE_ENV === "production" ? 90 : 6000,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: "Too many catalog requests, please slow down." },
+});
+
+const reviewLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: "Too many review requests, please slow down." },
+});
+
+router.get("/", catalogReadLimiter, getProducts);
+router.get("/facets", catalogReadLimiter, getFacets);
+router.get("/:id", catalogReadLimiter, getProductById);
+router.post("/:id/reviews", userAuth, reviewLimiter, reviewImageUpload, addReview);
 router.delete("/:id/reviews", userAuth, deleteReview);
 
 export default router;

@@ -9,12 +9,18 @@ if (import.meta.env.PROD && !import.meta.env.VITE_API_URL) {
 const API = axios.create({
     baseURL: import.meta.env.VITE_API_URL || "/api",
     timeout: 20000,
+    headers: {
+        "X-Requested-With": "ExtractStorefront",
+        ...(import.meta.env.VITE_API_CLIENT_KEY ? { "X-Client-Key": import.meta.env.VITE_API_CLIENT_KEY } : {}),
+    },
 });
 
 // Called when the server rejects our session (expired, revoked, or role changed).
 // Registered by the store to avoid a circular import.
 let onUnauthorized = null;
 export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn; };
+let getToken = null;
+export const setTokenGetter = (fn) => { getToken = fn; };
 
 // Requests in flight, for the page-top loading bar (components/LoadingBar.jsx)
 let inFlight = 0;
@@ -26,7 +32,7 @@ export const getInFlight = () => inFlight;
 API.interceptors.request.use((config) => {
     if (!config._counted) { config._counted = true; setInFlight(inFlight + 1); }
     try {
-        const token = JSON.parse(localStorage.getItem("extractAuth"))?.token;
+        const token = getToken?.() || JSON.parse(localStorage.getItem("extractAuth"))?.token;
         if (token) {
             config.headers.Authorization = `Bearer ${token}`;
         }
@@ -46,6 +52,10 @@ API.interceptors.response.use(
     (response) => { done(response.config); return response; },
     async (error) => {
         const config = error.config || {};
+        if (axios.isCancel(error) || error.code === "ERR_CANCELED" || config.signal?.aborted) {
+            done(config);
+            return Promise.reject(error);
+        }
 
         // While the server is starting (503) or briefly unreachable (network error / 502 from a proxy),
         // retry reads up to 3 times with a growing delay instead of showing an error.
@@ -56,6 +66,10 @@ API.interceptors.response.use(
         if (transient && config._retries < 3 && SAFE_METHODS.includes((config.method || "get").toLowerCase())) {
             config._retries += 1;
             await new Promise((r) => setTimeout(r, 1000 * config._retries));
+            if (config.signal?.aborted) {
+                done(config);
+                return Promise.reject(error);
+            }
             return API(config); // still counted: the bar stays up through retries
         }
         done(config);
@@ -71,15 +85,42 @@ API.interceptors.response.use(
     }
 );
 
+const isIOSDevice = () =>
+    typeof navigator !== "undefined" &&
+    (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
 // Download the invoice PDF, the same file the shop emails (the server draws it)
 export const downloadInvoice = async (order) => {
-    const { data } = await API.get(`/orders/${order._id}/invoice`, { responseType: "blob" });
-    const url = URL.createObjectURL(data);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `Extract_Invoice_${order.invoiceNumber || "order"}.pdf`;
-    link.click();
-    URL.revokeObjectURL(url);
+    const ios = isIOSDevice();
+    // Open the tab synchronously inside the tap gesture on iOS so Safari doesn't block it after await
+    const iosWin = ios ? window.open("", "_blank") : null;
+    try {
+        const { data } = await API.get(`/orders/${order._id}/invoice`, { responseType: "blob" });
+        const blob = data instanceof Blob && data.type === "application/pdf"
+            ? data
+            : new Blob([data], { type: "application/pdf" });
+        const url = URL.createObjectURL(blob);
+        if (ios) {
+            if (iosWin && !iosWin.closed) {
+                iosWin.location.href = url;
+            } else {
+                window.location.assign(url);
+            }
+        } else {
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `Extract_Invoice_${order.invoiceNumber || "order"}.pdf`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+        }
+        // Keep the blob URL alive long enough for Safari/mobile PDF viewers to render and save it.
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) {
+        if (iosWin && !iosWin.closed) iosWin.close();
+        throw err;
+    }
 };
 
 // Human-readable message from an API error

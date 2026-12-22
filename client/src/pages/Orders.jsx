@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { motion, AnimatePresence } from "framer-motion";
@@ -7,6 +7,8 @@ import API, { apiErrorMessage, downloadInvoice } from "../services/api";
 import { usePrompt } from "../context/ConfirmContext";
 import Receipt, { ReceiptHead, ReceiptRule } from "../components/brand/Receipt";
 import usePageTitle from "../hooks/usePageTitle";
+import useDialog from "../hooks/useDialog";
+import { lockBodyScroll } from "../utils/scrollLock";
 
 // Status stamps: white = paid, mid grey = moving, black = done, light grey = closed, red = cancelled
 const STATUS_STYLES = {
@@ -42,18 +44,35 @@ export default function Orders() {
     }, [location.search, navigate]);
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
     const [modal, setModal] = useState(null); // { type: "return", orderId }
     const [reason, setReason] = useState("");
     const [submitting, setSubmitting] = useState(false);
+    const [downloadingId, setDownloadingId] = useState(null);
     const [toast, setToast] = useState("");
+    const toastTimerRef = useRef(null);
+
+    const closeReturnModal = useCallback(() => setModal(null), []);
+    const returnModalRef = useDialog(!!modal, closeReturnModal);
+
+    useEffect(() => {
+        if (!modal) return;
+        return lockBodyScroll();
+    }, [modal]);
+
+    useEffect(() => () => {
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    }, []);
 
     const isSignedIn = useSelector((s) => !!s.auth.token);
 
-    const loadOrders = () =>
-        API.get("/orders")
+    const loadOrders = useCallback(() => {
+        setLoadError(false);
+        return API.get("/orders")
             .then(({ data }) => setOrders(Array.isArray(data) ? data : []))
-            .catch(() => setOrders([]))
+            .catch(() => setLoadError(true))
             .finally(() => setLoading(false));
+    }, []);
 
     useEffect(() => {
         if (!isSignedIn) {
@@ -61,12 +80,12 @@ export default function Orders() {
             return;
         }
         loadOrders();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isSignedIn]);
+    }, [isSignedIn, navigate, loadOrders]);
 
     const showToast = (message) => {
         setToast(message);
-        setTimeout(() => setToast(""), 5000);
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => setToast(""), 5000);
     };
 
     // Return window: 7 days from delivery (payment date for older orders)
@@ -126,17 +145,21 @@ export default function Orders() {
     };
 
     const handleDownload = async (order) => {
+        if (downloadingId === order._id) return;
+        setDownloadingId(order._id);
         try {
             await downloadInvoice(order);
         } catch {
             showToast("Could not generate the invoice. Please try again.");
+        } finally {
+            setDownloadingId(null);
         }
     };
 
     if (loading) {
         return (
-            <main id="main-content" className="page-wrap py-16 min-h-[70vh]">
-                <div className="flex flex-col items-center justify-center min-h-[50vh]">
+            <main id="main-content" className="page-wrap py-16 min-h-[70dvh]">
+                <div className="flex flex-col items-center justify-center min-h-[50dvh]">
                     <div className="w-12 h-12 border border-line border-t-primary rounded-full animate-spin" />
                     <p className="mt-4 text-[15px] text-slate-500 font-semibold">Loading your orders...</p>
                 </div>
@@ -146,7 +169,7 @@ export default function Orders() {
 
     if (orders.length === 0) {
         return (
-            <main id="main-content" className="page-wrap py-32 text-center min-h-[70vh] flex flex-col items-center justify-center">
+            <main id="main-content" className="page-wrap py-32 text-center min-h-[70dvh] flex flex-col items-center justify-center">
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center gap-8">
                     <div className="w-full max-w-sm" aria-hidden="true">
                         <Receipt>
@@ -158,13 +181,25 @@ export default function Orders() {
                             </div>
                         </Receipt>
                     </div>
-                    <h1 className="display text-[40px] sm:text-[56px] text-slate-900 dark:text-white">No orders yet</h1>
+                    <h1 className="display text-[40px] sm:text-[56px] text-slate-900 dark:text-white">
+                        {loadError ? "Could not load your orders" : "No orders yet"}
+                    </h1>
                     <p className="text-[16px] text-slate-600 dark:text-slate-400 max-w-md text-center leading-[1.7]">
-                        When you buy something, its bill, delivery stamps and tracking number land here.
+                        {loadError
+                            ? "We couldn't reach the store just now. Check your connection and try again."
+                            : "When you buy something, its bill, delivery stamps and tracking number land here."}
                     </p>
                     <div className="flex flex-wrap justify-center gap-3">
-                        <Link to="/shirts" className="btn-buy">Shop shirts</Link>
-                        <Link to="/trousers" className="btn-primary">Shop trousers</Link>
+                        {loadError ? (
+                            <button type="button" onClick={() => { setLoading(true); loadOrders(); }} className="btn-primary">
+                                Try again
+                            </button>
+                        ) : (
+                            <>
+                                <Link to="/shirts" className="btn-buy">Shop shirts</Link>
+                                <Link to="/trousers" className="btn-primary">Shop trousers</Link>
+                            </>
+                        )}
                     </div>
                 </motion.div>
             </main>
@@ -194,7 +229,7 @@ export default function Orders() {
                     {orders.map((order) => {
                         const status = STATUS_STYLES[order.status] || STATUS_STYLES.paid;
                         const orderDate = new Date(order.paidAt || order.createdAt).toLocaleDateString("en-IN", {
-                            day: "numeric", month: "short", year: "numeric",
+                            day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata",
                         });
                         const canAct = canRequestAction(order);
 
@@ -203,7 +238,7 @@ export default function Orders() {
                                 key={order._id}
                                 initial={{ opacity: 0, y: 12 }}
                                 animate={{ opacity: 1, y: 0 }}
-                                className="bg-white dark:bg-slate-900"
+                                className="bg-white dark:bg-slate-900 border border-line border-t-2 border-t-ink dark:border-t-sign"
                             >
                                 {/* Order header: the top of the bill */}
                                 <div className="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-4 bg-slate-50 dark:bg-[#121212] border-b border-line">
@@ -225,10 +260,10 @@ export default function Orders() {
                                         {order.trackingNumber && (
                                             <>
                                                 <div className="hidden sm:block w-px h-8 bg-slate-200 dark:bg-slate-700" />
-                                                <div>
+                                                <div className="min-w-0">
                                                     <p className="text-[14px] text-slate-400 font-semibold uppercase tracking-wider">Tracking</p>
-                                                    <p className="text-[14px] font-bold text-slate-800 dark:text-slate-200">
-                                                        {order.carrierName}: <span className="font-mono text-[14px]">{order.trackingNumber}</span>
+                                                    <p className="text-[14px] font-bold text-slate-800 dark:text-slate-200 break-words">
+                                                        {order.carrierName}: <span className="font-mono text-[14px] break-all">{order.trackingNumber}</span>
                                                     </p>
                                                 </div>
                                             </>
@@ -241,10 +276,10 @@ export default function Orders() {
 
                                 {/* Order Tracking Progress Timeline */}
                                 {["paid", "shipped", "delivered"].includes(order.status) && (
-                                    <div className="px-6 py-5 bg-slate-50/50 dark:bg-slate-800/20 border-b border-line">
-                                        <div className="max-w-md mx-auto relative flex items-center justify-between text-[14px] sm:text-[14px] font-bold text-slate-400 dark:text-slate-500">
-                                            {/* Connector line */}
-                                            <div className="absolute left-[15%] right-[15%] top-1/2 -translate-y-1/2 h-1 bg-slate-200 dark:bg-slate-700 -z-10 rounded-full overflow-hidden">
+                                    <div className="px-4 sm:px-6 py-5 bg-slate-50/50 dark:bg-slate-800/20 border-b border-line">
+                                        <div className="max-w-md mx-auto relative isolate flex items-start justify-between text-[13px] sm:text-[14px] font-bold text-slate-400 dark:text-slate-500">
+                                            {/* Connector line centered through the 28px (h-7) step squares */}
+                                            <div className="absolute left-[14%] right-[14%] top-[13px] h-1 bg-slate-200 dark:bg-slate-700 z-0 rounded-full overflow-hidden">
                                                 <div 
                                                     className="h-full bg-primary dark:bg-gold transition-all duration-500" 
                                                     style={{ 
@@ -281,26 +316,29 @@ export default function Orders() {
 
                                 {/* Order items */}
                                 <div className="divide-y divide-line">
-                                    {order.items.map((item, idx) => (
-                                        <div key={idx} className="flex items-center gap-4 px-6 py-4">
-                                            <div className="w-[56px] h-[70px] bg-slate-100 dark:bg-slate-900 rounded-lg overflow-hidden border border-line shrink-0">
-                                                {item.imageUrl ? (
-                                                    <img src={item.images && item.images.length > 0 ? item.images[0] : item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
-                                                ) : (
-                                                    <div className="w-full h-full flex items-center justify-center">
-                                                        <HiOutlineShoppingCart className="w-5 h-5 text-slate-400" />
-                                                    </div>
-                                                )}
+                                    {order.items.map((item, idx) => {
+                                        const thumb = (item.images && item.images.length > 0 ? item.images[0] : "") || item.imageUrl;
+                                        return (
+                                            <div key={idx} className="flex items-center gap-3 sm:gap-4 px-4 sm:px-6 py-4">
+                                                <div className="w-[56px] h-[70px] bg-slate-100 dark:bg-slate-900 rounded-lg overflow-hidden border border-line shrink-0">
+                                                    {thumb ? (
+                                                        <img src={thumb} alt={item.name} loading="lazy" decoding="async" className="w-full h-full object-cover object-center" />
+                                                    ) : (
+                                                        <div className="w-full h-full flex items-center justify-center">
+                                                            <HiOutlineShoppingCart className="w-5 h-5 text-slate-400" aria-hidden="true" />
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                <div className="flex-1 min-w-0">
+                                                    <p className="text-[15px] font-semibold text-slate-900 dark:text-white line-clamp-2">{item.name}</p>
+                                                    <p className="text-[14px] text-slate-500 dark:text-slate-400">{item.size ? `Size ${item.size} · ` : ""}Qty: {item.quantity} × ₹{Number(item.price || 0).toLocaleString("en-IN")}</p>
+                                                </div>
+                                                <p className="text-[15px] font-bold text-slate-900 dark:text-white shrink-0 tabular-nums">
+                                                    ₹{(item.price * item.quantity).toLocaleString("en-IN")}
+                                                </p>
                                             </div>
-                                            <div className="flex-1 min-w-0">
-                                                <p className="text-[15px] font-semibold text-slate-900 dark:text-white truncate">{item.name}</p>
-                                                <p className="text-[14px] text-slate-500 dark:text-slate-400">{item.size ? `Size ${item.size} · ` : ""}Qty: {item.quantity} × ₹{Number(item.price || 0).toLocaleString("en-IN")}</p>
-                                            </div>
-                                            <p className="text-[15px] font-bold text-slate-900 dark:text-white shrink-0">
-                                                ₹{(item.price * item.quantity).toLocaleString("en-IN")}
-                                            </p>
-                                        </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
 
                                 {/* Order actions */}
@@ -308,10 +346,11 @@ export default function Orders() {
                                     <button
                                         onClick={() => handleDownload(order)}
                                         type="button"
+                                        disabled={downloadingId === order._id}
                                         className="btn-primary text-[14px] px-4 py-2"
                                     >
                                         <HiOutlineDownload className="w-4 h-4" aria-hidden="true" />
-                                        Download invoice
+                                        {downloadingId === order._id ? "Preparing PDF..." : "Download invoice"}
                                     </button>
                                     {canAct && !order.returnRejected && (
                                         <button
@@ -324,10 +363,12 @@ export default function Orders() {
                                     )}
                                     {canCancel(order) && (
                                         <button
+                                            type="button"
+                                            disabled={submitting}
                                             onClick={() => handleCancelOrder(order._id)}
-                                            className="inline-flex items-center gap-2 min-h-[44px] px-4 border border-hot dark:border-rose-400 text-[14px] font-medium text-hot dark:text-rose-400 hover:bg-hot hover:text-white transition-colors"
+                                            className="inline-flex items-center gap-2 min-h-[44px] px-4 border border-hot dark:border-rose-400 text-[14px] font-medium text-hot dark:text-rose-400 hover:bg-hot hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
-                                            <HiOutlineX className="w-4 h-4" />
+                                            <HiOutlineX className="w-4 h-4" aria-hidden="true" />
                                             Cancel Order
                                         </button>
                                     )}
@@ -360,10 +401,12 @@ export default function Orders() {
             <AnimatePresence>
                 {toast && (
                     <motion.div
+                        role="status"
+                        aria-live="polite"
                         initial={{ opacity: 0, y: 30 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: 30 }}
-                        className="fixed bottom-8 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-6 py-3.5 rounded-xl text-[14px] font-semibold shadow-2xl z-50"
+                        className="fixed inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:max-w-md bottom-[max(1.5rem,env(safe-area-inset-bottom))] bg-slate-900 text-white dark:bg-[#ece8e1] dark:text-[#12110f] border border-line px-5 py-3.5 rounded-[14px] text-[14px] font-semibold text-center shadow-2xl z-[80]"
                     >
                         {toast}
                     </motion.div>
@@ -377,45 +420,52 @@ export default function Orders() {
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4"
-                        onClick={() => setModal(null)}
+                        className="fixed inset-0 bg-slate-900/70 z-[70] flex items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+                        onClick={closeReturnModal}
                     >
                         <motion.div
+                            ref={returnModalRef}
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="return-modal-title"
                             initial={{ scale: 0.95, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
                             exit={{ scale: 0.95, opacity: 0 }}
-                            className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-md p-7"
+                            className="bg-white dark:bg-slate-800 rounded-[20px] shadow-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain p-5 sm:p-7 border border-line"
                             onClick={(e) => e.stopPropagation()}
                         >
-                            <div className="flex items-center justify-between mb-6">
-                                <h3 className="text-[20px] font-medium text-slate-900 dark:text-white">
+                            <div className="flex items-center justify-between mb-5">
+                                <h3 id="return-modal-title" className="text-[20px] font-medium text-slate-900 dark:text-white">
                                     Request Return
                                 </h3>
-                                <button onClick={() => setModal(null)} className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
-                                    <HiOutlineX className="w-5 h-5 text-slate-400" />
+                                <button type="button" onClick={closeReturnModal} aria-label="Close return dialog" className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer">
+                                    <HiOutlineX className="w-5 h-5 text-slate-500 dark:text-slate-300" aria-hidden="true" />
                                 </button>
                             </div>
-                            <p className="text-[14px] text-slate-500 dark:text-slate-400 mb-5 leading-relaxed">
+                            <label htmlFor="return-reason" className="block text-[14px] text-slate-500 dark:text-slate-400 mb-3 leading-relaxed">
                                 Please tell us why you'd like to return this order. Refund will be processed within 5-7 business days.
-                            </p>
+                            </label>
                             <textarea
+                                id="return-reason"
                                 value={reason}
                                 onChange={(e) => setReason(e.target.value)}
                                 placeholder="e.g. Size doesn't fit, damaged product..."
                                 rows={4}
-                                className="w-full border border-control rounded-xl p-4 text-[14px] text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-900 resize-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all mb-6"
+                                className="w-full border border-control rounded-[14px] p-4 text-[16px] sm:text-[15px] text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-900 resize-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all mb-6"
                             />
                             <div className="flex gap-3">
                                 <button
-                                    onClick={() => setModal(null)}
-                                    className="flex-1 py-3 rounded-xl border border-line text-[14px] font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                                    type="button"
+                                    onClick={closeReturnModal}
+                                    className="flex-1 min-h-[44px] py-3 rounded-full border border-line text-[14px] font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                                 >
                                     Cancel
                                 </button>
                                 <button
+                                    type="button"
                                     onClick={handleSubmitRequest}
                                     disabled={!canSubmitRequest || submitting}
-                                    className="flex-1 py-3 rounded-xl bg-primary text-white text-[14px] font-bold hover:bg-primary-dark transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                    className="flex-1 min-h-[44px] py-3 rounded-full bg-primary text-white hover:bg-primary-dark dark:bg-sign dark:text-ink dark:hover:bg-white text-[14px] font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                                 >
                                     {submitting ? "Submitting..." : "Submit Request"}
                                 </button>

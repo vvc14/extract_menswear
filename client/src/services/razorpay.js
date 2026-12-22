@@ -1,19 +1,36 @@
-const loadRazorpayScript = () =>
-    new Promise((resolve) => {
-        if (window.Razorpay) return resolve(true);
-        const existing = document.getElementById("razorpay-sdk");
-        if (existing) {
-            existing.addEventListener("load", () => resolve(true), { once: true });
-            existing.addEventListener("error", () => resolve(false), { once: true });
-            return;
-        }
+let inflightLoad = null;
+
+const loadRazorpayScript = () => {
+    if (window.Razorpay) return Promise.resolve(true);
+    if (inflightLoad) return inflightLoad;
+
+    inflightLoad = new Promise((resolve) => {
+        // Remove any stale script tag that previously failed so retries re-fetch cleanly
+        document.getElementById("razorpay-sdk")?.remove();
+
         const script = document.createElement("script");
         script.id = "razorpay-sdk";
         script.src = "https://checkout.razorpay.com/v1/checkout.js";
-        script.onload = () => resolve(true);
-        script.onerror = () => resolve(false);
+        script.async = true;
+
+        let settled = false;
+        const finish = (ok) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeoutId);
+            if (!ok) script.remove();
+            inflightLoad = null;
+            resolve(ok);
+        };
+
+        const timeoutId = setTimeout(() => finish(false), 15000);
+        script.onload = () => finish(Boolean(window.Razorpay));
+        script.onerror = () => finish(false);
         document.body.appendChild(script);
     });
+
+    return inflightLoad;
+};
 
 // Preload SDK eagerly so checkout opens instantly
 export const preloadRazorpay = () => { loadRazorpayScript(); };
@@ -30,18 +47,25 @@ const CHECKOUT_TIMEOUT_SECONDS = 15 * 60;
 // Phones and tablets: mobile browsers (iOS Safari, Brave, in-app browsers) block the pop-up window
 // Razorpay opens for net banking and some wallets, so the payment fails. Redirect mode sends the
 // whole page to the bank instead and Razorpay posts the result to our callback URL.
-export const shouldUseRedirect = () =>
+const shouldUseRedirect = () =>
     /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
     (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); // iPadOS reports as Mac
 
 // Absolute URL of the API callback that receives redirect-mode results
-export const razorpayCallbackUrl = () => {
+const razorpayCallbackUrl = () => {
     const base = import.meta.env.VITE_API_URL || "/api";
     const apiBase = /^https?:\/\//i.test(base) ? base : `${window.location.origin}${base}`;
     return `${apiBase.replace(/\/+$/, "")}/payment/razorpay/callback?return=${encodeURIComponent(window.location.origin)}`;
 };
 
 export const initiateRazorpayPayment = async ({ orderId, amount, currency, prefill, onSuccess, onDismiss, onFailure }) => {
+    const key = import.meta.env.VITE_RAZORPAY_KEY_ID;
+    if (!key) {
+        onFailure?.("Online payment is temporarily unavailable. Please contact support.");
+        onDismiss?.();
+        return;
+    }
+
     const loaded = await loadRazorpayScript();
     if (!loaded || !window.Razorpay) {
         onFailure?.("Payment service failed to load. Please check your connection and try again.");
@@ -51,7 +75,7 @@ export const initiateRazorpayPayment = async ({ orderId, amount, currency, prefi
 
     let completed = false;
     const options = {
-        key: import.meta.env.VITE_RAZORPAY_KEY_ID,
+        key,
         amount,
         currency,
         order_id: orderId,
@@ -74,9 +98,14 @@ export const initiateRazorpayPayment = async ({ orderId, amount, currency, prefi
         },
     };
 
-    const rzp = new window.Razorpay(options);
-    rzp.on("payment.failed", (resp) => {
-        onFailure?.(resp?.error?.description || "Payment failed. You can try again.");
-    });
-    rzp.open();
+    try {
+        const rzp = new window.Razorpay(options);
+        rzp.on("payment.failed", (resp) => {
+            onFailure?.(resp?.error?.description || "Payment failed. You can try again.");
+        });
+        rzp.open();
+    } catch {
+        onFailure?.("Could not open payment checkout. Please try again.");
+        onDismiss?.();
+    }
 };

@@ -40,7 +40,11 @@ const productSchema = new mongoose.Schema({
     createdAt: { type: Date, default: Date.now },
 });
 
-productSchema.index({ category: 1 });
+productSchema.index({ category: 1, createdAt: -1 });
+productSchema.index({ category: 1, price: 1 });
+productSchema.index({ category: 1, discount: -1, price: 1 });
+productSchema.index({ category: 1, stock: 1 });
+productSchema.index({ category: 1, sizes: 1 });
 productSchema.index({ fabric: 1 });
 productSchema.index({ style: 1 });
 productSchema.index({ color: 1 });

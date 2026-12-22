@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 const TONES = {
     yellow: "bg-sign text-ink",
     white: "bg-white text-ink",
-    blue: "bg-primary text-white",
+    blue: "bg-primary text-white dark:border dark:border-line",
     red: "bg-hot text-white",
 };
 

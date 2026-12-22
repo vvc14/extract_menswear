@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { HiChevronDown, HiCheck } from "react-icons/hi";
 import { PRICE_BANDS } from "../utils/priceBands";
 import { swatchFor, isDarkSwatch } from "../utils/colors";
 
 function FilterSection({ title, count = 0, defaultOpen = false, children }) {
     const [open, setOpen] = useState(defaultOpen || count > 0);
+    useEffect(() => {
+        if (count > 0) setOpen(true);
+    }, [count]);
 
     return (
         <div className="border-b border-line last:border-0">
@@ -75,7 +78,7 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
             {options.map(({ value: item, count }) => {
                 const checked = value[key].includes(item);
                 return (
-                    <label key={item} className={`flex items-center gap-3 min-h-[40px] group ${!checked && count === 0 ? "opacity-40 cursor-not-allowed" : "cursor-pointer"}`}>
+                    <label key={item} className={`flex items-center gap-3 min-h-[44px] group ${!checked && count === 0 ? "opacity-40 cursor-not-allowed" : "cursor-pointer"}`}>
                         <input
                             type="checkbox"
                             checked={checked}
@@ -109,7 +112,7 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
     return (
         <aside className="w-full lg:w-[250px] shrink-0" aria-label="Product filters">
             <div className="bg-white dark:bg-slate-900">
-                <div className="flex items-center justify-between px-5 py-3 bg-sign text-ink border-b border-line">
+                <div className="flex items-center justify-between px-5 min-h-[56px] py-1.5 bg-sign text-ink border-b border-line">
                     <div className="flex items-center gap-2">
                         <h2 className="text-[17px] font-medium">Filters</h2>
                         {activeCount > 0 && (
@@ -182,7 +185,7 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
 
                     {colors.length > 0 && (
                         <FilterSection title="Colour" defaultOpen count={value.color.length}>
-                            <div className="grid grid-cols-2 gap-2">
+                            <div className="grid grid-cols-2 lg:grid-cols-1 gap-2">
                                 {colors.map(({ value: name, count }) => {
                                     const active = value.color.includes(name);
                                     const hex = swatchFor(name);
@@ -193,10 +196,10 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
                                             type="button"
                                             aria-pressed={active}
                                             disabled={!active && count === 0}
-                                            className={`flex items-center gap-2 min-h-[44px] px-2 text-[14px] font-bold text-left ${chip(active, count === 0)}`}
+                                            className={`flex items-center gap-2.5 min-h-[44px] px-2.5 text-[14px] font-bold text-left ${chip(active, count === 0)}`}
                                         >
                                             <span
-                                                className="relative shrink-0 w-6 h-6 border border-line flex items-center justify-center text-[14px] font-medium text-ink"
+                                                className="relative shrink-0 w-6 h-6 ring-1 ring-inset ring-black/15 dark:ring-white/25 flex items-center justify-center text-[13px] font-medium text-ink"
                                                 style={{ background: hex || "repeating-linear-gradient(45deg,#ebebeb 0 4px,#dcdcdc 4px 8px)" }}
                                                 aria-hidden="true"
                                             >

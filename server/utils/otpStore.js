@@ -9,7 +9,8 @@ const MAX_ATTEMPTS = 5;
 const COOLDOWN_MS = 60 * 1000; // 1 minute between resends
 
 const keyFor = (email, purpose) => `${purpose}:${email.toLowerCase().trim()}`;
-const hashOtp = (otp) => crypto.createHmac("sha256", process.env.JWT_SECRET).update(String(otp)).digest("hex");
+const hashOtp = (key, otp) =>
+    crypto.createHmac("sha256", process.env.JWT_SECRET).update(`otp:${key}:${String(otp)}`).digest("hex");
 
 export function generateOtp() {
     return String(crypto.randomInt(100000, 1000000)); // 6-digit, CSPRNG
@@ -23,7 +24,7 @@ export async function saveOtp(email, otp, purpose) {
     try {
         await Otp.updateOne(
             { key, $or: [{ expiresAt: { $lte: new Date(now) } }, { createdAt: { $lte: new Date(now - COOLDOWN_MS) } }] },
-            { $set: { otpHash: hashOtp(otp), attempts: 0, createdAt: new Date(now), expiresAt: new Date(now + OTP_EXPIRY_MS) } },
+            { $set: { otpHash: hashOtp(key, otp), attempts: 0, createdAt: new Date(now), expiresAt: new Date(now + OTP_EXPIRY_MS) } },
             { upsert: true }
         );
     } catch (err) {
@@ -45,7 +46,7 @@ export async function verifyOtp(email, otp, purpose) {
     if (!entry) {
         const stale = await Otp.findOne({ key }).lean();
         if (stale && stale.expiresAt > new Date()) {
-            await Otp.deleteOne({ _id: stale._id });
+            // Keep the locked doc in place until COOLDOWN_MS elapses so brute-forcing cannot bypass the resend cooldown
             return { valid: false, message: "Too many attempts. Please request a new code." };
         }
         return { valid: false, message: "Verification code expired. Please request a new one." };
@@ -53,12 +54,15 @@ export async function verifyOtp(email, otp, purpose) {
     const attemptsUsed = entry.attempts;
 
     const expected = Buffer.from(entry.otpHash, "hex");
-    const given = Buffer.from(hashOtp(String(otp ?? "").trim()), "hex");
+    const given = Buffer.from(hashOtp(key, String(otp ?? "").trim()), "hex");
     if (expected.length !== given.length || !crypto.timingSafeEqual(expected, given)) {
         return { valid: false, message: `Invalid code. ${Math.max(0, MAX_ATTEMPTS - attemptsUsed)} attempts remaining.` };
     }
 
-    await Otp.deleteOne({ _id: entry._id });
+    const deleted = await Otp.deleteOne({ _id: entry._id });
+    if (deleted.deletedCount !== 1) {
+        return { valid: false, message: "Verification code already used. Please request a new one." };
+    }
     return { valid: true };
 }
 

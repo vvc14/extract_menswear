@@ -28,44 +28,61 @@ export const stockBySize = (product) => {
 
 // Atomically take `qty` units of (productId, size). Returns true on success.
 export const reserveLine = async (productId, size, qty) => {
+    if (!Number.isInteger(qty) || qty < 1) return false;
     const product = await Product.findById(productId).select("sizeStock stock").lean();
     if (!product) return false;
 
     let result;
     if (isPerSize(product)) {
         result = await Product.updateOne(
-            { _id: productId, sizeStock: { $elemMatch: { size: size || "", stock: { $gte: qty } } } },
+            { _id: productId, stock: { $gte: qty }, sizeStock: { $elemMatch: { size: size || "", stock: { $gte: qty } } } },
             { $inc: { "sizeStock.$.stock": -qty, stock: -qty } }
         );
     } else {
         result = await Product.updateOne(
-            { _id: productId, stock: { $gte: qty } },
+            { _id: productId, "sizeStock.0": { $exists: false }, stock: { $gte: qty } },
             { $inc: { stock: -qty } }
         );
     }
     return result.modifiedCount === 1;
 };
 
-// Put `qty` units of (productId, size) back. Safe if the product was deleted.
+// Put `qty` units of (productId, size) back. Safe if the product was deleted or updated concurrently.
 export const releaseLine = async (productId, size, qty) => {
+    if (!Number.isInteger(qty) || qty < 1) return;
     const product = await Product.findById(productId).select("sizeStock stock").lean();
     if (!product) return;
 
+    const targetSize = size || "";
     if (isPerSize(product)) {
         const res = await Product.updateOne(
-            { _id: productId, "sizeStock.size": size || "" },
+            { _id: productId, "sizeStock.size": targetSize },
             { $inc: { "sizeStock.$.stock": qty, stock: qty } }
         );
         if (res.matchedCount === 0) {
-            // The size entry was removed after purchase; keep the per-size sum consistent
-            await Product.updateOne(
-                { _id: productId },
-                { $push: { sizeStock: { size: size || "", stock: qty } }, $inc: { stock: qty } }
+            // The size entry was removed after purchase; guard with sizeStock.0 + $ne so we never
+            // resurrect per-size stock after a switch to shared mode or push duplicate sizes.
+            const pushed = await Product.updateOne(
+                { _id: productId, "sizeStock.0": { $exists: true }, "sizeStock.size": { $ne: targetSize } },
+                { $push: { sizeStock: { size: targetSize, stock: qty } }, $inc: { stock: qty } }
             );
-            console.warn(`Inventory: restored ${qty} of removed size "${size}" on product ${productId}`);
+            if (pushed.matchedCount === 0) {
+                const retrySize = await Product.updateOne(
+                    { _id: productId, "sizeStock.size": targetSize },
+                    { $inc: { "sizeStock.$.stock": qty, stock: qty } }
+                );
+                if (retrySize.matchedCount === 0) {
+                    await Product.updateOne(
+                        { _id: productId, "sizeStock.0": { $exists: false } },
+                        { $inc: { stock: qty } }
+                    );
+                }
+            } else {
+                console.warn(`Inventory: restored ${qty} of removed size "${size}" on product ${productId}`);
+            }
         }
     } else {
-        await Product.updateOne({ _id: productId }, { $inc: { stock: qty } });
+        await Product.updateOne({ _id: productId, "sizeStock.0": { $exists: false } }, { $inc: { stock: qty } });
     }
 };
 
@@ -88,7 +105,7 @@ export const reserveItems = async (items) => {
     for (const line of lines) {
         const ok = await reserveLine(line.productId, line.size, line.quantity);
         if (!ok) {
-            for (const d of done) await releaseLine(d.productId, d.size, d.quantity);
+            await releaseItems(done);
             return { ok: false, failed: line };
         }
         done.push(line);
@@ -125,8 +142,12 @@ export const normalizeSizeStock = (rawSizeStock, sizes) => {
     const bySize = new Map();
     for (const entry of parsed) {
         const size = typeof entry?.size === "string" ? entry.size.trim().toUpperCase() : "";
-        const stock = Number(entry?.stock);
+        const rawStock = entry?.stock;
         if (!size) throw new Error("Each size stock entry needs a size");
+        if (rawStock === undefined || rawStock === null || typeof rawStock === "boolean" || typeof rawStock === "object" || (typeof rawStock === "string" && !rawStock.trim())) {
+            throw new Error(`Stock for size ${size} must be a whole number ≥ 0`);
+        }
+        const stock = Number(rawStock);
         if (!Number.isInteger(stock) || stock < 0) throw new Error(`Stock for size ${size} must be a whole number ≥ 0`);
         bySize.set(size, stock);
     }

@@ -40,8 +40,11 @@ export default function useCartSync() {
 
         if (syncTimeout.current) clearTimeout(syncTimeout.current);
         syncTimeout.current = setTimeout(() => {
-            lastSaved.current = signature;
-            dispatch(syncCartToDB());
+            const targetSignature = signature;
+            dispatch(syncCartToDB())
+                .unwrap()
+                .then(() => { lastSaved.current = targetSignature; })
+                .catch(() => { /* keep previous lastSaved so next change retries */ });
         }, 500);
 
         return () => { if (syncTimeout.current) clearTimeout(syncTimeout.current); };

@@ -1,19 +1,24 @@
-import { createContext, useContext, useState, useCallback, useMemo } from 'react';
+import { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import useDialog from '../hooks/useDialog';
+import { lockBodyScroll } from '../utils/scrollLock';
 
 const ConfirmContext = createContext();
 
 // confirm("Delete this?")                → Promise<boolean>
 export function useConfirm() {
-    return useContext(ConfirmContext).confirm;
+    const ctx = useContext(ConfirmContext);
+    if (!ctx) throw new Error("useConfirm must be used within ConfirmProvider");
+    return ctx.confirm;
 }
 
 // prompt({ title, message, label, placeholder, confirmLabel, cancelLabel })
 //                                        → Promise<string | null>  (null when cancelled)
 // In-app replacement for window.prompt, styled like the other dialogs.
 export function usePrompt() {
-    return useContext(ConfirmContext).prompt;
+    const ctx = useContext(ConfirmContext);
+    if (!ctx) throw new Error("usePrompt must be used within ConfirmProvider");
+    return ctx.prompt;
 }
 
 const CLOSED = { isOpen: false, mode: "confirm", message: "", options: {}, resolve: null };
@@ -24,25 +29,39 @@ export function ConfirmProvider({ children }) {
 
     const confirm = useCallback((message) => {
         return new Promise((resolve) => {
-            setState({ isOpen: true, mode: "confirm", message, options: {}, resolve });
+            setState((prev) => {
+                if (prev.resolve) prev.resolve(prev.mode === "prompt" ? null : false);
+                return { isOpen: true, mode: "confirm", message, options: {}, resolve };
+            });
         });
     }, []);
 
     const prompt = useCallback((options = {}) => {
         return new Promise((resolve) => {
             setInputValue(options.defaultValue || "");
-            setState({ isOpen: true, mode: "prompt", message: options.message || "", options, resolve });
+            setState((prev) => {
+                if (prev.resolve) prev.resolve(prev.mode === "prompt" ? null : false);
+                return { isOpen: true, mode: "prompt", message: options.message || "", options, resolve };
+            });
         });
     }, []);
 
     const close = (result) => {
-        if (state.resolve) state.resolve(result);
-        setState(CLOSED);
+        setState((prev) => {
+            if (prev.resolve) prev.resolve(result);
+            // Keep message & options during exit animation so the dialog copy doesn't vanish mid-fade
+            return { ...prev, isOpen: false, resolve: null };
+        });
     };
     const handleConfirm = () => close(state.mode === "prompt" ? inputValue.trim() : true);
     const handleCancel = () => close(state.mode === "prompt" ? null : false);
     // focus lands on the prompt's field, or on Cancel for a plain confirm (the safe choice)
     const dialogRef = useDialog(state.isOpen, handleCancel);
+
+    useEffect(() => {
+        if (!state.isOpen) return;
+        return lockBodyScroll();
+    }, [state.isOpen]);
 
     const value = useMemo(() => ({ confirm, prompt }), [confirm, prompt]);
     const { options } = state;
@@ -53,7 +72,7 @@ export function ConfirmProvider({ children }) {
             {children}
             <AnimatePresence>
                 {state.isOpen && (
-                    <div className="fixed inset-0 z-[100] flex items-center justify-center px-4" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby={state.message ? "confirm-dialog-message" : undefined}>
+                    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))]" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby={state.message ? "confirm-dialog-message" : undefined}>
                         <motion.div
                             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                             className="fixed inset-0 bg-slate-900/70 cursor-pointer"
@@ -65,7 +84,7 @@ export function ConfirmProvider({ children }) {
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.95, y: 10 }}
                             onSubmit={(e) => { e.preventDefault(); handleConfirm(); }}
-                            className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-xl overflow-hidden relative z-10 p-6 text-center border border-line"
+                            className="bg-white dark:bg-slate-900 w-full max-w-sm max-h-[90dvh] overflow-y-auto overscroll-contain rounded-[18px] shadow-xl relative z-10 p-6 text-center border border-line"
                         >
                             <div className="w-14 h-14 bg-rose-50 dark:bg-rose-900/20 rounded-full flex items-center justify-center mx-auto mb-4 border border-rose-100 dark:border-rose-900/30">
                                 <svg className="w-7 h-7 text-rose-500" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -92,15 +111,15 @@ export function ConfirmProvider({ children }) {
                                         placeholder={options.placeholder || ""}
                                         maxLength={options.maxLength || 500}
                                         rows={3}
-                                        className="w-full bg-slate-50 dark:bg-slate-800 border border-control rounded-xl p-3 text-[15px] text-slate-900 dark:text-white resize-none focus:ring-2 focus:ring-rose-500/30 focus:border-rose-400"
+                                        className="w-full bg-slate-50 dark:bg-slate-800 border border-control rounded-[12px] p-3 text-[16px] sm:text-[15px] text-slate-900 dark:text-white resize-none focus:ring-2 focus:ring-rose-500/30 focus:border-rose-400"
                                     />
                                 </div>
                             )}
                             <div className="flex gap-3 justify-center">
-                                <button type="button" onClick={handleCancel} className="flex-1 px-4 py-2.5 rounded-xl font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 transition-all active:scale-[0.98]">
+                                <button type="button" onClick={handleCancel} className="flex-1 min-h-[44px] px-4 py-2.5 rounded-[12px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 transition-all active:scale-[0.98]">
                                     {options.cancelLabel || "Cancel"}
                                 </button>
-                                <button type="submit" className="flex-1 px-4 py-2.5 rounded-xl font-bold text-white bg-rose-500 hover:bg-rose-600 dark:bg-rose-500 dark:hover:bg-rose-600 shadow-sm transition-all active:scale-[0.98]">
+                                <button type="submit" className="flex-1 min-h-[44px] px-4 py-2.5 rounded-[12px] font-bold text-white bg-rose-500 hover:bg-rose-600 dark:bg-rose-500 dark:hover:bg-rose-600 shadow-sm transition-all active:scale-[0.98]">
                                     {options.confirmLabel || "Confirm"}
                                 </button>
                             </div>

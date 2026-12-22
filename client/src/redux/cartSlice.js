@@ -1,15 +1,35 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import API from "../services/api";
+import { logout } from "./authSlice";
 
 const GUEST_CART_KEY = "extractGuestCart";
 // Matches the server-side per-line limit
 export const MAX_QTY_PER_LINE = 20;
 
 // ─── Guest cart persistence (localStorage; storage can be unavailable) ───
-export const loadGuestCart = () => {
+const loadGuestCart = () => {
     try {
         const raw = JSON.parse(localStorage.getItem(GUEST_CART_KEY));
-        return Array.isArray(raw) ? raw.filter((i) => i && i._id && i.quantity > 0) : [];
+        if (!Array.isArray(raw)) return [];
+        return raw
+            .filter((i) => i && typeof i._id === "string" && i._id.trim())
+            .map((i) => {
+                const qty = Math.floor(Number(i.quantity));
+                if (!Number.isFinite(qty) || qty < 1) return null;
+                const price = Number(i.price);
+                const shippingCost = Number(i.shippingCost);
+                const stock = Number(i.stock);
+                return {
+                    ...i,
+                    _id: i._id.trim(),
+                    size: typeof i.size === "string" ? i.size.trim().toUpperCase() : "",
+                    price: Number.isFinite(price) && price >= 0 ? price : 0,
+                    shippingCost: Number.isFinite(shippingCost) && shippingCost >= 0 ? shippingCost : 0,
+                    stock: Number.isFinite(stock) && stock >= 0 ? stock : 0,
+                    quantity: Math.min(MAX_QTY_PER_LINE, qty),
+                };
+            })
+            .filter(Boolean);
     } catch {
         return [];
     }
@@ -53,11 +73,15 @@ const lineKey = (i) => `${i._id}::${i.size || ""}`;
 
 // On login: load the saved cart and merge any items added while signed out
 export const fetchCart = createAsyncThunk("cart/fetchCart", async (_, { getState }) => {
-    const { auth, cart } = getState();
+    const { auth } = getState();
     if (!auth.user) return [];
     const { data: dbItems } = await API.get("/cart");
 
-    const guest = cart.synced ? [] : cart.items;
+    // Re-read state after the async fetch so logout or guest additions mid-flight are respected
+    const { auth: latestAuth, cart: latestCart } = getState();
+    if (!latestAuth.user) return [];
+
+    const guest = latestCart.synced ? [] : latestCart.items;
     if (guest.length === 0) return dbItems;
 
     const merged = new Map(toServer(dbItems.map(fromServer)).map((l) => [`${l.productId}::${l.size}`, l]));
@@ -88,11 +112,13 @@ const cartSlice = createSlice({
     reducers: {
         // payload: product fields + size + qtyToAdd + stock (available units for that size)
         addToCart: (state, action) => {
-            const { _id, size, stock, qtyToAdd } = action.payload;
-            const existing = state.items.find((i) => i._id === _id && (i.size || "") === (size || ""));
-            const maxStock = Math.min(Number.isFinite(stock) ? stock : 0, MAX_QTY_PER_LINE);
-            const amountToAdd = qtyToAdd !== undefined ? qtyToAdd : 1;
-            if (maxStock <= 0) return;
+            const { _id, size, stock, qtyToAdd } = action.payload || {};
+            if (!_id) return;
+            const normalizedSize = typeof size === "string" ? size.trim().toUpperCase() : "";
+            const existing = state.items.find((i) => i._id === _id && (i.size || "") === normalizedSize);
+            const maxStock = Math.min(Number.isFinite(Number(stock)) ? Math.floor(Number(stock)) : 0, MAX_QTY_PER_LINE);
+            const amountToAdd = Math.floor(Number(qtyToAdd ?? 1));
+            if (maxStock <= 0 || !Number.isFinite(amountToAdd) || amountToAdd < 1) return;
             if (existing) {
                 existing.stock = maxStock;
                 existing.quantity = Math.min(maxStock, existing.quantity + amountToAdd);
@@ -110,7 +136,7 @@ const cartSlice = createSlice({
                     sizes: action.payload.sizes || [],
                     stock: maxStock,
                     quantity: Math.min(maxStock, amountToAdd),
-                    size: size || "",
+                    size: normalizedSize,
                 });
             }
         },
@@ -120,10 +146,12 @@ const cartSlice = createSlice({
         },
         updateQuantity: (state, action) => {
             const { id, size, quantity } = action.payload;
+            const qty = Math.floor(Number(quantity));
+            if (!Number.isFinite(qty) || qty < 1) return;
             const item = state.items.find((i) => i._id === id && (i.size || "") === (size || ""));
             if (item) {
                 const maxStock = Math.min(Number.isFinite(item.stock) ? item.stock : 1, MAX_QTY_PER_LINE);
-                item.quantity = Math.max(1, Math.min(maxStock || 1, quantity));
+                item.quantity = Math.max(1, Math.min(maxStock || 1, qty));
             }
         },
         clearCart: (state) => {
@@ -151,6 +179,11 @@ const cartSlice = createSlice({
         },
     },
     extraReducers: (builder) => {
+        builder.addCase(logout, (state) => {
+            state.items = [];
+            state.synced = false;
+            clearGuestCart();
+        });
         builder.addCase(fetchCart.fulfilled, (state, action) => {
             state.items = (action.payload || []).map(fromServer);
             state.synced = true;

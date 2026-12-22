@@ -23,14 +23,27 @@ export default function Contact() {
         e.preventDefault();
         setError("");
 
-        if (!emailPattern.test(formData.email)) {
+        const payload = {
+            name: formData.name.trim(),
+            email: formData.email.trim(),
+            message: formData.message.trim(),
+        };
+        if (!payload.name) {
+            setError("Please enter your name.");
+            return;
+        }
+        if (!emailPattern.test(payload.email)) {
             setError("That email address does not look right. Check it and try again.");
+            return;
+        }
+        if (!payload.message) {
+            setError("Please write a short message before sending.");
             return;
         }
 
         setLoading(true);
         try {
-            await API.post("/contact", formData);
+            await API.post("/contact", payload);
             setSuccess(true);
             setFormData({ name: "", email: "", message: "" });
         } catch (err) {
@@ -66,12 +79,12 @@ export default function Contact() {
                     {/* The shop's visiting card: everything needed to reach the counter */}
                     <div className="lg:col-span-5">
                         <h2 className="sr-only">Shop details</h2>
-                        <div className="bolted board border border-line px-5 pt-9 pb-6 sm:px-8">
-                            <div className="flex items-center gap-3 pb-5 border-b border-white/25">
-                                <Eagle className="w-14 h-auto text-white shrink-0" />
-                                <div className="leading-none">
-                                    <p className="logo-word text-[34px]">EXTRACT</p>
-                                    <p className="logo-tag text-[10.5px]">PREMIUM WEAR</p>
+                        <div className="bolted board border border-line px-4 pt-8 pb-6 sm:px-8 sm:pt-9">
+                            <div className="flex items-center gap-3 pb-5 border-b border-white/25 min-w-0">
+                                <Eagle className="w-10 min-[360px]:w-14 h-auto text-white shrink-0" />
+                                <div className="leading-none min-w-0">
+                                    <p className="logo-word text-[clamp(22px,6.5vw,34px)]">EXTRACT</p>
+                                    <p className="logo-tag text-[9px] sm:text-[10.5px]">PREMIUM WEAR</p>
                                 </div>
                             </div>
 
@@ -79,8 +92,8 @@ export default function Contact() {
                             <ul className="mt-3 flex flex-col gap-3">
                                 {PHONES.map((p) => (
                                     <li key={p}>
-                                        <a href={`tel:+91${p}`} className="flex items-center gap-3 min-h-[56px] px-4 bg-sign text-ink border border-line text-[24px] sm:text-[28px] font-medium tabular-nums transition-transform" >
-                                            <HiOutlinePhone className="w-6 h-6 shrink-0" aria-hidden="true" />
+                                        <a href={`tel:+91${p}`} className="flex items-center gap-3 min-h-[56px] px-4 bg-sign text-ink border border-line text-[20px] min-[360px]:text-[24px] sm:text-[28px] whitespace-nowrap font-medium tabular-nums transition-transform" >
+                                            <HiOutlinePhone className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" aria-hidden="true" />
                                             {p.slice(0, 5)} {p.slice(5)}
                                         </a>
                                     </li>
@@ -124,20 +137,20 @@ export default function Contact() {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                                     <div>
                                         <label className="block text-[14px] font-bold text-slate-800 dark:text-slate-200 mb-2" htmlFor="name">Your name</label>
-                                        <input id="name" type="text" placeholder="Your name" required autoComplete="name"
+                                        <input id="name" type="text" placeholder="Your name" required maxLength={100} autoComplete="name"
                                             value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                                             className={inputCls} />
                                     </div>
                                     <div>
                                         <label className="block text-[14px] font-bold text-slate-800 dark:text-slate-200 mb-2" htmlFor="email">Email</label>
-                                        <input id="email" type="email" placeholder="email@example.com" required autoComplete="email"
+                                        <input id="email" type="email" placeholder="email@example.com" required maxLength={200} autoComplete="email"
                                             value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                                             className={inputCls} />
                                     </div>
                                 </div>
                                 <div>
                                     <label className="block text-[14px] font-bold text-slate-800 dark:text-slate-200 mb-2" htmlFor="message">Message</label>
-                                    <textarea id="message" rows={6} placeholder="Order number, size question, bulk enquiry..." required
+                                    <textarea id="message" rows={6} placeholder="Order number, size question, bulk enquiry..." required maxLength={5000}
                                         value={formData.message} onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                                         className={`${inputCls} resize-y`} />
                                 </div>

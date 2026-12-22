@@ -71,25 +71,26 @@ export default function SizeGuide() {
                         </div>
                     </div>
 
+                    <p className="sm:hidden text-[12px] font-medium text-slate-500 dark:text-slate-400 mb-2">Scroll sideways to view all measurements →</p>
                     <div className="border border-line bg-white dark:bg-slate-900 overflow-x-auto" tabIndex={0} role="region" aria-label={`${chart.label} size chart, scrolls sideways`}>
-                        <table className="w-full text-center min-w-[420px]">
+                        <table className="w-full text-center min-w-[300px]">
                             <caption className="sr-only">{chart.label} measurements in inches</caption>
                             <thead>
                                 <tr className="bg-ink text-white">
-                                    <th scope="col" className="px-3 sm:px-6 py-4 text-[14px] sm:text-[14px] font-medium uppercase">Size</th>
+                                    <th scope="col" className="sticky left-0 z-10 bg-ink px-2.5 sm:px-6 py-3.5 sm:py-4 text-[13px] sm:text-[14px] font-medium uppercase">Size</th>
                                     {chart.cols.map(([, label]) => (
-                                        <th key={label} scope="col" className="px-3 sm:px-6 py-4 text-[14px] sm:text-[14px] font-medium uppercase">{label}</th>
+                                        <th key={label} scope="col" className="px-2.5 sm:px-6 py-3.5 sm:py-4 text-[13px] sm:text-[14px] font-medium uppercase">{label}</th>
                                     ))}
                                 </tr>
                             </thead>
                             <tbody>
                                 {chart.rows.map((row) => (
                                     <tr key={row.size} className="border-t border-line hover:bg-sign/40 dark:hover:bg-slate-800">
-                                        <th scope="row" className="px-3 sm:px-6 py-4">
-                                            <span className="price-tag text-[16px] sm:text-[18px] min-w-[3rem] justify-center">{row.size}</span>
+                                        <th scope="row" className="sticky left-0 z-10 bg-white dark:bg-slate-900 px-2.5 sm:px-6 py-3.5 sm:py-4">
+                                            <span className="price-tag text-[15px] sm:text-[18px] min-w-[2.25rem] sm:min-w-[3rem] justify-center">{row.size}</span>
                                         </th>
                                         {chart.cols.map(([k]) => (
-                                            <td key={k} className="px-3 sm:px-6 py-4 text-[16px] sm:text-[18px] font-bold tabular-nums text-slate-800 dark:text-slate-200">{row[k]}"</td>
+                                            <td key={k} className="px-2.5 sm:px-6 py-3.5 sm:py-4 text-[14px] sm:text-[18px] font-bold tabular-nums text-slate-800 dark:text-slate-200">{row[k]}"</td>
                                         ))}
                                     </tr>
                                 ))}
