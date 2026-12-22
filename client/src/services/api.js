@@ -1,4 +1,5 @@
 import axios from "axios";
+import { isLowBandwidth, isOffline } from "../utils/network";
 
 // In production the storefront and API live on different hosts, so VITE_API_URL must be set
 // at build time (e.g. https://api.yourstore.com/api). "/api" only works with the Vite dev proxy.
@@ -9,12 +10,18 @@ if (import.meta.env.PROD && !import.meta.env.VITE_API_URL) {
 const API = axios.create({
     baseURL: import.meta.env.VITE_API_URL || "/api",
     timeout: 20000,
+    headers: {
+        "X-Requested-With": "ExtractStorefront",
+        ...(import.meta.env.VITE_API_CLIENT_KEY ? { "X-Client-Key": import.meta.env.VITE_API_CLIENT_KEY } : {}),
+    },
 });
 
 // Called when the server rejects our session (expired, revoked, or role changed).
 // Registered by the store to avoid a circular import.
 let onUnauthorized = null;
 export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn; };
+let getToken = null;
+export const setTokenGetter = (fn) => { getToken = fn; };
 
 // Requests in flight, for the page-top loading bar (components/LoadingBar.jsx)
 let inFlight = 0;
@@ -25,8 +32,12 @@ export const getInFlight = () => inFlight;
 
 API.interceptors.request.use((config) => {
     if (!config._counted) { config._counted = true; setInFlight(inFlight + 1); }
+    // Give slow 2G/3G connections extra breathing room unless a higher explicit timeout was set
+    if (isLowBandwidth() && (!config.timeout || config.timeout <= 20000)) {
+        config.timeout = 35000;
+    }
     try {
-        const token = JSON.parse(localStorage.getItem("extractAuth"))?.token;
+        const token = getToken?.() || JSON.parse(localStorage.getItem("extractAuth"))?.token;
         if (token) {
             config.headers.Authorization = `Bearer ${token}`;
         }
@@ -46,16 +57,25 @@ API.interceptors.response.use(
     (response) => { done(response.config); return response; },
     async (error) => {
         const config = error.config || {};
+        if (axios.isCancel(error) || error.code === "ERR_CANCELED" || config.signal?.aborted) {
+            done(config);
+            return Promise.reject(error);
+        }
 
-        // While the server is starting (503) or briefly unreachable (network error / 502 from a proxy),
-        // retry reads up to 3 times with a growing delay instead of showing an error.
-        // Only idempotent reads: replaying a POST (e.g. checkout or payment verification) could duplicate it.
+        // Fail fast when the browser is clearly offline (avoid 6s of doomed retry loops).
+        // When online, retry idempotent reads on transient blips (network error, timeout, 502/503/504).
         const status = error.response?.status;
-        const transient = error.message === "Network Error" || status === 502 || status === 503 || status === 504;
+        const isTimeout = error.code === "ECONNABORTED" || /timeout/i.test(error.message || "");
+        const transient = !isOffline() && (error.message === "Network Error" || isTimeout || status === 502 || status === 503 || status === 504);
         config._retries = config._retries || 0;
-        if (transient && config._retries < 3 && SAFE_METHODS.includes((config.method || "get").toLowerCase())) {
+        const maxRetries = isTimeout ? 1 : 3;
+        if (transient && config._retries < maxRetries && SAFE_METHODS.includes((config.method || "get").toLowerCase())) {
             config._retries += 1;
             await new Promise((r) => setTimeout(r, 1000 * config._retries));
+            if (config.signal?.aborted || isOffline()) {
+                done(config);
+                return Promise.reject(error);
+            }
             return API(config); // still counted: the bar stays up through retries
         }
         done(config);
@@ -71,8 +91,55 @@ API.interceptors.response.use(
     }
 );
 
-// Human-readable message from an API error
-export const apiErrorMessage = (err, fallback = "Something went wrong. Please try again.") =>
-    err?.response?.data?.message || (err?.message === "Network Error" ? "Could not reach the server. Check your connection." : fallback);
+const isIOSDevice = () =>
+    typeof navigator !== "undefined" &&
+    (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
+// Download the invoice PDF, the same file the shop emails (the server draws it)
+export const downloadInvoice = async (order) => {
+    const ios = isIOSDevice();
+    // Open the tab synchronously inside the tap gesture on iOS so Safari doesn't block it after await
+    const iosWin = ios ? window.open("", "_blank") : null;
+    try {
+        const { data } = await API.get(`/orders/${order._id}/invoice`, { responseType: "blob", timeout: 45000 });
+        const blob = data instanceof Blob && data.type === "application/pdf"
+            ? data
+            : new Blob([data], { type: "application/pdf" });
+        const url = URL.createObjectURL(blob);
+        if (ios) {
+            if (iosWin && !iosWin.closed) {
+                iosWin.location.href = url;
+            } else {
+                window.location.assign(url);
+            }
+        } else {
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `Extract_Invoice_${order.invoiceNumber || "order"}.pdf`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+        }
+        // Keep the blob URL alive long enough for Safari/mobile PDF viewers to render and save it.
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) {
+        if (iosWin && !iosWin.closed) iosWin.close();
+        throw err;
+    }
+};
+
+// Human-readable message from an API error (handles offline, slow-3G timeouts, and server responses cleanly)
+export const apiErrorMessage = (err, fallback = "Something went wrong. Please try again.") => {
+    if (err?.response?.data?.message) return err.response.data.message;
+    if (isOffline()) return "You appear to be offline. Check your connection and try again.";
+    if (err?.code === "ECONNABORTED" || /timeout/i.test(err?.message || "")) {
+        return "The connection timed out. Please try again on a steadier network.";
+    }
+    if (err?.message === "Network Error") {
+        return "Could not reach the server. Check your connection and try again.";
+    }
+    return fallback;
+};
 
 export default API;

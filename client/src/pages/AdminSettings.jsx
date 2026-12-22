@@ -1,35 +1,49 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { showAlert } from "../redux/alertSlice";
 import API from "../services/api";
+import { ADMIN_PATH } from "../config/adminPath";
 import { motion } from "framer-motion";
-import { HiOutlineAdjustments, HiOutlineCheckCircle, HiOutlineClock } from "react-icons/hi";
+import { HiOutlineCheckCircle, HiOutlineClock, HiOutlineSpeakerphone, HiOutlineArrowRight } from "react-icons/hi";
 
 export default function AdminSettings() {
     const dispatch = useDispatch();
     const [newArrivalsDays, setNewArrivalsDays] = useState(14);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState("");
+    const msgTimerRef = useRef(null);
+
+    useEffect(() => () => {
+        if (msgTimerRef.current) clearTimeout(msgTimerRef.current);
+    }, []);
+
+    const fetchSettings = useCallback(async (signal) => {
+        setLoadError("");
+        try {
+            const { data } = await API.get("/admin/settings", signal ? { signal } : undefined);
+            if (!signal?.aborted && data && data.newArrivalsDays !== undefined) {
+                setNewArrivalsDays(data.newArrivalsDays);
+            }
+        } catch (err) {
+            if (signal?.aborted || err?.code === "ERR_CANCELED") return;
+            setLoadError(err.response?.data?.message || "Failed to load current settings. Retry before saving.");
+        } finally {
+            if (!signal?.aborted) setLoading(false);
+        }
+    }, []);
 
     useEffect(() => {
-        const fetchSettings = async () => {
-            try {
-                const { data } = await API.get("/admin/settings");
-                if (data && data.newArrivalsDays !== undefined) {
-                    setNewArrivalsDays(data.newArrivalsDays);
-                }
-            } catch (err) {
-                console.error("Failed to fetch settings:", err);
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchSettings();
-    }, []);
+        const controller = new AbortController();
+        fetchSettings(controller.signal);
+        return () => controller.abort();
+    }, [fetchSettings]);
 
     const handleSave = async (e) => {
         e.preventDefault();
+        if (loadError) return;
         setSaving(true);
         setMessage("");
         try {
@@ -38,7 +52,8 @@ export default function AdminSettings() {
                 value: Number(newArrivalsDays)
             });
             setMessage("Settings saved successfully!");
-            setTimeout(() => setMessage(""), 3000);
+            if (msgTimerRef.current) clearTimeout(msgTimerRef.current);
+            msgTimerRef.current = setTimeout(() => setMessage(""), 3000);
         } catch (err) {
             dispatch(showAlert({ title: "Settings Error", message: err.response?.data?.message || "Failed to save settings. Please try again." }));
         } finally {
@@ -57,20 +72,29 @@ export default function AdminSettings() {
     return (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
             {/* Header */}
-            <div style={{ marginBottom: "32px" }}>
-                <h1 style={{ fontSize: "36px", fontWeight: 800, letterSpacing: "-0.025em", color: "#0f172a", marginBottom: "8px" }}>Settings</h1>
+            <div className="mb-8">
+                <h2 className="text-[24px] sm:text-[30px] font-extrabold tracking-tight text-slate-900 mb-1.5">Storefront Settings</h2>
                 <p style={{ fontSize: "16px", color: "#4a4a4a" }}>Manage storefront configurations and settings.</p>
             </div>
 
-            <div className="max-w-2xl bg-white rounded-2xl border border-line shadow-sm p-6 sm:p-8">
+            {loadError && (
+                <div role="alert" className="max-w-2xl mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[14px] font-semibold text-rose-700">
+                    <span>{loadError}</span>
+                    <button type="button" onClick={() => { setLoading(true); fetchSettings(); }} className="min-h-[44px] px-4 py-2 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold">
+                        Retry
+                    </button>
+                </div>
+            )}
+
+            <div className="max-w-2xl bg-white rounded-2xl border border-line shadow-sm p-5 sm:p-8">
                 <form onSubmit={handleSave} className="space-y-6">
-                    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: "20px" }}>
-                        <div style={{ width: 40, height: 40, background: "var(--accent-soft)", borderRadius: 10, display: "flex", alignItems: "center", justify: "center" }}>
-                            <HiOutlineClock className="w-5 h-5" style={{ color: "var(--gold)" }} />
+                    <div className="flex items-center gap-3 mb-5">
+                        <div className="w-10 h-10 shrink-0 rounded-[10px] bg-[var(--accent-soft)] flex items-center justify-center">
+                            <HiOutlineClock className="w-5 h-5" style={{ color: "var(--gold)" }} aria-hidden="true" />
                         </div>
-                        <div>
-                            <h2 style={{ fontSize: 18, fontWeight: 700, color: "#0f172a", margin: 0 }}>New Arrivals Timeframe</h2>
-                            <p style={{ fontSize: 14, color: "#4a4a4a", margin: 0 }}>Configure how long products are tagged as "New Arrivals".</p>
+                        <div className="min-w-0">
+                            <h2 className="text-[18px] font-bold text-slate-900 m-0">New Arrivals Timeframe</h2>
+                            <p className="text-[14px] text-[#4a4a4a] m-0">Configure how long products are tagged as "New Arrivals".</p>
                         </div>
                     </div>
 
@@ -100,16 +124,33 @@ export default function AdminSettings() {
                         </div>
                     )}
 
-                    <div style={{ paddingTop: "12px" }}>
+                    <div className="pt-3">
                         <button
                             type="submit"
-                            disabled={saving}
-                            className="bg-[#0f172a] text-white hover:bg-slate-800 transition-colors px-6 py-3 text-[15px] font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                            disabled={saving || Boolean(loadError)}
+                            className="min-h-[44px] bg-[#1c1a17] text-[#f7f5f0] hover:bg-black transition-colors px-6 py-3 text-[15px] font-bold rounded-xl cursor-pointer disabled:opacity-50"
                         >
                             {saving ? "Saving..." : "Save Settings"}
                         </button>
                     </div>
                 </form>
+            </div>
+            <div className="max-w-2xl mt-6 bg-white rounded-2xl border border-line shadow-sm p-5 sm:p-8 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 shrink-0 rounded-[10px] bg-[var(--accent-soft)] flex items-center justify-center">
+                        <HiOutlineSpeakerphone className="w-5 h-5" style={{ color: "var(--gold)" }} aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                        <h2 className="text-[18px] font-bold text-slate-900 m-0">Offer Pop-ups &amp; Top Banner</h2>
+                        <p className="text-[14px] text-[#4a4a4a] m-0">Create center or top floating offer pop-ups and edit or hide the top announcement strip.</p>
+                    </div>
+                </div>
+                <Link
+                    to={`/${ADMIN_PATH}/popups`}
+                    className="inline-flex items-center justify-center min-h-[44px] gap-2 bg-[#1c1a17] text-[#f7f5f0] hover:bg-black transition-colors px-5 py-2.5 text-[14px] font-bold rounded-xl shrink-0"
+                >
+                    Manage Pop-ups <HiOutlineArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
             </div>
         </motion.div>
     );

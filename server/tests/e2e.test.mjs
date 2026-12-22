@@ -20,12 +20,12 @@ const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
 await mongoose.connect(mongo.getUri());
 
 const { default: app, markStarting, markReady } = await imp("app.js");
+const { createApiGuard, CLIENT_HEADER_VALUE } = await imp("middleware/apiGuard.js");
 const { runStartupMigrations } = await imp("utils/startupMigrations.js");
 const { expireStaleOrders, failUnpaidOrder } = await imp("services/orderService.js");
-const { signUserToken, signAdminToken, signOtpToken } = await imp("utils/tokens.js");
+const { signUserToken, signOtpToken } = await imp("utils/tokens.js");
 const { default: razorpay } = await imp("config/razorpay.js");
 const { default: User } = await imp("models/User.js");
-const { default: Admin } = await imp("models/Admin.js");
 const { default: Product } = await imp("models/Product.js");
 const { default: Order } = await imp("models/Order.js");
 const { default: Coupon } = await imp("models/Coupon.js");
@@ -96,8 +96,7 @@ const stockOf = async (id, size) => {
     return size && p.sizeStock.length ? p.sizeStock.find((s) => s.size === size).stock : p.stock;
 };
 
-const adminDoc = await Admin.create({ username: "boss", password: "correct horse battery" });
-const adminAuth = { Authorization: `Bearer ${signAdminToken(adminDoc, "admin")}` };
+const adminAuth = (await makeUser({ role: "admin" })).auth;
 
 let passed = 0;
 const failures = [];
@@ -138,7 +137,7 @@ await test("admin token can list orders and stats", async () => {
 });
 await test("demoted admin loses access immediately", async () => {
     const u = await makeUser({ role: "admin" });
-    const tok = { Authorization: `Bearer ${signAdminToken(u.user, "user")}` };
+    const tok = u.auth;
     assert.equal((await request(app).get("/api/orders/admin").set(tok)).status, 200);
     assert.equal((await request(app).put(`/api/admin/users/${u.user._id}/role`).set(adminAuth).send({ role: "user" })).status, 200);
     assert.equal((await request(app).get("/api/orders/admin").set(tok)).status, 401);
@@ -433,20 +432,28 @@ await test("admin state machine blocks illegal transitions", async () => {
     assert.ok(fresh.deliveredAt && fresh.shippedAt);
     assert.equal(fresh.trackingNumber, "T1");
 });
-await test("return only after delivery; approval restocks and refunds once", async () => {
+await test("return: approve, then receive (restock), then refund once by hand", async () => {
     const u = await makeUser();
     const p = await makeProduct();
     const order = await placePaidOrder(u, [{ productId: p._id, size: "M", quantity: 2 }]);
     assert.equal((await request(app).post(`/api/orders/${order._id}/return`).set(u.auth).send({ reason: "x" })).status, 400);
     const put = (status) => request(app).put(`/api/orders/${order._id}/status`).set(adminAuth).send({ status });
+    const refund = () => request(app).post(`/api/orders/${order._id}/refund`).set(adminAuth);
     await put("shipped");
     await put("delivered");
     assert.equal((await request(app).post(`/api/orders/${order._id}/return`).set(u.auth).send({ reason: "Too big" })).status, 200);
     const before = refunds.length;
+    assert.equal((await put("returned")).status, 409, "cannot skip approval");
+    assert.equal((await put("return-approved")).status, 200);
+    assert.equal((await refund()).status, 400, "no refund before the parcel is received");
+    assert.equal(await stockOf(p._id, "M"), 3, "approval alone does not restock");
     assert.equal((await put("returned")).status, 200);
-    assert.equal((await put("returned")).status, 409);
     assert.equal(await stockOf(p._id, "M"), 5);
+    assert.equal(refunds.length, before, "receiving does not refund");
+    assert.equal((await refund()).status, 200);
     assert.equal(refunds.length, before + 1);
+    assert.equal((await refund()).status, 400, "refund only once");
+    assert.equal((await put("returned")).status, 409);
 });
 await test("return window counts from delivery date", async () => {
     const u = await makeUser();
@@ -458,30 +465,27 @@ await test("return window counts from delivery date", async () => {
     await Order.updateOne({ _id: o2._id }, { status: "delivered", deliveredAt: new Date(Date.now() - 8 * 864e5) });
     assert.equal((await request(app).post(`/api/orders/${o2._id}/return`).set(u.auth).send({ reason: "x" })).status, 400);
 });
-await test("size exchange moves stock between variants", async () => {
+await test("new exchange requests are rejected as unavailable", async () => {
     const u = await makeUser();
     const p = await makeProduct({ sizeStock: [{ size: "S", stock: 3 }, { size: "M", stock: 3 }], stock: 6 });
     const order = await placePaidOrder(u, [{ productId: p._id, size: "S", quantity: 1 }]);
     await Order.updateOne({ _id: order._id }, { status: "delivered", deliveredAt: new Date() });
     const itemId = order.items[0]._id;
-    assert.equal((await request(app).post(`/api/orders/${order._id}/exchange`).set(u.auth).send({ reason: "fit", items: [{ itemId, size: "S" }] })).status, 400);
-    assert.equal((await request(app).post(`/api/orders/${order._id}/exchange`).set(u.auth).send({ reason: "fit", items: [{ itemId, size: "M" }] })).status, 200);
-    assert.equal(await stockOf(p._id, "M"), 2, "replacement reserved");
-    assert.equal(await stockOf(p._id, "S"), 2);
-    assert.equal((await request(app).put(`/api/orders/${order._id}/status`).set(adminAuth).send({ status: "exchanged" })).status, 200);
-    assert.equal(await stockOf(p._id, "S"), 3, "returned unit restocked");
-    assert.equal(await stockOf(p._id, "M"), 2, "replacement stays deducted");
+    assert.equal((await request(app).post(`/api/orders/${order._id}/exchange`).set(u.auth).send({ reason: "fit", items: [{ itemId, size: "M" }] })).status, 404);
+    assert.equal(await stockOf(p._id, "M"), 3, "no stock reserved");
 });
-await test("rejected exchange releases the reserved replacement", async () => {
+await test("legacy exchange-requested order can still be rejected and release its reserved replacement", async () => {
     const u = await makeUser();
-    const p = await makeProduct({ sizeStock: [{ size: "S", stock: 3 }, { size: "M", stock: 3 }], stock: 6 });
+    const p = await makeProduct({ sizeStock: [{ size: "S", stock: 3 }, { size: "M", stock: 2 }], stock: 5 });
     const order = await placePaidOrder(u, [{ productId: p._id, size: "S", quantity: 1 }]);
-    await Order.updateOne({ _id: order._id }, { status: "delivered", deliveredAt: new Date() });
-    await request(app).post(`/api/orders/${order._id}/exchange`).set(u.auth).send({ reason: "fit", items: [{ itemId: order.items[0]._id, size: "M" }] });
-    assert.equal(await stockOf(p._id, "M"), 2);
+    await Order.updateOne({ _id: order._id }, {
+        status: "exchange-requested",
+        deliveredAt: new Date(),
+        exchangeReason: "fit",
+        exchangeItems: [{ itemId: order.items[0]._id, productId: p._id, name: p.name, fromSize: "S", toSize: "M", quantity: 1, reserved: true }],
+    });
     assert.equal((await request(app).put(`/api/orders/${order._id}/status`).set(adminAuth).send({ status: "delivered" })).status, 200);
-    assert.equal(await stockOf(p._id, "M"), 3);
-    assert.equal((await request(app).post(`/api/orders/${order._id}/exchange`).set(u.auth).send({ reason: "again", items: [{ itemId: order.items[0]._id, size: "M" }] })).status, 400);
+    assert.equal(await stockOf(p._id, "M"), 3, "reserved replacement released");
 });
 await test("failed refund can be retried by admin", async () => {
     const u = await makeUser();
@@ -718,6 +722,100 @@ await test("lowercase sizes saved earlier are upper-cased everywhere", async () 
     assert.equal((await Product.findById(p.insertedId).lean()).sizeStock.find((e) => e.size === "S").stock, 3);
 });
 
+console.log("\nFailure paths");
+await test("a database error in the webhook gives a 500 for Razorpay to retry, not a crash", async () => {
+    const { default: WebhookEvent } = await imp("models/WebhookEvent.js");
+    const original = WebhookEvent.create;
+    WebhookEvent.create = async () => { throw new Error("Atlas failover"); };
+    try {
+        const res = await webhook({ event: "payment.failed", payload: {} }, "evt_db_down");
+        assert.equal(res.status, 500);
+    } finally {
+        WebhookEvent.create = original;
+    }
+    assert.equal((await webhook({ event: "payment.failed", payload: {} }, "evt_db_down")).status, 200); // the retry works
+});
+await test("a paid order that missed its invoice is finished by the next confirmation", async () => {
+    const { default: Counter } = await imp("models/Counter.js");
+    const u = await makeUser();
+    const p = await makeProduct();
+    const res = await checkout(u.auth, [{ productId: p._id, size: "M", quantity: 1 }]);
+    const original = Counter.findOneAndUpdate;
+    Counter.findOneAndUpdate = async () => { throw new Error("database blip"); };
+    let verify;
+    try {
+        verify = await request(app).post("/api/payment/razorpay/verify").send(pay(res.body.orderId));
+    } finally {
+        Counter.findOneAndUpdate = original;
+    }
+    assert.equal(verify.status, 500);
+    const stuck = await Order.findOne({ razorpayOrderId: res.body.orderId });
+    assert.equal(stuck.status, "paid");
+    assert.equal(stuck.invoiceNumber, undefined);
+    const evt = { event: "payment.captured", payload: { payment: { entity: { id: stuck.razorpayPaymentId, order_id: res.body.orderId } } } };
+    assert.equal((await webhook(evt, "evt_finish_1")).status, 200);
+    assert.match((await Order.findOne({ razorpayOrderId: res.body.orderId })).invoiceNumber, /^EXT-\d{4}-\d{6}$/);
+});
+await test("a refund stuck at pending with no gateway id can be retried, a fresh one cannot", async () => {
+    const u = await makeUser();
+    const p = await makeProduct();
+    const order = await placePaidOrder(u, [{ productId: p._id, size: "M", quantity: 1 }]);
+    const set = (requestedAt) => Order.updateOne({ _id: order._id }, { $set: { status: "cancelled", refund: { status: "pending", amount: 1050, reason: "x", requestedAt } } });
+    await set(new Date());
+    assert.equal((await request(app).post(`/api/orders/${order._id}/refund`).set(adminAuth)).status, 400);
+    await set(new Date(Date.now() - 60 * 60 * 1000));
+    assert.equal((await request(app).post(`/api/orders/${order._id}/refund`).set(adminAuth)).status, 200);
+    assert.equal((await Order.findById(order._id)).refund.status, "processed");
+});
+
+await test("invoice PDF downloads for the owner and an admin only, and bill templates render cleanly", async () => {
+    const u = await makeUser();
+    const other = await makeUser();
+    const p = await makeProduct();
+    const order = await placePaidOrder(u, [{ productId: p._id, size: "M", quantity: 1 }]);
+    const get = (auth) => request(app).get(`/api/orders/${order._id}/invoice`).set(auth || {}).buffer().parse((res, cb) => { const c = []; res.on("data", (d) => c.push(d)); res.on("end", () => cb(null, Buffer.concat(c))); });
+    const mine = await get(u.auth);
+    assert.equal(mine.status, 200);
+    assert.match(mine.headers["content-type"], /application\/pdf/);
+    assert.equal(mine.body.subarray(0, 5).toString(), "%PDF-");
+    assert.ok(mine.body.length > 10000, "invoice PDF should contain rendered content");
+    assert.equal((await get(adminAuth)).status, 200);
+    assert.equal((await get(other.auth)).status, 404);
+    assert.equal((await get()).status, 401);
+
+    // Verify PDF & email bill rendering on discounted, shipped, refunded, and HTML-special-char inputs
+    const { generateInvoicePDFBuffer } = await imp("utils/pdfGenerator.js");
+    const { buildOrderConfirmationHtml, buildOrderConfirmationText, buildStatusEmailHtml } = await imp("utils/emailTemplates.js");
+    const richOrder = {
+        invoiceNumber: "EXT-2026-999999",
+        status: "cancelled",
+        userName: "A <script>alert(1)</script> Buyer",
+        userEmail: "buyer@example.com",
+        razorpayPaymentId: "pay_test_rich",
+        paidAt: new Date("2026-12-21T10:00:00Z"),
+        carrierName: "Blue Dart",
+        trackingNumber: "BD123456789IN",
+        shippingAddress: { name: "A Buyer", phone: "+91 98765 43210", street: "Road 12, Banjara Hills", city: "Hyderabad", state: "Telangana", pincode: "500034", country: "India" },
+        items: [{ name: "Tailored Linen Shirt", size: "L", quantity: 2, price: 1299 }],
+        discountAmount: 200,
+        couponCode: "SAVE200",
+        totalAmount: 2398,
+        shipping: 99,
+        refund: { status: "processed", amount: 2497, razorpayRefundId: "rfnd_test_rich" },
+    };
+    const richPdf = await generateInvoicePDFBuffer(richOrder);
+    assert.equal(richPdf.subarray(0, 5).toString(), "%PDF-");
+    assert.ok(richPdf.length > 10000);
+    const html = buildOrderConfirmationHtml(richOrder);
+    const text = buildOrderConfirmationText(richOrder);
+    const statusHtml = buildStatusEmailHtml(richOrder, "Order shipped", ["Your parcel is on the way."]);
+    assert.ok(!html.includes("<script>"), "email HTML must escape customer fields");
+    assert.match(html, /GSTIN/);
+    assert.match(html, /inclusive of applicable GST/i);
+    assert.match(text, /GSTIN/);
+    assert.match(statusHtml, /BD123456789IN/);
+});
+
 console.log("\nCatalogue filters");
 await test("size filter means in stock in that size; facets leave their own filter out", async () => {
     await Product.deleteMany({});
@@ -737,9 +835,148 @@ await test("size filter means in stock in that size; facets leave their own filt
     assert.deepEqual(f.size, []);
     const b = (await request(app).get("/api/products/facets").query({ bands: "0,500,1000" })).body.bands;
     assert.deepEqual(b, { 0: 1, 1000: 2 }); // 400 under 500, two at 1000
+    // Dynamic priceRange, priceSlabs, and priceHistogram adapt automatically (including all-₹1000+ catalogs)
+    await makeProduct({ name: "Premium Linen", category: "trouser", price: 2400 });
+    await makeProduct({ name: "Tailored Wool", category: "trouser", price: 3200 });
+    const tf = (await request(app).get("/api/products/facets").query({ category: "trouser" })).body;
+    assert.equal(tf.priceRange.min, 1000);
+    assert.equal(tf.priceRange.max, 3200);
+    assert.equal(tf.priceSlabs.length, 3);
+    assert.equal(tf.priceSlabs.reduce((sum, s) => sum + s.count, 0), 3);
+    assert.equal(tf.priceHistogram.length, 12);
     assert.equal((await request(app).get("/api/products/facets").query({ bands: "500,0" })).status, 400);
     assert.equal((await request(app).get("/api/products?sort=constructor")).status, 200);
     assert.equal((await request(app).get("/api/products").query("size[$gt]=a")).status, 400);
+});
+
+console.log("\nAPI access guard");
+await test("blocks disallowed origins, direct browser navigation, and unauthorized production scrapers", async () => {
+    // Disallowed Origin is blocked before hitting the route
+    assert.equal((await request(app).get("/api/products").set("Origin", "https://evil.example")).status, 403);
+    // Direct browser tab navigation to JSON endpoint is blocked
+    assert.equal((await request(app).get("/api/products").set("Sec-Fetch-Mode", "navigate").set("Sec-Fetch-Dest", "document")).status, 403);
+    // robots.txt disallows crawling the API host
+    const robots = await request(app).get("/robots.txt");
+    assert.equal(robots.status, 200);
+    assert.match(robots.text, /Disallow: \//);
+    // X-Robots-Tag prevents indexing API responses
+    const okRes = await request(app).get("/api/products");
+    assert.equal(okRes.status, 200);
+    assert.match(okRes.headers["x-robots-tag"] || "", /noindex/);
+
+    // Verify strict production guard behavior directly
+    const strictGuard = createApiGuard({ allowedOrigins: ["https://www.extractmenswear.com"], strict: true });
+    const runGuard = (headers, path = "/products", method = "GET") => {
+        let nextCalled = false;
+        let status = 200;
+        const req = { method, path, headers };
+        const res = { status(code) { status = code; return { json() {} }; } };
+        strictGuard(req, res, () => { nextCalled = true; });
+        return { nextCalled, status };
+    };
+
+    // curl / script without Origin or custom header → 403
+    assert.equal(runGuard({ "user-agent": "curl/8.4.0" }).status, 403);
+    // Right Origin, missing X-Requested-With → 403
+    assert.equal(runGuard({ origin: "https://www.extractmenswear.com", "user-agent": "Mozilla/5.0" }).status, 403);
+    // Right Origin + X-Requested-With, but scraper User-Agent → 403
+    assert.equal(runGuard({ origin: "https://www.extractmenswear.com", "x-requested-with": CLIENT_HEADER_VALUE, "user-agent": "python-requests/2.31" }).status, 403);
+    // Right Origin + X-Requested-With + browser User-Agent → allowed
+    assert.equal(runGuard({ origin: "https://www.extractmenswear.com", "x-requested-with": CLIENT_HEADER_VALUE, "user-agent": "Mozilla/5.0 Chrome/130.0" }).nextCalled, true);
+    // Same-origin proxied GET using Referer + X-Requested-With + browser User-Agent → allowed
+    assert.equal(runGuard({ referer: "https://www.extractmenswear.com/shirts", "x-requested-with": CLIENT_HEADER_VALUE, "user-agent": "Mozilla/5.0 Safari/605.1" }).nextCalled, true);
+    // Razorpay redirect callback stays exempt even with navigate mode
+    assert.equal(runGuard({ origin: "https://api.razorpay.com", "sec-fetch-mode": "navigate", "user-agent": "Mozilla/5.0" }, "/payment/razorpay/callback", "POST").nextCalled, true);
+});
+
+console.log("\nSEO sitemap & audit regression checks");
+await test("sitemap.xml serves static pages and live product URLs, rupeesInWords rounds paise cleanly, and refund webhook stores amount", async () => {
+    const p = await makeProduct({ name: "Sitemap Linen Shirt", shippingCost: 75 });
+    const sm = await request(app).get("/sitemap.xml");
+    assert.equal(sm.status, 200);
+    assert.match(sm.headers["content-type"], /xml/);
+    assert.match(sm.text, /\/shirts<\/loc>/);
+    assert.match(sm.text, new RegExp(`/product/${p._id}</loc>`));
+
+    // rupeesInWords handles fractional paise rounding to 100 cleanly
+    const { rupeesInWords } = await imp("utils/pdfGenerator.js");
+    assert.equal(rupeesInWords(123.996), "Rupees One Hundred Twenty Four Only");
+    assert.equal(rupeesInWords(1050.5), "Rupees One Thousand Fifty and Fifty Paise Only");
+    assert.equal(rupeesInWords(0), "Rupees Zero Only");
+
+    // Checkout order creation returns shippingCost in items, refund webhook populates refund.amount,
+    // and return-approved can close back to delivered while legacy exchange approval is blocked
+    const u = await makeUser();
+    const orderRes = await checkout(u.auth, [{ productId: p._id, size: "M", quantity: 1 }]);
+    assert.equal(orderRes.status, 200);
+    assert.equal(orderRes.body.items[0].shippingCost, 75);
+    const verified = await request(app).post("/api/payment/razorpay/verify").send(pay(orderRes.body.orderId));
+    assert.equal(verified.status, 200);
+    const ord = await Order.findById(verified.body.orderId);
+    await Order.updateOne({ _id: ord._id }, { $set: { status: "return-approved" } });
+    const closeRet = await request(app).put(`/api/orders/${ord._id}/status`).set(adminAuth).send({ status: "delivered" });
+    assert.equal(closeRet.status, 200);
+    assert.equal((await Order.findById(ord._id)).returnRejected, true);
+
+    await Order.updateOne({ _id: ord._id }, { $set: { status: "exchange-requested" } });
+    assert.equal((await request(app).put(`/api/orders/${ord._id}/status`).set(adminAuth).send({ status: "exchanged" })).status, 409);
+    assert.equal((await request(app).put(`/api/orders/${ord._id}/status`).set(adminAuth).send({ status: "delivered" })).status, 200);
+
+    // Dashboard-triggered refund webhook sets refund.amount in rupees
+    const wh = await webhook(
+        { event: "refund.processed", payload: { refund: { entity: { id: "rfnd_dash_1", payment_id: ord.razorpayPaymentId, amount: 107500 } } } },
+        "evt_refund_amount_1",
+    );
+    assert.equal(wh.status, 200);
+    assert.equal((await Order.findById(ord._id)).refund.amount, 1075);
+
+    // Optional Cloud Scheduler cron endpoint is 404 when unconfigured, 401 on bad token, 200 on valid CRON_SECRET
+    delete process.env.CRON_SECRET;
+    assert.equal((await request(app).post("/api/internal/expire-orders")).status, 404);
+    process.env.CRON_SECRET = "cron_test_secret_at_least_24_chars_ok";
+    try {
+        assert.equal((await request(app).post("/api/internal/expire-orders")).status, 401);
+        assert.equal((await request(app).post("/api/internal/expire-orders").set("Authorization", "Bearer wrong_secret")).status, 401);
+        const okCron = await request(app).post("/api/internal/expire-orders").set("Authorization", `Bearer ${process.env.CRON_SECRET}`);
+        assert.equal(okCron.status, 200);
+        assert.equal(okCron.body.ok, true);
+    } finally {
+        delete process.env.CRON_SECRET;
+    }
+
+    // Reviving a superseded/failed order with a oncePerUser coupon cannot bypass coupon limits
+    const p2 = await makeProduct({ name: "Coupon Guard Shirt", price: 1000 });
+    await Coupon.create({ code: "ONCEONLY", discountType: "percentage", discountValue: 10, oncePerUser: true, isActive: true });
+    const u2 = await makeUser();
+    const firstTry = await checkout(u2.auth, [{ productId: p2._id, size: "M", quantity: 1 }], { couponCode: "ONCEONLY" });
+    assert.equal(firstTry.status, 200);
+    // Second checkout supersedes firstTry (marking firstTry failed and releasing its coupon claim)
+    const secondTry = await checkout(u2.auth, [{ productId: p2._id, size: "M", quantity: 1 }], { couponCode: "ONCEONLY" });
+    assert.equal(secondTry.status, 200);
+    // Pay the second order (consumes ONCEONLY for u2)
+    const paidSecond = await request(app).post("/api/payment/razorpay/verify").send(pay(secondTry.body.orderId));
+    assert.equal(paidSecond.status, 200);
+    // Now attempt to pay the old superseded Razorpay order ID: must return 409, cancel & refund instead of reviving paid
+    const paidFirst = await request(app).post("/api/payment/razorpay/verify").send(pay(firstTry.body.orderId));
+    assert.equal(paidFirst.status, 409);
+    assert.match(paidFirst.body.message || "", /coupon/i);
+    const oldOrd = await Order.findOne({ razorpayOrderId: firstTry.body.orderId });
+    assert.equal(oldOrd.status, "cancelled");
+    assert.equal(oldOrd.refund?.amount, 950);
+    assert.equal((await Coupon.findOne({ code: "ONCEONLY" })).usedCount, 1);
+
+    // Oversized page query parameter is capped cleanly (no BSON skip 500)
+    const bigPage = await request(app).get("/api/products?page=999999999999999999&limit=12");
+    assert.equal(bigPage.status, 200);
+    assert.deepEqual(bigPage.body.products, []);
+
+    // razorpayCallback rejects non-string razorpay_payment_id array payloads
+    const badCb = await request(app)
+        .post("/api/payment/razorpay/callback")
+        .type("form")
+        .send("razorpay_order_id=order_x&razorpay_payment_id[]=pay_1&razorpay_signature=" + "a".repeat(64));
+    assert.equal(badCb.status, 303);
+    assert.match(badCb.headers.location || "", /\/orders\?payment=pending/);
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

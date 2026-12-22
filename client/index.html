@@ -2,17 +2,76 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="EXTRACT Premium Wear, Suraram Colony, Hyderabad. Shirts and trousers, wholesale and retail, delivered across India." />
-    <meta name="theme-color" content="#111111" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="EXTRACT Premium Wear, Hyderabad. Tailored men's shirts and trousers in cotton, linen, oxford and twill — wholesale and retail, delivered across India." />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f5f0" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#22211f" />
+    <meta property="og:site_name" content="EXTRACT Premium Wear" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:url" content="https://www.extractmenswear.com/" />
+    <meta property="og:title" content="EXTRACT Premium Wear | Shirts and Trousers, Hyderabad" />
+    <meta property="og:description" content="Sharp shirts and solid trousers picked off our own racks in Hyderabad, delivered across India." />
+    <meta property="og:image" content="https://www.extractmenswear.com/images/site/home-hero.jpg" />
+    <meta property="og:image:alt" content="EXTRACT Premium Wear shirts and trousers laid out from our Hyderabad racks" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="EXTRACT Premium Wear | Shirts and Trousers, Hyderabad" />
+    <meta name="twitter:description" content="Sharp shirts and solid trousers picked off our own racks in Hyderabad, delivered across India." />
+    <meta name="twitter:image" content="https://www.extractmenswear.com/images/site/home-hero.jpg" />
     <title>EXTRACT Premium Wear | Shirts and Trousers, Hyderabad</title>
+    <link rel="canonical" href="https://www.extractmenswear.com/" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />
     <link rel="preload" href="/eagle-mark.svg" as="image" type="image/svg+xml" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "ClothingStore",
+            "@id": "https://www.extractmenswear.com/#store",
+            "name": "EXTRACT Premium Wear",
+            "url": "https://www.extractmenswear.com/",
+            "logo": "https://www.extractmenswear.com/favicon.svg",
+            "image": "https://www.extractmenswear.com/images/site/home-hero.jpg",
+            "description": "Men's shirts and trousers, wholesale and retail, picked off our own racks in Hyderabad and delivered across India.",
+            "email": "support@extractmenswear.com",
+            "telephone": "+91-6303087021",
+            "priceRange": "₹350 - ₹3,000",
+            "currenciesAccepted": "INR",
+            "paymentAccepted": "UPI, Credit Card, Debit Card, Net Banking",
+            "address": {
+              "@type": "PostalAddress",
+              "addressLocality": "Hyderabad",
+              "addressRegion": "Telangana",
+              "addressCountry": "IN"
+            },
+            "areaServed": {
+              "@type": "Country",
+              "name": "India"
+            }
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://www.extractmenswear.com/#website",
+            "url": "https://www.extractmenswear.com/",
+            "name": "EXTRACT Premium Wear",
+            "publisher": { "@id": "https://www.extractmenswear.com/#store" },
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": "https://www.extractmenswear.com/shirts?search={search_term_string}",
+              "query-input": "required name=search_term_string"
+            }
+          }
+        ]
+      }
+    </script>
     <script>
       // Apply the saved theme before first paint, so the preloader (and the page after it) never flashes the wrong colours.
       try {
-        var t = localStorage.getItem("extract-theme");
-        if (t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
+        // Light by default; dark only if the visitor picked it with the theme button
+        if (localStorage.getItem("extract-theme-choice") === "dark") document.documentElement.classList.add("dark");
       } catch (e) {}
     </script>
     <style>
@@ -24,9 +83,9 @@
         background: var(--pl-bg); color: var(--pl-ink);
         transition: opacity 0.5s ease, visibility 0.5s;
       }
-      .dark #preloader { --pl-bg: #12110f; --pl-ink: #ece8e1; --pl-soft: #b8b2a8; --pl-line: #34312c; }
+      .dark #preloader { --pl-bg: #22211f; --pl-ink: #dcd6cc; --pl-soft: #b8b1a6; --pl-line: #413e39; }
       #preloader.is-done { opacity: 0; visibility: hidden; pointer-events: none; }
-      .pl-mark { display: flex; flex-direction: column; align-items: center; text-align: center; }
+      .pl-mark { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 24px; }
       .pl-eagle {
         width: 64px; height: 60px; background: var(--pl-ink);
         -webkit-mask: url(/eagle-mark.svg) center / contain no-repeat; mask: url(/eagle-mark.svg) center / contain no-repeat;
@@ -45,6 +104,15 @@
         content: ""; position: absolute; inset: 0; background: var(--pl-ink);
         transform: scaleX(0); transform-origin: left; animation: pl-draw 1.6s 0.3s cubic-bezier(0.65, 0, 0.35, 1) infinite;
       }
+      .pl-slow {
+        display: none; margin-top: 24px; max-width: 280px;
+        font: 500 13px/1.5 system-ui, -apple-system, sans-serif; color: var(--pl-soft);
+      }
+      .pl-slow.is-visible { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+      .pl-retry {
+        appearance: none; border: 1px solid var(--pl-ink); background: transparent; color: var(--pl-ink);
+        padding: 9px 18px; font: 600 13px/1 system-ui, -apple-system, sans-serif; cursor: pointer;
+      }
       @keyframes pl-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
       @keyframes pl-draw { 0% { transform: scaleX(0); transform-origin: left; } 50% { transform: scaleX(1); transform-origin: left; }
         50.01% { transform-origin: right; } 100% { transform: scaleX(0); transform-origin: right; } }
@@ -62,9 +130,24 @@
         <span class="pl-word" aria-hidden="true">EXTRACT</span>
         <span class="pl-tag" aria-hidden="true">PREMIUM WEAR</span>
         <span class="pl-line" aria-hidden="true"></span>
+        <div id="pl-slow" class="pl-slow">
+          <span id="pl-slow-msg">Taking longer than usual — check your connection.</span>
+          <button type="button" class="pl-retry" onclick="location.reload()">Try again</button>
+        </div>
         <span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Loading EXTRACT Premium Wear</span>
       </div>
     </div>
+    <script>
+      setTimeout(function () {
+        if (window.__extractBooted) return;
+        var el = document.getElementById("pl-slow");
+        var msg = document.getElementById("pl-slow-msg");
+        if (msg && navigator.onLine === false) {
+          msg.textContent = "You appear to be offline. Reconnect and tap Try again.";
+        }
+        if (el) el.classList.add("is-visible");
+      }, 10000);
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

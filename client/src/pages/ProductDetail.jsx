@@ -1,104 +1,280 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { addToCart, MAX_QTY_PER_LINE } from "../redux/cartSlice";
 import { toggleWishlist } from "../redux/wishlistSlice";
 import { showAlert } from "../redux/alertSlice";
+import { useConfirm } from "../context/ConfirmContext";
 import API, { apiErrorMessage } from "../services/api";
 import { stockForSize } from "../utils/stock";
 import { motion } from "framer-motion";
 import HangTag from "../components/brand/HangTag";
-import { HiOutlineShoppingCart, HiStar, HiOutlineStar, HiOutlineTruck, HiOutlineRefresh, HiOutlineShieldCheck, HiOutlineHeart, HiHeart, HiOutlineArrowLeft, HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlineExclamation, HiOutlineChatAlt2, HiOutlinePhotograph, HiOutlineX, HiOutlineTrash } from "react-icons/hi";
+import ImageViewer, { IMAGE_VIEWER_VARIANTS, Lightbox } from "../components/ImageViewer";
+import { HiOutlineShoppingCart, HiStar, HiOutlineStar, HiOutlineTruck, HiOutlineRefresh, HiOutlineShieldCheck, HiOutlineHeart, HiHeart, HiOutlineArrowLeft, HiOutlineExclamation, HiOutlineChatAlt2, HiOutlinePhotograph, HiOutlineTrash } from "react-icons/hi";
 import ProductCard from "../components/ProductCard";
 import { swatchFor } from "../utils/colors";
-import usePageTitle from "../hooks/usePageTitle";
-import useDialog from "../hooks/useDialog";
-import { srcSetFor } from "../utils/imageSrcSet";
+import { fabricNoteFor, fabricCareFor } from "../utils/fabrics";
+import { getRecentlyViewed, recordRecentlyViewed } from "../utils/recentlyViewed";
+import usePageTitle, { breadcrumbLd, resolveSiteUrl } from "../hooks/usePageTitle";
+import { optimizeImageUrl, srcSetFor } from "../utils/imageSrcSet";
+import { isLowBandwidth, isOffline } from "../utils/network";
+
+const VIEWER_STORAGE_KEY = "extract-product-viewer";
+const VALID_VIEWER_IDS = new Set(IMAGE_VIEWER_VARIANTS.map((v) => v.id));
+
+const isTouchPrimary = () =>
+    typeof window !== "undefined" && Boolean(window.matchMedia?.("(hover: none)").matches);
+
+function readStoredViewer() {
+    const fallback = isTouchPrimary() ? "carousel" : "lens";
+    try {
+        const saved = sessionStorage.getItem(VIEWER_STORAGE_KEY);
+        return saved && VALID_VIEWER_IDS.has(saved) ? saved : fallback;
+    } catch {
+        return fallback;
+    }
+}
 
 export default function ProductDetail() {
     const { id } = useParams();
     const dispatch = useDispatch();
     const navigate = useNavigate();
+    const confirm = useConfirm();
     const user = useSelector((s) => s.auth.user);
     const wishlistItems = useSelector((s) => s.wishlist.items);
     const cartItems = useSelector((s) => s.cart.items);
     const [product, setProduct] = useState(null);
-    usePageTitle(product?.name);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(null); // null | "not-found" | "network"
+    const [reloadTick, setReloadTick] = useState(0);
     const [added, setAdded] = useState(false);
     const [qty, setQty] = useState(1);
-    const [activeImg, setActiveImg] = useState(0);
+    const [viewerMode, setViewerMode] = useState(readStoredViewer);
     const [selectedSize, setSelectedSize] = useState("");
+    const [colorSiblings, setColorSiblings] = useState([]);
     const [similarProducts, setSimilarProducts] = useState([]);
+    const [recentlyViewed, setRecentlyViewed] = useState([]);
     const [reviewRating, setReviewRating] = useState(5);
     const [reviewComment, setReviewComment] = useState("");
     const [imageFile, setImageFile] = useState(null);
     const [imagePreview, setImagePreview] = useState("");
     const [lightboxImg, setLightboxImg] = useState("");
     const [submittingReview, setSubmittingReview] = useState(false);
+    const [deletingReview, setDeletingReview] = useState(false);
     const [reviewSuccess, setReviewSuccess] = useState(false);
     const [showReviewForm, setShowReviewForm] = useState(false);
+    const addedTimerRef = useRef(null);
+    const reviewTimerRef = useRef(null);
     const showReviews = true;
     const isWishlisted = wishlistItems.some((i) => i._id === product?._id);
 
-    const [lightboxZoomed, setLightboxZoomed] = useState(false);
-    const [lightboxZoomPos, setLightboxZoomPos] = useState({ x: 50, y: 50 });
-    const closeLightbox = () => { setLightboxImg(""); setLightboxZoomed(false); };
-    const lightboxRef = useDialog(!!lightboxImg, closeLightbox);
+    useEffect(() => () => {
+        if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+        if (reviewTimerRef.current) clearTimeout(reviewTimerRef.current);
+    }, []);
 
-    const handleLightboxMouseMove = (e) => {
-        if (!lightboxZoomed) return;
-        const { left, top, width, height } = e.currentTarget.getBoundingClientRect();
-        const x = ((e.clientX - left) / width) * 100;
-        const y = ((e.clientY - top) / height) * 100;
-        setLightboxZoomPos({ x, y });
+    const selectViewerMode = (mode) => {
+        setViewerMode(mode);
+        try {
+            sessionStorage.setItem(VIEWER_STORAGE_KEY, mode);
+        } catch {
+            // ignore storage errors in private browsing
+        }
     };
 
+    const mediaItems = useMemo(() => {
+        if (!product) return [];
+        const imgs = product.images && product.images.length > 0
+            ? product.images
+            : [product.imageUrl].filter(Boolean);
+        const list = imgs.map((src, i) => ({
+            type: "image",
+            src,
+            srcSet: srcSetFor(src),
+            alt: `${product.name} - Photo ${i + 1}`,
+        }));
+        if (product.videoUrl) {
+            list.push({
+                type: "video",
+                src: product.videoUrl,
+                poster: imgs[0] || "",
+                alt: `${product.name} - Product video`,
+            });
+        }
+        return list;
+    }, [product]);
+
+    // Dynamic Product + Offer + MerchantReturnPolicy + AggregateRating + BreadcrumbList SEO
+    const productSeo = useMemo(() => {
+        if (!product) {
+            return loadError === "not-found" ? { noindex: true } : {};
+        }
+        const categoryPath = product.category === "shirt" ? "/shirts" : "/trousers";
+        const categoryLabel = product.category === "shirt" ? "Shirts" : "Trousers";
+        const heroImg = (product.images?.length ? product.images[0] : product.imageUrl) || "";
+        const canonicalPath = `/product/${product._id}`;
+        const reviews = Array.isArray(product.reviews) ? product.reviews : [];
+        const ratingAvg = reviews.length
+            ? Number((reviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) / reviews.length).toFixed(1))
+            : null;
+        const descParts = [
+            product.name,
+            [product.fabric, product.style, product.color].filter(Boolean).join(" "),
+            `₹${Number(product.price || 0).toLocaleString("en-IN")}`,
+            Number(product.shippingCost) > 0 ? `Shipping ₹${product.shippingCost}` : "Free delivery",
+            "7-day returns · EXTRACT Premium Wear, Hyderabad.",
+        ].filter(Boolean);
+        const productLd = {
+            "@context": "https://schema.org",
+            "@type": "Product",
+            name: product.name,
+            image: (product.images?.length ? product.images : [product.imageUrl].filter(Boolean)).map((u) => resolveSiteUrl(u)),
+            description: descParts.join(" — "),
+            sku: product._id,
+            category: `Men's ${categoryLabel}`,
+            ...(product.color ? { color: product.color } : {}),
+            ...(product.fabric ? { material: product.fabric } : {}),
+            brand: { "@type": "Brand", name: "EXTRACT Premium Wear" },
+            offers: {
+                "@type": "Offer",
+                url: resolveSiteUrl(canonicalPath),
+                priceCurrency: "INR",
+                price: Number(product.price || 0),
+                availability: product.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+                itemCondition: "https://schema.org/NewCondition",
+                seller: { "@type": "Organization", name: "EXTRACT Premium Wear" },
+                hasMerchantReturnPolicy: {
+                    "@type": "MerchantReturnPolicy",
+                    applicableCountry: "IN",
+                    returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+                    merchantReturnDays: 7,
+                    returnMethod: "https://schema.org/ReturnByMail",
+                },
+            },
+            ...(ratingAvg !== null
+                ? {
+                    aggregateRating: {
+                        "@type": "AggregateRating",
+                        ratingValue: ratingAvg,
+                        reviewCount: reviews.length,
+                    },
+                }
+                : {}),
+        };
+        return {
+            canonical: canonicalPath,
+            description: descParts.join(" · "),
+            ogType: "product",
+            ogImage: heroImg,
+            jsonLd: [
+                breadcrumbLd([
+                    { name: "Home", path: "/" },
+                    { name: categoryLabel, path: categoryPath },
+                    { name: product.name, path: canonicalPath },
+                ]),
+                productLd,
+            ],
+        };
+    }, [product, loadError]);
+
+    usePageTitle(product?.name || (loadError === "not-found" ? "Product not found" : undefined), productSeo);
+
     useEffect(() => {
-        setActiveImg(0);
+        const controller = new AbortController();
+        setLoading(true);
+        setLoadError(null);
+        setProduct(null);
+        setAdded(false);
         setQty(1);
         setSelectedSize("");
+        setColorSiblings([]);
         setSimilarProducts([]);
+        setRecentlyViewed(getRecentlyViewed(id).slice(0, 4));
+        setShowReviewForm(false);
+        setReviewComment("");
+        setReviewRating(5);
+        setImageFile(null);
+        setImagePreview("");
+        setLightboxImg("");
+
         const fetchProduct = async () => {
             try {
-                const { data } = await API.get(`/products/${id}`);
+                const { data } = await API.get(`/products/${id}`, { signal: controller.signal });
+                if (controller.signal.aborted) return;
                 setProduct(data);
-                // Fetch similar products
                 if (data) {
+                    recordRecentlyViewed(data);
+                    setRecentlyViewed(getRecentlyViewed(data._id).slice(0, 4));
                     try {
                         const params = new URLSearchParams();
                         params.set("category", data.category);
-                        params.set("limit", "10");
-                        const { data: similar } = await API.get(`/products?${params.toString()}`);
-                        // Filter out the current product and slice to 4 items
-                        setSimilarProducts(
-                            (Array.isArray(similar) ? similar : []).filter((p) => p._id !== id).slice(0, 4)
-                        );
+                        params.set("limit", "24");
+                        const { data: similar } = await API.get(`/products?${params.toString()}`, { signal: controller.signal });
+                        if (controller.signal.aborted) return;
+                        const list = Array.isArray(similar) ? similar : [];
+                        const targetName = (data.name || "").trim().toLowerCase();
+                        // Collect sibling color variants sharing the exact same garment name
+                        const seenColors = new Set();
+                        const siblings = [];
+                        for (const item of [data, ...list]) {
+                            if ((item.name || "").trim().toLowerCase() !== targetName) continue;
+                            const cKey = (item.color || "").trim().toLowerCase();
+                            if (!cKey || seenColors.has(cKey)) continue;
+                            seenColors.add(cKey);
+                            siblings.push(item);
+                        }
+                        setColorSiblings(siblings.length > 1 ? siblings : []);
+
+                        const seenNames = new Set([data.name]);
+                        const filtered = list.filter((p) => {
+                            if (p._id === id || seenNames.has(p.name)) return false;
+                            seenNames.add(p.name);
+                            return true;
+                        });
+                        const inStock = filtered.filter((p) => p.stock > 0);
+                        setSimilarProducts((inStock.length >= 4 ? inStock : filtered).slice(0, 4));
                     } catch {
-                        setSimilarProducts([]);
+                        if (!controller.signal.aborted) {
+                            setColorSiblings([]);
+                            setSimilarProducts([]);
+                        }
                     }
                 }
-            } catch {
+            } catch (err) {
+                if (controller.signal.aborted || err?.code === "ERR_CANCELED") return;
                 setProduct(null);
+                setLoadError(err?.response?.status === 404 ? "not-found" : "network");
             } finally {
-                setLoading(false);
+                if (!controller.signal.aborted) setLoading(false);
             }
         };
         fetchProduct();
-    }, [id]);
+        return () => controller.abort();
+    }, [id, reloadTick]);
 
-    // Refresh stock periodically so shoppers see sell-outs without reloading
+    // Auto-retry product fetch if the user opened this page offline and reconnects
+    useEffect(() => {
+        if (loadError !== "network") return;
+        const onOnline = () => setReloadTick((t) => t + 1);
+        window.addEventListener("online", onOnline);
+        return () => window.removeEventListener("online", onOnline);
+    }, [loadError]);
+
+    // Refresh stock periodically so shoppers see sell-outs without reloading (paused offline / low-bandwidth / hidden)
     useEffect(() => {
         if (!id) return;
+        let controller = null;
         const interval = setInterval(async () => {
-            if (document.hidden) return;
+            if (document.hidden || isOffline() || isLowBandwidth()) return;
+            controller?.abort();
+            controller = new AbortController();
             try {
-                const { data } = await API.get(`/products/${id}`);
+                const { data } = await API.get(`/products/${id}`, { signal: controller.signal });
+                if (controller.signal.aborted) return;
                 setProduct((prev) => {
-                    if (!prev) return data;
+                    if (!prev || prev._id !== data._id) return prev;
                     const same = prev.stock === data.stock && prev.price === data.price
                         && JSON.stringify(prev.sizeStock || []) === JSON.stringify(data.sizeStock || []);
-                    // Keep the same object when nothing changed so the page doesn't re-render
                     return same ? prev : { ...prev, stock: data.stock, sizeStock: data.sizeStock, price: data.price };
                 });
             } catch {
@@ -106,7 +282,10 @@ export default function ProductDetail() {
             }
         }, 15000);
 
-        return () => clearInterval(interval);
+        return () => {
+            clearInterval(interval);
+            controller?.abort();
+        };
     }, [id]);
 
     // Units of the selected size the shopper can still add (stock minus what is already in the cart)
@@ -144,7 +323,8 @@ export default function ProductDetail() {
     const handleAdd = () => {
         if (!tryAdd()) return;
         setAdded(true);
-        setTimeout(() => setAdded(false), 2000);
+        if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+        addedTimerRef.current = setTimeout(() => setAdded(false), 2000);
     };
 
     const handleBuyNow = () => {
@@ -154,11 +334,16 @@ export default function ProductDetail() {
     const myReview = user ? product?.reviews?.find((r) => String(r.userId) === String(user.id || user._id)) : null;
 
     const handleDeleteReview = async () => {
+        if (deletingReview) return;
+        if (!(await confirm("Delete your review? This cannot be undone."))) return;
+        setDeletingReview(true);
         try {
             const { data } = await API.delete(`/products/${id}/reviews`);
             setProduct(data);
         } catch (err) {
             dispatch(showAlert({ title: "Could not delete review", message: apiErrorMessage(err) }));
+        } finally {
+            setDeletingReview(false);
         }
     };
 
@@ -179,6 +364,7 @@ export default function ProductDetail() {
             }
 
             const { data } = await API.post(`/products/${id}/reviews`, formData, {
+                timeout: 45000,
                 headers: {
                     "Content-Type": "multipart/form-data"
                 }
@@ -189,7 +375,8 @@ export default function ProductDetail() {
             setImagePreview("");
             setReviewRating(5);
             setReviewSuccess(true);
-            setTimeout(() => setReviewSuccess(false), 3000);
+            if (reviewTimerRef.current) clearTimeout(reviewTimerRef.current);
+            reviewTimerRef.current = setTimeout(() => setReviewSuccess(false), 3000);
         } catch (err) {
             dispatch(showAlert({ title: "Could not submit review", message: apiErrorMessage(err, "Failed to submit your review. Please try again.") }));
         } finally {
@@ -214,41 +401,60 @@ export default function ProductDetail() {
         setImagePreview("");
     };
 
+    const originalPrice = product?.originalPrice || 0;
+    const discount = product?.discount || 0;
+    // Ratings shown on this page come only from reviews left on this site
+    const reviewCount = product?.reviews?.length || 0;
+    const reviewAvg = reviewCount ? product.reviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) / reviewCount : null;
+    const isSized = Boolean(product?.sizes?.length);
+    const selectedStock = product ? (isSized ? (selectedSize ? stockForSize(product, selectedSize) : null) : stockForSize(product, "")) : null;
+    const maxQty = Math.max(1, product ? addableFor(isSized ? selectedSize : "") : 1);
+    const cannotBuy = !product || product.stock <= 0 || (isSized && selectedSize && selectedStock <= 0);
+
+    // Clamp qty cleanly whenever live stock drops or items are added to bag
+    useEffect(() => {
+        setQty((q) => Math.min(q, maxQty));
+    }, [maxQty]);
+
     if (loading) {
         return (
-            <div className="page-wrap py-12">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 animate-pulse">
-                    <div className="aspect-square bg-slate-100 dark:bg-slate-800 rounded-2xl" />
+            <main id="main-content" className="page-wrap pt-6 pb-16">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-14 animate-pulse">
+                    <div className="mx-auto w-full max-w-[540px] h-[clamp(300px,50svh,460px)] bg-slate-100 dark:bg-slate-800 rounded-[24px]" />
                     <div className="space-y-5 py-4">
                         <div className="h-4 bg-slate-100 dark:bg-slate-700 rounded-full w-1/4" />
                         <div className="h-8 bg-slate-100 dark:bg-slate-700 rounded-full w-3/4" />
                         <div className="h-4 bg-slate-100 dark:bg-slate-700 rounded-full w-1/2" />
                         <div className="h-6 bg-slate-100 dark:bg-slate-700 rounded-full w-1/3" />
-                        <div className="h-14 bg-slate-100 dark:bg-slate-700 rounded-xl w-full mt-8" />
+                        <div className="h-14 bg-slate-100 dark:bg-slate-700 rounded-[14px] w-full mt-8" />
                     </div>
                 </div>
-            </div>
+            </main>
         );
     }
 
     if (!product) {
         return (
-            <div className="page-wrap py-28 text-center">
-                
-                <h2 className="text-[28px] font-medium text-slate-900 dark:text-white mb-3">Product not found</h2>
-                <Link to="/" className="text-primary dark:text-gold font-bold hover:underline">Back to Home</Link>
-            </div>
+            <main id="main-content" className="page-wrap py-28 text-center">
+                <h1 className="display text-[32px] text-slate-900 dark:text-white mb-3">
+                    {loadError === "network" ? "Could not load this piece" : "Product not found"}
+                </h1>
+                <p className="text-[15px] text-slate-600 dark:text-slate-400 mb-6">
+                    {loadError === "network"
+                        ? "We couldn't reach the store just now. Check your connection and try again."
+                        : "This piece may have been removed or moved off the rack."}
+                </p>
+                <div className="flex items-center justify-center gap-4">
+                    {loadError === "network" && (
+                        <button type="button" onClick={() => setReloadTick((t) => t + 1)} className="btn-primary">
+                            Try again
+                        </button>
+                    )}
+                    <Link to="/" className="text-primary dark:text-gold font-bold hover:underline">Back to Home</Link>
+                </div>
+            </main>
         );
     }
-
-    const originalPrice = product.originalPrice || 0;
-    const discount = product.discount || 0;
-    // Ratings shown on this page come only from reviews left on this site
-    const reviewCount = product.reviews?.length || 0;
-    const reviewAvg = reviewCount ? product.reviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) / reviewCount : null;
-    const isSized = product.sizes?.length > 0;
-    const selectedStock = isSized ? (selectedSize ? stockForSize(product, selectedSize) : null) : stockForSize(product, "");
-    const maxQty = Math.max(1, addableFor(isSized ? selectedSize : ""));
 
     return (
         <main id="main-content">
@@ -261,7 +467,7 @@ export default function ProductDetail() {
                         </button>
                         <span className="text-slate-400 dark:text-slate-500">|</span>
                         <ol className="flex items-center gap-2 text-[14px] sm:text-[15px] min-w-0">
-                            <li className="hidden sm:block shrink-0 tap"><Link to="/" className="text-slate-400 hover:text-primary dark:hover:text-gold transition-colors">Home</Link></li>
+                            <li className="hidden sm:block shrink-0"><Link to="/" className="tap text-slate-400 hover:text-primary dark:hover:text-gold transition-colors">Home</Link></li>
                             <li className="hidden sm:block shrink-0 text-slate-400 dark:text-slate-500">/</li>
                             <li className="shrink-0"><Link to={product.category === "shirt" ? "/shirts" : "/trousers"} className="text-slate-400 hover:text-primary dark:hover:text-gold transition-colors capitalize tap">{product.category}s</Link></li>
                             <li className="shrink-0 text-slate-400 dark:text-slate-500">/</li>
@@ -271,114 +477,73 @@ export default function ProductDetail() {
                 </div>
             </div>
 
-            <div className="page-wrap" style={{ paddingTop: "48px", paddingBottom: "80px" }}>
+            <div className="page-wrap pt-4 sm:pt-6 pb-16 lg:pb-20">
                 <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     transition={{ duration: 0.3 }}
-                    className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20"
+                    className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-14 xl:gap-16 items-start"
                 >
-                    {/* Image Gallery */}
-                    <div className="relative group">
-                        {(() => {
-                            const allImages = product.images && product.images.length > 0 ? product.images : [product.imageUrl];
-                            const allMedia = [...allImages, ...(product.videoUrl ? [product.videoUrl] : [])];
-                            const currentMedia = allMedia[activeImg] || allMedia[0];
-                            const isCurrentVideo = product.videoUrl && currentMedia === product.videoUrl;
+                    {/* Image Viewer */}
+                    <div className="mx-auto w-full max-w-[540px] lg:sticky lg:top-24 lg:self-start">
+                        <ImageViewer
+                            key={product._id}
+                            variant={viewerMode}
+                            images={mediaItems}
+                            zoomLevel={2.5}
+                            lensShape="circle"
+                            enableLightbox
+                            badges={
+                                discount > 0 || (product.stock <= 5 && product.stock > 0) ? (
+                                    <>
+                                        {discount > 0 && (
+                                            <span className="stamp text-[13px] rounded-full !px-3 !py-1">{discount}% off</span>
+                                        )}
+                                        {product.stock <= 5 && product.stock > 0 && (
+                                            <span className="self-start rounded-full bg-[#ffffff]/95 dark:bg-[#302e2a]/95 text-[#9c2a21] dark:text-[#f08a82] border border-[#9c2a21]/40 text-[12px] font-medium uppercase tracking-[0.06em] px-3 py-1 backdrop-blur-sm">
+                                                Only {product.stock} left
+                                            </span>
+                                        )}
+                                    </>
+                                ) : null
+                            }
+                        />
 
-                            return (
-                                <>
-                                    <div
-                                        className="aspect-[4/5] sm:aspect-square overflow-hidden bg-white border border-line relative flex items-center justify-center cursor-zoom-in"
-                                    >
-                                        {isCurrentVideo ? (
-                                            product.videoUrl.includes("youtube.com") || product.videoUrl.includes("youtu.be") ? (
-                                                <iframe 
-                                                    className="w-full h-full" 
-                                                    src={product.videoUrl.replace("watch?v=", "embed/").replace("youtu.be/", "youtube.com/embed/")} 
-                                                    title="Product Video" 
-                                                    frameBorder="0" 
-                                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
-                                                    allowFullScreen 
-                                                />
-                                            ) : (
-                                                <video 
-                                                    className="w-full h-full object-contain" 
-                                                    src={product.videoUrl} 
-                                                    controls 
-                                                    muted 
-                                                    autoPlay
-                                                    playsInline 
-                                                    poster={allImages[0]}
-                                                />
-                                            )
-                                        ) : (
-                                            <img 
-                                                src={currentMedia} 
-                                                alt={`${product.name} - Image ${activeImg + 1}`} 
-                                                className="w-full h-full object-cover bg-white dark:bg-transparent group-hover:scale-105 transition-transform duration-700" 
-                                            />
-                                        )}
-                                        {!isCurrentVideo && (
-                                            <button type="button" onClick={() => setLightboxImg(currentMedia)} className="absolute inset-0 cursor-zoom-in" aria-label="Open the full-size photo" />
-                                        )}
-                                        
-                                        {allMedia.length > 1 && (
-                                            <>
-                                                <button 
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        setActiveImg((prev) => (prev - 1 + allMedia.length) % allMedia.length);
-                                                    }} 
-                                                    className="absolute left-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/90 text-ink shadow-sm flex items-center justify-center hover:bg-white transition-colors z-10 cursor-pointer"
-                                                    aria-label="Previous photo"
-                                                >
-                                                    <HiOutlineChevronLeft className="w-5 h-5" aria-hidden="true" />
-                                                </button>
-                                                <button 
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        setActiveImg((prev) => (prev + 1) % allMedia.length);
-                                                    }} 
-                                                    className="absolute right-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/90 text-ink shadow-sm flex items-center justify-center hover:bg-white transition-colors z-10 cursor-pointer"
-                                                    aria-label="Next photo"
-                                                >
-                                                    <HiOutlineChevronRight className="w-5 h-5" aria-hidden="true" />
-                                                </button>
-                                            </>
-                                        )}
-                                    </div>
-                                    {allMedia.length > 1 && (
-                                        <div className="flex gap-3 mt-6 overflow-x-auto pt-1 pl-1 pb-2 scrollbar-hide">
-                                            {allMedia.map((media, idx) => {
-                                                const isVideoThumb = product.videoUrl && media === product.videoUrl;
-                                                return (
-                                                    <button key={idx} type="button" onClick={() => setActiveImg(idx)} aria-pressed={activeImg === idx} aria-label={isVideoThumb ? "Show the video" : `Show photo ${idx + 1}`} className={`relative shrink-0 w-20 h-20 overflow-hidden border transition-all ${activeImg === idx ? "border-line dark:border-sign   -translate-y-0.5" : "border-line   dark:hover:border-sign"}`}>
-                                                        <img src={isVideoThumb ? allImages[0] : media} srcSet={srcSetFor(isVideoThumb ? allImages[0] : media)} sizes="80px" alt="" className="w-full h-full object-cover" />
-                                                        {isVideoThumb && (
-                                                            <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                                                                <svg className="w-8 h-8 text-white drop-shadow-md" fill="currentColor" viewBox="0 0 24 24">
-                                                                    <path d="M8 5v14l11-7z" />
-                                                                </svg>
-                                                            </div>
-                                                        )}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    )}
-                                </>
-                            );
-                        })()}
-                        <div className="absolute top-4 left-4 flex gap-2 z-10">
-                            {discount > 0 && (
-                                <span className="stamp text-[14px]">{discount}% off</span>
-                            )}
-                            {product.stock <= 5 && product.stock > 0 && (
-                                <span className="self-start bg-white text-hot border border-hot text-[14px] font-medium uppercase px-2 py-1">
-                                    Only {product.stock} left
-                                </span>
-                            )}
+                        {/* Viewer style switcher so shoppers/team can compare all AvaraUI viewer modes */}
+                        <div className="mt-3 flex flex-col gap-1.5">
+                            <div
+                                role="group"
+                                aria-label="Image viewer style"
+                                className="flex flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-1 rounded-[18px] bg-[#f2efe8] dark:bg-[#292724] p-1 border border-[#e6e1d7] dark:border-[#413e39]"
+                            >
+                                {IMAGE_VIEWER_VARIANTS.map((v) => {
+                                    const selected = viewerMode === v.id;
+                                    return (
+                                        <button
+                                            key={v.id}
+                                            type="button"
+                                            onClick={() => selectViewerMode(v.id)}
+                                            aria-label={`View mode: ${v.label}`}
+                                            aria-pressed={selected}
+                                            className={`flex-1 shrink-0 min-h-[42px] sm:min-h-[38px] px-3 py-1.5 rounded-full text-[12px] font-medium tracking-[0.02em] transition-all cursor-pointer whitespace-nowrap ${
+                                                selected
+                                                    ? "bg-[#1c1a17] text-[#f7f5f0] dark:bg-[#dcd6cc] dark:text-[#22211f] shadow-[0_2px_8px_rgba(28,26,23,0.16)]"
+                                                    : "text-[#45413b] dark:text-[#beb8ae] hover:text-[#1c1a17] dark:hover:text-[#e0dbd2] hover:bg-[#ffffff]/70 dark:hover:bg-[#35332f]"
+                                            }`}
+                                        >
+                                            {v.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <p className="text-[12px] text-[#4d4943] dark:text-[#b8b2a8] px-1">
+                                {(() => {
+                                    const activeVariant = IMAGE_VIEWER_VARIANTS.find((v) => v.id === viewerMode);
+                                    return isTouchPrimary()
+                                        ? (activeVariant?.touchHint || activeVariant?.hint)
+                                        : activeVariant?.hint;
+                                })()}
+                            </p>
                         </div>
                     </div>
 
@@ -440,7 +605,7 @@ export default function ProductDetail() {
                         <div className="mb-5">
                             <div className="flex flex-wrap items-center gap-3 mb-2">
                                 <span className="price-tag text-[32px] sm:text-[40px]">₹{product.price.toLocaleString("en-IN")}</span>
-                                {originalPrice > 0 && (
+                                {originalPrice > product.price && (
                                     <span className="text-[20px] text-slate-500 dark:text-slate-400 line-through">₹{originalPrice.toLocaleString("en-IN")}</span>
                                 )}
                                 {discount > 0 && (
@@ -455,9 +620,43 @@ export default function ProductDetail() {
                             </p>
                         </div>
 
+                        {/* Color Variant Switcher (when this garment is stocked in multiple shades) */}
+                        {colorSiblings.length > 1 && (
+                            <div className="mb-5">
+                                <p className="text-[14px] font-medium text-slate-700 dark:text-slate-300 mb-2.5">
+                                    Colour: <span className="font-semibold text-slate-900 dark:text-white">{product.color}</span>
+                                </p>
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                    {colorSiblings.map((variant) => {
+                                        const isCurrent = variant._id === product._id;
+                                        const hex = swatchFor(variant.color);
+                                        return (
+                                            <Link
+                                                key={variant._id}
+                                                to={`/product/${variant._id}`}
+                                                aria-current={isCurrent ? "page" : undefined}
+                                                className={`inline-flex items-center gap-2 min-h-[42px] px-3 border text-[13px] font-medium transition-colors ${
+                                                    isCurrent
+                                                        ? "border-primary dark:border-sign bg-primary/5 dark:bg-sign/10 text-slate-900 dark:text-white ring-1 ring-primary dark:ring-sign"
+                                                        : "border-line bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-slate-500"
+                                                }`}
+                                            >
+                                                <span
+                                                    className="size-4 rounded-full border border-black/15 dark:border-white/25 shrink-0"
+                                                    style={{ backgroundColor: hex || "#b8b2a6" }}
+                                                    aria-hidden="true"
+                                                />
+                                                <span>{variant.color}</span>
+                                            </Link>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
                         {/* Stock */}
                         {product.stock <= 0 ? (
-                            <p className="text-[15px] font-bold text-rose mb-4">Out of Stock</p>
+                            <p className="text-[15px] font-bold text-hot dark:text-rose-400 mb-4">Out of Stock</p>
                         ) : selectedStock === null ? (
                             <p className="text-[15px] font-bold text-emerald mb-4 flex items-center gap-2">
                                 <span className="w-2.5 h-2.5 rounded-full bg-emerald inline-block" aria-hidden="true"></span>
@@ -469,7 +668,7 @@ export default function ProductDetail() {
                                 In stock: {selectedStock} left{isSized ? ` in size ${selectedSize}` : ""}
                             </p>
                         ) : (
-                            <p className="text-[15px] font-bold text-rose mb-4">Size {selectedSize} is out of stock</p>
+                            <p className="text-[15px] font-bold text-hot dark:text-rose-400 mb-4">Size {selectedSize} is out of stock</p>
                         )}
 
                         {/* Size Selection */}
@@ -477,7 +676,13 @@ export default function ProductDetail() {
                             <div className="mb-6">
                                 <div className="flex items-center justify-between mb-2.5">
                                     <p className="text-[15px] font-medium text-slate-900 dark:text-white">Pick a size</p>
-                                    <Link to="/size-guide" className="min-h-[44px] inline-flex items-center text-[14px] font-bold text-primary dark:text-sign underline underline-offset-4">Size guide</Link>
+                                    <Link
+                                        to="/size-guide"
+                                        state={{ tab: product.category === "trouser" ? "trousers" : "shirts" }}
+                                        className="min-h-[44px] inline-flex items-center text-[14px] font-bold text-primary dark:text-sign underline underline-offset-4"
+                                    >
+                                        Size guide
+                                    </Link>
                                 </div>
                                 <div className="flex flex-wrap gap-2.5">
                                     {product.sizes.map((s) => (
@@ -508,7 +713,7 @@ export default function ProductDetail() {
                                     <button
                                         disabled={qty <= 1}
                                         onClick={() => setQty(Math.max(1, qty - 1))}
-                                        className="w-11 h-11 text-[18px] font-medium text-slate-900 dark:text-white dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                        className="w-11 h-11 text-[18px] font-medium text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                         aria-label="Decrease quantity"
                                     >−</button>
                                     <span className="px-5 leading-[44px] text-[16px] font-medium tabular-nums text-slate-900 dark:text-white border-x border-line min-w-[52px] text-center" aria-live="polite">
@@ -517,7 +722,7 @@ export default function ProductDetail() {
                                     <button
                                         disabled={qty >= maxQty}
                                         onClick={() => setQty(Math.min(maxQty, qty + 1))}
-                                        className="w-11 h-11 text-[18px] font-medium text-slate-900 dark:text-white dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                        className="w-11 h-11 text-[18px] font-medium text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                         aria-label="Increase quantity"
                                     >+</button>
                                 </div>
@@ -527,25 +732,28 @@ export default function ProductDetail() {
                         {/* CTA buttons */}
                         <div className="flex flex-col sm:flex-row gap-3 mb-6">
                             <button
+                                type="button"
                                 onClick={handleAdd}
-                                disabled={product.stock === 0}
-                                className={`btn-primary flex-1 text-[16px] py-4 ${added ? "!bg-emerald !text-white dark:!text-ink" : ""}`}
+                                disabled={cannotBuy}
+                                className={`btn-primary flex-1 !px-4 xl:!px-6 text-[15px] sm:text-[16px] py-4 whitespace-nowrap ${added ? "!bg-emerald !text-white dark:!text-ink" : ""}`}
                             >
                                 {added ? "Added to bag" : (
                                     <>
-                                        <HiOutlineShoppingCart className="w-5 h-5" aria-hidden="true" />
-                                        Add to bag
+                                        <HiOutlineShoppingCart className="w-5 h-5 shrink-0" aria-hidden="true" />
+                                        {cannotBuy ? "Out of stock" : "Add to bag"}
                                     </>
                                 )}
                             </button>
                             <button
+                                type="button"
                                 onClick={handleBuyNow}
-                                disabled={product.stock === 0}
-                                className="btn-buy flex-1 text-[16px] py-4"
+                                disabled={cannotBuy}
+                                className="btn-buy flex-1 !px-4 xl:!px-6 text-[15px] sm:text-[16px] py-4 whitespace-nowrap"
                             >
                                 Buy now
                             </button>
                             <button
+                                type="button"
                                 onClick={() => {
                                     if (!user) {
                                         navigate("/login?redirect=/product/" + id);
@@ -554,7 +762,7 @@ export default function ProductDetail() {
                                     dispatch(toggleWishlist(product));
                                 }}
                                 aria-pressed={isWishlisted}
-                                className={`flex items-center justify-center min-h-[52px] px-5 border border-line  transition-colors cursor-pointer ${isWishlisted ? "bg-hot text-white" : "bg-white dark:bg-slate-900 text-slate-900 dark:text-white hover:bg-sign hover:text-ink"}`}
+                                className={`flex items-center justify-center min-h-[52px] px-5 border border-line transition-colors cursor-pointer ${isWishlisted ? "bg-hot text-white" : "bg-white dark:bg-slate-900 text-slate-900 dark:text-white hover:bg-sign hover:text-ink"}`}
                                 aria-label="Save to wishlist"
                             >
                                 {isWishlisted ? <HiHeart className="w-5.5 h-5.5" aria-hidden="true" /> : <HiOutlineHeart className="w-5.5 h-5.5" aria-hidden="true" />}
@@ -562,13 +770,13 @@ export default function ProductDetail() {
                         </div>
 
                         {/* The shop tag tied to every piece: this piece's real delivery charge and the store's policies */}
-                        <HangTag tone="white" className="max-w-[440px] mt-2" tagClassName="pt-12">
+                        <HangTag tone="white" className="max-w-[440px] mt-2" tagClassName="pt-6">
                             <p className="text-[14px] font-medium uppercase tracking-[0.1em] text-[#474747]" >Shop tag</p>
                             <dl className="mt-2 divide-y divide-line">
                                 {[
                                     { icon: HiOutlineTruck, label: "Delivery", value: Number(product.shippingCost) > 0 ? `₹${Number(product.shippingCost).toLocaleString("en-IN")} per piece` : "Free on this piece", to: "/shipping" },
-                                    { icon: HiOutlineRefresh, label: "Returns", value: "7 days from delivery, return or swap the size", to: "/returns" },
-                                    { icon: HiOutlineShieldCheck, label: "Sold by", value: "EXTRACT Premium Wear, NTR Road, Hyderabad", to: "/about" },
+                                    { icon: HiOutlineRefresh, label: "Returns", value: "7 days from delivery for returns", to: "/returns" },
+                                    { icon: HiOutlineShieldCheck, label: "Sold by", value: "EXTRACT Premium Wear, Hyderabad", to: "/about" },
                                 ].map((row) => (
                                     <div key={row.label} className="flex items-start gap-3 py-3">
                                         <dt className="flex items-center gap-2 w-[92px] shrink-0 text-[14px] font-medium text-ink">
@@ -581,6 +789,40 @@ export default function ProductDetail() {
                                 ))}
                             </dl>
                         </HangTag>
+                        {/* Fabric, Fit & Wash Care details */}
+                        <div className="mt-6 max-w-[440px] border-t border-line divide-y divide-line">
+                            <details open className="group py-3.5">
+                                <summary className="list-none [&::-webkit-details-marker]:hidden flex items-center justify-between cursor-pointer text-[14px] font-semibold uppercase tracking-[0.08em] text-slate-900 dark:text-white">
+                                    <span>Fabric, Fit &amp; Care</span>
+                                    <span className="text-[18px] leading-none text-slate-500 group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
+                                </summary>
+                                <dl className="mt-3 space-y-2 text-[14px] leading-relaxed text-slate-600 dark:text-slate-300">
+                                    {product.fabric && (
+                                        <div>
+                                            <dt className="inline font-semibold text-slate-900 dark:text-white">Fabric: </dt>
+                                            <dd className="inline">
+                                                {product.fabric}
+                                                {fabricNoteFor(product.fabric) ? ` — ${fabricNoteFor(product.fabric)}` : ""}
+                                            </dd>
+                                        </div>
+                                    )}
+                                    {product.style && (
+                                        <div>
+                                            <dt className="inline font-semibold text-slate-900 dark:text-white">Style: </dt>
+                                            <dd className="inline">{product.style} · Standard Indian sizing</dd>
+                                        </div>
+                                    )}
+                                    <div>
+                                        <dt className="inline font-semibold text-slate-900 dark:text-white">Wash care: </dt>
+                                        <dd className="inline">{fabricCareFor(product.fabric)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="inline font-semibold text-slate-900 dark:text-white">Dispatch &amp; payment: </dt>
+                                        <dd className="inline">Packed from our Hyderabad racks and shipped pan-India. Prepaid via Razorpay (UPI, cards, net banking, wallets).</dd>
+                                    </div>
+                                </dl>
+                            </details>
+                        </div>
                     </div>
                 </motion.div>
 
@@ -596,8 +838,22 @@ export default function ProductDetail() {
                         <h2 className="display text-[34px] sm:text-[48px] text-slate-900 dark:text-white mb-8">
                             You Might Also Like
                         </h2>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
                             {similarProducts.map((p) => (
+                                <ProductCard key={p._id} product={p} compact={true} />
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* ════════════════════ RECENTLY VIEWED ════════════════════ */}
+                {recentlyViewed.length > 0 && (
+                    <div className="mt-14 border-t border-line pt-10">
+                        <h2 className="display text-[28px] sm:text-[38px] text-slate-900 dark:text-white mb-6">
+                            Recently Viewed
+                        </h2>
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
+                            {recentlyViewed.map((p) => (
                                 <ProductCard key={p._id} product={p} compact={true} />
                             ))}
                         </div>
@@ -691,7 +947,7 @@ export default function ProductDetail() {
                                                                 onClick={() => setReviewRating(star)}
                                                                 aria-label={`${star} star${star > 1 ? "s" : ""}`}
                                                                 aria-pressed={star === reviewRating}
-                                                                className="p-1 cursor-pointer transition-transform hover:scale-110"
+                                                                className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer transition-transform hover:scale-110"
                                                             >
                                                                 <Star
                                                                     aria-hidden="true"
@@ -711,7 +967,7 @@ export default function ProductDetail() {
                                                     required
                                                     rows={4}
                                                     placeholder="Share your thoughts about this product's style, fabric, or fit..."
-                                                    className="w-full bg-slate-50 dark:bg-slate-900 border border-control rounded-xl p-4 text-[15px] text-slate-900 dark:text-white focus:ring-2 focus:ring-[var(--accent)]/20"
+                                                    className="w-full bg-slate-50 dark:bg-slate-900 border border-control rounded-xl p-4 text-[16px] sm:text-[15px] text-slate-900 dark:text-white focus:ring-2 focus:ring-[var(--accent)]/20"
                                                 />
                                             </div>
                                             
@@ -724,24 +980,24 @@ export default function ProductDetail() {
                                                         <button
                                                             type="button"
                                                             onClick={removeSelectedImage}
-                                                            className="absolute top-1.5 right-1.5 bg-black/60 hover:bg-black/80 text-white p-1.5 rounded-full transition-all opacity-0 group-hover:opacity-100 cursor-pointer shadow-md"
+                                                            className="absolute top-1.5 right-1.5 w-10 h-10 flex items-center justify-center bg-black/75 hover:bg-black/90 text-white rounded-full transition-all opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer shadow-md"
                                                             aria-label="Remove image"
                                                         >
                                                             <HiOutlineTrash className="w-4 h-4" />
                                                         </button>
                                                     </div>
                                                 ) : (
-                                                    <label className="flex flex-col items-center justify-center w-full h-32 border border-dashed border-line dark:hover:border-slate-600 rounded-xl cursor-pointer bg-slate-50 dark:bg-slate-900 transition-colors py-4 mt-1">
+                                                    <label className="flex flex-col items-center justify-center w-full h-32 border border-dashed border-line dark:hover:border-slate-600 rounded-xl cursor-pointer bg-slate-50 dark:bg-slate-900 transition-colors py-4 mt-1 focus-within:ring-2 focus-within:ring-[var(--accent)]">
                                                         <div className="flex flex-col items-center justify-center pt-2">
                                                             <HiOutlinePhotograph className="w-8 h-8 text-slate-400 mb-2" />
-                                                            <p className="text-[14px] font-semibold text-slate-500 dark:text-slate-400">Click to upload photo</p>
+                                                            <p className="text-[14px] font-semibold text-slate-500 dark:text-slate-400">Tap to upload photo</p>
                                                             <p className="text-[14px] text-slate-400 mt-1">PNG, JPG or JPEG (Max 5MB)</p>
                                                         </div>
                                                         <input
                                                             type="file"
                                                             accept="image/*"
                                                             onChange={handleImageChange}
-                                                            className="hidden"
+                                                            className="sr-only"
                                                         />
                                                     </label>
                                                 )}
@@ -753,7 +1009,7 @@ export default function ProductDetail() {
                                             <button
                                                 type="submit"
                                                 disabled={submittingReview}
-                                                className="bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-[14px] font-bold px-6 py-3 rounded-xl hover:opacity-90 transition-all cursor-pointer"
+                                                className="min-h-[44px] bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-[14px] font-bold px-6 py-3 rounded-xl hover:opacity-90 transition-all cursor-pointer"
                                             >
                                                 {submittingReview ? "Submitting..." : "Submit Rating"}
                                             </button>
@@ -769,14 +1025,14 @@ export default function ProductDetail() {
                                                 key={review._id}
                                                 className="bg-white dark:bg-slate-800/10 border border-line p-5 sm:p-6 rounded-2xl shadow-sm"
                                             >
-                                                <div className="flex items-center justify-between gap-4 mb-3.5">
-                                                    <div>
-                                                        <p className="text-[15px] font-bold text-slate-900 dark:text-white">{review.userName}</p>
+                                                <div className="flex items-start justify-between gap-3 mb-3.5">
+                                                    <div className="min-w-0">
+                                                        <p className="text-[15px] font-bold text-slate-900 dark:text-white break-words">{review.userName}</p>
                                                         <p className="text-[14px] text-slate-400 mt-0.5">
                                                             {new Date(review.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
                                                         </p>
                                                     </div>
-                                                    <div className="flex items-center gap-3">
+                                                    <div className="flex items-center gap-2 shrink-0">
                                                         <div className="flex gap-0.5">
                                                             {[...Array(5)].map((_, i) => (
                                                                 <HiStar
@@ -786,8 +1042,14 @@ export default function ProductDetail() {
                                                             ))}
                                                         </div>
                                                         {myReview && String(review.userId) === String(myReview.userId) && (
-                                                            <button type="button" onClick={handleDeleteReview} className="text-slate-400 hover:text-rose-500 cursor-pointer" aria-label="Delete your review">
-                                                                <HiOutlineTrash className="w-4 h-4" />
+                                                            <button
+                                                                type="button"
+                                                                disabled={deletingReview}
+                                                                onClick={handleDeleteReview}
+                                                                className="min-w-[44px] min-h-[44px] -my-2 -mr-2 flex items-center justify-center text-slate-400 hover:text-rose-500 cursor-pointer disabled:opacity-40"
+                                                                aria-label="Delete your review"
+                                                            >
+                                                                <HiOutlineTrash className="w-4 h-4" aria-hidden="true" />
                                                             </button>
                                                         )}
                                                     </div>
@@ -800,12 +1062,22 @@ export default function ProductDetail() {
                                                 </p>
                                                 {review.imageUrl && (
                                                     <div className="mt-3">
-                                                        <img 
-                                                            src={review.imageUrl} 
-                                                            alt="Review attachment" 
+                                                        <button
+                                                            type="button"
                                                             onClick={() => setLightboxImg(review.imageUrl)}
-                                                            className="w-24 h-24 sm:w-28 sm:h-28 object-cover rounded-xl border border-line hover:opacity-90 transition-opacity cursor-pointer"
-                                                        />
+                                                            aria-label="View full-size review photo"
+                                                            className="block rounded-xl overflow-hidden border border-line hover:opacity-90 transition-opacity cursor-pointer"
+                                                        >
+                                                            <img
+                                                                src={optimizeImageUrl(review.imageUrl, 240)}
+                                                                alt={`Customer review photo by ${review.userName}`}
+                                                                width={112}
+                                                                height={112}
+                                                                loading="lazy"
+                                                                decoding="async"
+                                                                className="w-24 h-24 sm:w-28 sm:h-28 object-cover"
+                                                            />
+                                                        </button>
                                                     </div>
                                                 )}
                                             </div>
@@ -817,8 +1089,9 @@ export default function ProductDetail() {
                                             <p className="text-[14px] text-slate-400 dark:text-slate-500 mt-1">Be the first to share your experience with this product!</p>
                                             {user && !showReviewForm && (
                                                 <button
+                                                    type="button"
                                                     onClick={() => setShowReviewForm(true)}
-                                                    className="mt-4 text-[14px] font-bold text-[var(--accent)] hover:underline cursor-pointer"
+                                                    className="mt-4 min-h-[44px] inline-flex items-center px-3 text-[14px] font-bold text-[var(--accent)] hover:underline cursor-pointer"
                                                 >
                                                     Write a Review Now
                                                 </button>
@@ -830,43 +1103,14 @@ export default function ProductDetail() {
                         </div>
                     </div>
                 )}
-                {/* Image Lightbox Modal */}
+                {/* Review Photo Lightbox (reuses AvaraUI zoom & pan Lightbox) */}
                 {lightboxImg && (
-                    <div 
-                        className="fixed inset-0 bg-black/90 z-[999] flex items-center justify-center p-4"
-                        onClick={closeLightbox}
-                    >
-                        <div ref={lightboxRef} role="dialog" aria-modal="true" aria-label={`${product.name}, full-size photo`} className="relative max-w-4xl max-h-[90vh] overflow-hidden" onClick={(e) => e.stopPropagation()}>
-                            <div 
-                                className="overflow-hidden rounded-lg relative select-none"
-                                style={{ cursor: lightboxZoomed ? "zoom-out" : "zoom-in" }}
-                                onClick={() => setLightboxZoomed(!lightboxZoomed)}
-                                onMouseMove={handleLightboxMouseMove}
-                                onMouseLeave={() => {
-                                    setLightboxZoomed(false);
-                                    setLightboxZoomPos({ x: 50, y: 50 });
-                                }}
-                            >
-                                <img 
-                                    src={lightboxImg} 
-                                    alt="Product Preview Full Size" 
-                                    className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl transition-transform duration-200 ease-out"
-                                    style={{
-                                        transform: lightboxZoomed ? "scale(2.5)" : "scale(1)",
-                                        transformOrigin: `${lightboxZoomPos.x}% ${lightboxZoomPos.y}%`
-                                    }}
-                                />
-                            </div>
-                            <button 
-                                type="button"
-                                onClick={closeLightbox}
-                                className="absolute top-4 right-4 bg-black/40 hover:bg-black/60 text-white p-2 rounded-full transition-colors cursor-pointer shadow-md z-10"
-                                aria-label="Close image"
-                            >
-                                <HiOutlineX className="w-5 h-5" aria-hidden="true" />
-                            </button>
-                        </div>
-                    </div>
+                    <Lightbox
+                        images={[{ type: "image", src: lightboxImg, alt: `${product.name} - Customer review photo` }]}
+                        index={0}
+                        onIndex={() => {}}
+                        onClose={() => setLightboxImg("")}
+                    />
                 )}
             </div>
         </main>

@@ -4,8 +4,7 @@ import nodemailer from "nodemailer";
 // Providers, picked from the environment in this order:
 //   1. BREVO_API_KEY        → Brevo HTTPS API (works on hosts that block SMTP ports)
 //   2. SMTP_HOST            → any SMTP relay (Brevo SMTP, Amazon SES, Zoho, Mailjet, ...)
-//   3. MAILJET_API_KEY/_SECRET_KEY → Mailjet SMTP (kept for existing setups)
-//   4. EMAIL_USER/EMAIL_PASS → Gmail with an app password
+//   3. EMAIL_USER/EMAIL_PASS → Gmail with an app password
 //
 // Deliverability rules applied here:
 //   - The From address must belong to a domain the provider is authorised to send for
@@ -20,7 +19,6 @@ const FREE_MAIL_DOMAINS = ["gmail.com", "googlemail.com", "yahoo.com", "yahoo.co
 const provider = () => {
     if (process.env.BREVO_API_KEY) return "brevo";
     if (process.env.SMTP_HOST) return "smtp";
-    if (process.env.MAILJET_API_KEY && process.env.MAILJET_SECRET_KEY) return "mailjet";
     if (process.env.EMAIL_USER && process.env.EMAIL_PASS) return "gmail";
     return null;
 };
@@ -37,6 +35,7 @@ let _transporter = null;
 function getTransporter() {
     if (_transporter) return _transporter;
     const p = provider();
+    const timeouts = { connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 };
     if (p === "smtp") {
         const port = Number(process.env.SMTP_PORT || 587);
         _transporter = nodemailer.createTransport({
@@ -46,15 +45,7 @@ function getTransporter() {
             auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
             pool: true,
             maxConnections: 3,
-        });
-    } else if (p === "mailjet") {
-        _transporter = nodemailer.createTransport({
-            host: "in-v3.mailjet.com",
-            port: 587,
-            secure: false,
-            auth: { user: process.env.MAILJET_API_KEY, pass: process.env.MAILJET_SECRET_KEY },
-            pool: true,
-            maxConnections: 3,
+            ...timeouts,
         });
     } else {
         _transporter = nodemailer.createTransport({
@@ -62,9 +53,17 @@ function getTransporter() {
             auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
             pool: true,
             maxConnections: 3,
+            ...timeouts,
         });
     }
     return _transporter;
+}
+
+export function closeEmailTransporter() {
+    if (_transporter) {
+        try { _transporter.close(); } catch { /* ignore */ }
+        _transporter = null;
+    }
 }
 
 /** Strip HTML tags to produce a plain-text version of the email. */

@@ -1,12 +1,16 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Link, Outlet, useNavigate, useLocation } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 import { logout } from "../redux/authSlice";
+import { resetCart } from "../redux/cartSlice";
+import { resetWishlist } from "../redux/wishlistSlice";
 import { ADMIN_PATH } from "../config/adminPath";
+import useDialog from "../hooks/useDialog";
+import { lockBodyScroll } from "../utils/scrollLock";
 import {
     HiOutlineViewGrid, HiOutlineCollection, HiOutlineUsers,
     HiOutlineLogout, HiOutlineExternalLink, HiOutlineMenu, HiOutlineX,
-    HiOutlineClipboardList, HiOutlineAdjustments, HiOutlineTag
+    HiOutlineClipboardList, HiOutlineAdjustments, HiOutlineTag, HiOutlineSpeakerphone
 } from "react-icons/hi";
 import Logo from "./brand/Logo";
 
@@ -25,6 +29,7 @@ const NAV_GROUPS = [
         items: [
             { to: `/${ADMIN_PATH}/users`, label: "Users", icon: HiOutlineUsers },
             { to: `/${ADMIN_PATH}/coupons`, label: "Coupons", icon: HiOutlineTag },
+            { to: `/${ADMIN_PATH}/popups`, label: "Pop-ups", icon: HiOutlineSpeakerphone },
         ],
     },
     {
@@ -36,6 +41,9 @@ const ALL_NAV = NAV_GROUPS.flatMap((g) => g.items);
 
 export default function AdminLayout() {
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [isDesktop, setIsDesktop] = useState(() =>
+        typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true
+    );
     const dispatch = useDispatch();
     const navigate = useNavigate();
     const { pathname } = useLocation();
@@ -43,7 +51,33 @@ export default function AdminLayout() {
     const user = useSelector((s) => s.auth.user);
     const displayName = user?.name || "Admin";
 
-    const handleLogout = () => { dispatch(logout()); navigate("/login"); };
+    const closeSidebar = useCallback(() => {
+        setSidebarOpen(false);
+        toggleRef.current?.focus();
+    }, []);
+    const mobileDrawerActive = sidebarOpen && !isDesktop;
+    const sidebarRef = useDialog(mobileDrawerActive, closeSidebar);
+
+    useEffect(() => {
+        if (typeof window === "undefined") return;
+        const mq = window.matchMedia("(min-width: 1024px)");
+        const onChange = (e) => setIsDesktop(e.matches);
+        setIsDesktop(mq.matches);
+        mq.addEventListener("change", onChange);
+        return () => mq.removeEventListener("change", onChange);
+    }, []);
+
+    useEffect(() => {
+        if (!mobileDrawerActive) return;
+        return lockBodyScroll();
+    }, [mobileDrawerActive]);
+
+    const handleLogout = () => {
+        dispatch(logout());
+        dispatch(resetCart());
+        dispatch(resetWishlist());
+        navigate("/login");
+    };
     const pageTitle = ALL_NAV.find((n) => pathname.startsWith(n.to))?.label || "Admin";
 
     // Admin screens are light-only (dense tables and forms); lift the dark theme while here and put it back on exit
@@ -55,34 +89,31 @@ export default function AdminLayout() {
     }, []);
 
     useEffect(() => { setSidebarOpen(false); }, [pathname]);
-    useEffect(() => {
-        if (!sidebarOpen) return;
-        const onKey = (e) => {
-            if (e.key === "Escape") { setSidebarOpen(false); toggleRef.current?.focus(); }
-        };
-        document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
-    }, [sidebarOpen]);
 
     return (
-        <div className="min-h-screen bg-slate-50 text-slate-900">
+        <div className="min-h-dvh bg-slate-50 text-slate-900">
             {sidebarOpen && (
-                <div className="fixed inset-0 bg-ink/60 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} aria-hidden="true" />
+                <div className="fixed inset-0 bg-ink/60 z-[55] lg:hidden" onClick={closeSidebar} aria-hidden="true" />
             )}
 
-            {/* Sidebar: always visible on desktop, a sheet on phones */}
+            {/* Sidebar: always visible on desktop, a dialog sheet on phones */}
             <aside
+                ref={sidebarRef}
                 id="admin-sidebar"
-                className={`board fixed top-0 bottom-0 left-0 z-50 w-[240px] flex flex-col border-r border-line overflow-y-auto transition-transform duration-200 lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
+                role={mobileDrawerActive ? "dialog" : undefined}
+                aria-modal={mobileDrawerActive ? "true" : undefined}
+                aria-label="Admin navigation sidebar"
+                inert={!isDesktop && !sidebarOpen}
+                className={`board fixed top-0 bottom-0 left-0 z-[60] h-dvh max-h-dvh w-[min(280px,85vw)] lg:w-[240px] flex flex-col border-r border-line overflow-y-auto overscroll-contain transition-transform duration-200 lg:translate-x-0 lg:visible ${sidebarOpen ? "translate-x-0 visible" : "-translate-x-full invisible"}`}
             >
-                <div className="h-[72px] flex items-center justify-between px-4 border-b border-line">
-                    <Link to={`/${ADMIN_PATH}/dashboard`} aria-label="Admin dashboard">
+                <div className="min-h-[72px] pt-[env(safe-area-inset-top)] flex items-center justify-between gap-2 px-4 py-2 border-b border-line shrink-0">
+                    <Link to={`/${ADMIN_PATH}/dashboard`} aria-label="Admin dashboard" className="min-w-0 overflow-hidden">
                         <Logo size="sm" />
                     </Link>
                     <button
                         type="button"
                         onClick={() => setSidebarOpen(false)}
-                        className="lg:hidden w-11 h-11 flex items-center justify-center text-white hover:bg-white/10"
+                        className="lg:hidden shrink-0 w-11 h-11 flex items-center justify-center text-white hover:bg-white/10"
                         aria-label="Close menu"
                     >
                         <HiOutlineX className="w-6 h-6" aria-hidden="true" />
@@ -117,10 +148,10 @@ export default function AdminLayout() {
                     ))}
                 </nav>
 
-                <div className="border-t border-line px-3 py-4">
+                <div className="border-t border-line px-3 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
                     {user && (
                         <div className="flex items-center gap-3 px-3 mb-2">
-                            <span className="w-9 h-9 flex items-center justify-center bg-white text-primary border border-line font-medium" aria-hidden="true">
+                            <span className="w-9 h-9 flex items-center justify-center bg-[#ffffff] text-primary border border-line font-medium" aria-hidden="true">
                                 {displayName.charAt(0).toUpperCase()}
                             </span>
                             <div className="min-w-0">
@@ -138,23 +169,23 @@ export default function AdminLayout() {
                 </div>
             </aside>
 
-            <div className="flex flex-col min-h-screen lg:pl-[240px]">
-                <header className="sticky top-0 z-30 h-[72px] flex items-center gap-3 px-4 sm:px-6 bg-white border-b border-line">
+            <div className="flex flex-col min-h-dvh lg:pl-[240px]">
+                <header className="sticky top-0 z-30 min-h-[64px] sm:min-h-[72px] pt-[env(safe-area-inset-top)] flex items-center gap-3 px-4 sm:px-6 bg-white border-b border-line">
                     <button
                         ref={toggleRef}
                         type="button"
                         onClick={() => setSidebarOpen(true)}
-                        className="lg:hidden w-11 h-11 flex items-center justify-center border border-line text-ink hover:bg-sign"
+                        className="lg:hidden shrink-0 w-11 h-11 flex items-center justify-center border border-line text-ink hover:bg-sign"
                         aria-label="Open admin menu"
                         aria-expanded={sidebarOpen}
                         aria-controls="admin-sidebar"
                     >
                         <HiOutlineMenu className="w-6 h-6" aria-hidden="true" />
                     </button>
-                    <h1 className="display text-[26px] sm:text-[32px] text-ink">{pageTitle}</h1>
+                    <h1 className="display text-[24px] sm:text-[32px] text-ink truncate">{pageTitle}</h1>
                 </header>
 
-                <main id="main-content" className="flex-1 p-4 sm:p-8 lg:p-10">
+                <main id="main-content" className="flex-1 p-4 sm:p-6 lg:p-10 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
                     <Outlet />
                 </main>
             </div>

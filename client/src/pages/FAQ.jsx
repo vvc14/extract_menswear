@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { HiOutlinePlus } from "react-icons/hi";
 import PageHero from "../components/PageHero";
-import usePageTitle from "../hooks/usePageTitle";
+import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
 
 // Answers match how the store actually works (per-piece delivery charge, Razorpay only,
 // 7-day window enforced on the Orders page). Update here if a policy changes.
@@ -10,29 +10,28 @@ const FAQS = [
         id: "orders",
         category: "Orders & delivery",
         items: [
-            { q: "How much is delivery?", a: <>Each piece has its own delivery charge, set by the shop. You see it on the product page and the bag adds it up before you pay. Details on the <Link to="/shipping">shipping page</Link>.</> },
+            { q: "How much is delivery?", plain: "Each piece has its own delivery charge, set by the shop. You see it on the product page and the bag adds it up before you pay.", a: <>Each piece has its own delivery charge, set by the shop. You see it on the product page and the bag adds it up before you pay. Details on the <Link to="/shipping">shipping page</Link>.</> },
             { q: "How long does delivery take?", a: "It depends on your pin code and the courier. When your order ships you get an email with the courier name and tracking number, so you can follow it the whole way." },
-            { q: "How do I track my order?", a: <>Open <Link to="/orders">My orders</Link>. Once it ships, the courier and tracking number appear there and in the shipping email.</> },
-            { q: "Can I change or cancel my order?", a: "You can cancel from My orders while it says Paid, and the full amount is refunded. To change a size or address, call the shop straight away. Once it has shipped it cannot be changed." },
+            { q: "How do I track my order?", plain: "Open My orders. Once it ships, the courier and tracking number appear there and in the shipping email.", a: <>Open <Link to="/orders">My orders</Link>. Once it ships, the courier and tracking number appear there and in the shipping email.</> },
+            { q: "Can I change or cancel my order?", a: "You can cancel from My orders while it says Paid, and the full amount is refunded. To change a size or address, write to us straight away. Once it has shipped it cannot be changed." },
             { q: "Do you ship outside India?", a: "Not yet. Checkout takes Indian addresses with a 6-digit pin code." },
         ],
     },
     {
         id: "returns",
-        category: "Returns & exchanges",
+        category: "Returns",
         items: [
-            { q: "What is your return policy?", a: <>7 days from delivery. Pieces must be unworn, unwashed and still tagged. Full details on the <Link to="/returns">returns page</Link>.</> },
+            { q: "What is your return policy?", plain: "7 days from delivery. Pieces must be unworn, unwashed and still tagged.", a: <>7 days from delivery. Pieces must be unworn, unwashed and still tagged. Full details on the <Link to="/returns">returns page</Link>.</> },
             { q: "How do I start a return?", a: "In My orders, find the delivered order and press Request return. Give a reason and we arrange a pickup from your door." },
             { q: "How long does a refund take?", a: "Once the piece is back at the shop and checked, the refund is sent within 5 to 7 working days, to the UPI, card or wallet you paid with." },
-            { q: "Can I swap for a different size?", a: "Yes. Press Request exchange on the delivered order and pick the size you need from what is in stock." },
         ],
     },
     {
         id: "sizing",
         category: "Sizing & fit",
         items: [
-            { q: "How do I find my size?", a: <>Use the <Link to="/size-guide">size guide</Link>. It has shirt and trouser charts in inches and how to measure yourself.</> },
-            { q: "What if it doesn't fit?", a: "Ask for a size exchange from My orders within 7 days of delivery." },
+            { q: "How do I find my size?", plain: "Use the size guide. It has shirt and trouser charts in inches and how to measure yourself.", a: <>Use the <Link to="/size-guide">size guide</Link>. It has shirt and trouser charts in inches and how to measure yourself.</> },
+            { q: "What if it doesn't fit?", a: "Request a return from My orders within 7 days of delivery, then order the size you need." },
             { q: "Do your sizes run true?", a: "They follow standard Indian sizing. Between two sizes? Go one up for a relaxed fit, one down for a slim fit." },
         ],
     },
@@ -60,12 +59,34 @@ const FAQS = [
 let counter = 0;
 const NUMBERED = FAQS.map((cat) => ({ ...cat, items: cat.items.map((item) => ({ ...item, n: ++counter })) }));
 
+const FAQ_LD = [
+    breadcrumbLd([{ name: "Home", path: "/" }, { name: "FAQ", path: "/faq" }]),
+    {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: FAQS.flatMap((cat) =>
+            cat.items.map((item) => ({
+                "@type": "Question",
+                name: item.q,
+                acceptedAnswer: {
+                    "@type": "Answer",
+                    text: item.plain || (typeof item.a === "string" ? item.a : ""),
+                },
+            })),
+        ),
+    },
+];
+
 export default function FAQ() {
-    usePageTitle("Questions");
+    usePageTitle("Questions & FAQ", {
+        canonical: "/faq",
+        description: "Frequently asked questions about EXTRACT Premium Wear orders, delivery across India, 7-day returns, shirt & trouser sizing, fabrics, and Razorpay payments.",
+        jsonLd: FAQ_LD,
+    });
     return (
         <main id="main-content">
             <PageHero title="Questions, answered" crumb="FAQ" kicker="Asked at the counter">
-                Orders, delivery, returns, sizing and payments. If yours is not here, call the shop.
+                Orders, delivery, returns, sizing and payments. If yours is not here, write to us.
             </PageHero>
 
             <div className="page-wrap py-14 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14">
@@ -90,12 +111,12 @@ export default function FAQ() {
                                 {cat.items.map((item) => {
                                     return (
                                         <details key={item.q} className="group border-b border-line">
-                                            <summary className="list-none [&::-webkit-details-marker]:hidden flex items-center gap-4 min-h-[60px] py-3 px-1 sm:px-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900 group-open:bg-sign group-open:text-ink">
-                                                <span className="w-10 shrink-0 text-[14px] font-medium tabular-nums text-slate-500 dark:text-slate-400 group-open:text-ink">Q{String(item.n).padStart(2, "0")}</span>
-                                                <span className="flex-1 text-[16px] sm:text-[17px] font-bold text-slate-900 dark:text-white group-open:text-ink">{item.q}</span>
-                                                <HiOutlinePlus className="w-5 h-5 shrink-0 text-slate-500 dark:text-slate-400 group-open:text-ink group-open:rotate-45 transition-transform" aria-hidden="true" />
+                                            <summary className="list-none [&::-webkit-details-marker]:hidden flex items-center gap-4 min-h-[60px] py-3 px-1 sm:px-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900 group-open:bg-sign dark:group-open:hover:bg-sign group-open:text-ink">
+                                                <span className="w-10 shrink-0 text-[14px] font-medium tabular-nums text-slate-500 dark:text-slate-400 group-open:text-ink dark:group-open:text-ink">Q{String(item.n).padStart(2, "0")}</span>
+                                                <span className="flex-1 text-[16px] sm:text-[17px] font-bold text-slate-900 dark:text-white group-open:text-ink dark:group-open:text-ink">{item.q}</span>
+                                                <HiOutlinePlus className="w-5 h-5 shrink-0 text-slate-500 dark:text-slate-400 group-open:text-ink dark:group-open:text-ink group-open:rotate-45 transition-transform" aria-hidden="true" />
                                             </summary>
-                                            <div className="pl-[3.5rem] sm:pl-[4.25rem] pr-3 pt-3 pb-6 text-[15px] sm:text-[16px] leading-relaxed text-slate-700 dark:text-slate-300 [&_a]:font-bold [&_a]:text-primary dark:[&_a]:text-sign [&_a]:underline [&_a]:underline-offset-4">
+                                            <div className="pl-2 sm:pl-[4.25rem] pr-2 sm:pr-3 pt-3 pb-6 text-[15px] sm:text-[16px] leading-relaxed text-slate-700 dark:text-slate-300 [&_a]:font-bold [&_a]:text-primary dark:[&_a]:text-sign [&_a]:underline [&_a]:underline-offset-4">
                                                 {item.a}
                                             </div>
                                         </details>
@@ -108,11 +129,10 @@ export default function FAQ() {
                     <div className="board border border-line p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                         <div>
                             <p className="display text-[26px] sm:text-[32px] sign-type">Still stuck?</p>
-                            <p className="mt-2 text-[16px] text-white/90">Call the counter, or write and we reply within one working day.</p>
+                            <p className="mt-2 text-[16px] text-white/90">Write to us and we reply within one working day.</p>
                         </div>
                         <div className="flex flex-wrap gap-3">
-                            <a href="tel:+918184836764" className="btn-buy">Call 81848 36764</a>
-                            <Link to="/contact" className="inline-flex items-center min-h-[44px] px-5 font-medium text-white border border-white hover:bg-white hover:text-primary">Write to us</Link>
+                            <Link to="/contact" className="btn-buy">Write to us</Link>
                         </div>
                     </div>
                 </div>

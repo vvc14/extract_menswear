@@ -21,4 +21,6 @@ const wishlistSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
+wishlistSchema.index({ "items.productId": 1 });
+
 export default mongoose.model("Wishlist", wishlistSchema);

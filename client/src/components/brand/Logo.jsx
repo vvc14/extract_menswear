@@ -21,13 +21,18 @@ export function Eagle({ className = "", title }) {
  */
 export default function Logo({ size = "md", className = "" }) {
     const s = {
-        sm: { eagle: "h-7 min-[380px]:h-8 w-auto", word: "text-[19px] min-[380px]:text-[22px]", tag: "text-[7.5px] min-[380px]:text-[8.5px]" },
-        md: { eagle: "h-10 w-auto", word: "text-[27px]", tag: "text-[10px]" },
-        lg: { eagle: "h-16 w-auto", word: "text-[44px]", tag: "text-[15px]" },
+        sm: {
+            gap: "gap-1.5 min-[380px]:gap-2",
+            eagle: "h-5 min-[360px]:h-6 min-[400px]:h-7 w-auto",
+            word: "text-[14px] min-[360px]:text-[16px] min-[400px]:text-[20px] !tracking-[0.2em] min-[400px]:!tracking-[0.28em] !mr-[-0.2em] min-[400px]:!mr-[-0.28em]",
+            tag: "text-[6px] min-[360px]:text-[7px] min-[400px]:text-[8px] !tracking-[0.2em] min-[400px]:!tracking-[0.26em]",
+        },
+        md: { gap: "gap-3", eagle: "h-10 w-auto", word: "text-[27px]", tag: "text-[10px]" },
+        lg: { gap: "gap-3", eagle: "h-16 w-auto", word: "text-[44px]", tag: "text-[15px]" },
     }[size];
 
     return (
-        <span className={`inline-flex items-center gap-3 ${className}`}>
+        <span className={`inline-flex items-center ${s.gap} ${className}`}>
             <Eagle className={`${s.eagle} text-white shrink-0`} />
             <span className="flex flex-col leading-none">
                 <span className={`logo-word ${s.word}`}>EXTRACT</span>{" "}

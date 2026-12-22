@@ -1,4 +1,3 @@
-import Admin from "../models/Admin.js";
 import User from "../models/User.js";
 import { verifySessionToken } from "../utils/tokens.js";
 
@@ -18,25 +17,11 @@ const resolvePrincipal = async (token) => {
     } catch {
         return null;
     }
-    if (!decoded?.id || !["user", "admin"].includes(decoded.type)) return null;
-
-    if (decoded.type === "admin" && decoded.kind === "admin") {
-        const admin = await Admin.findById(decoded.id).select("username role tokenVersion").lean();
-        if (!admin || admin.role !== "admin" || (admin.tokenVersion || 0) !== (decoded.tv || 0)) return null;
-        return { id: String(admin._id), username: admin.username, role: "admin", type: "admin", kind: "admin" };
-    }
+    if (!decoded?.id || decoded.type !== "user") return null;
 
     const user = await User.findById(decoded.id).select("name email role tokenVersion").lean();
     if (!user || (user.tokenVersion || 0) !== (decoded.tv || 0)) return null;
-    if (decoded.type === "admin" && user.role !== "admin") return null;
-    return {
-        id: String(user._id),
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        type: decoded.type,
-        kind: "user",
-    };
+    return { id: String(user._id), email: user.email, name: user.name, role: user.role };
 };
 
 // Admin-only routes. Requires a valid session whose CURRENT role is admin.
@@ -81,13 +66,6 @@ export const optionalAuth = async (req, res, next) => {
     } catch (err) {
         next(err);
     }
-};
-
-export const requireRole = (...roles) => (req, res, next) => {
-    if (!req.admin || !roles.includes(req.admin.role)) {
-        return res.status(403).json({ message: "Access denied" });
-    }
-    next();
 };
 
 export default authMiddleware;

@@ -10,7 +10,7 @@ services:
     buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /api/health
-    autoDeployTrigger: commit
+    autoDeployTrigger: checksPass # deploy only after the GitHub Actions checks (.github/workflows/ci.yml) pass
     envVars:
       - key: NODE_ENV
         value: production

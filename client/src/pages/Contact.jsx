@@ -1,18 +1,23 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { HiOutlineMail, HiOutlineClock, HiOutlinePhone, HiOutlineLocationMarker, HiOutlineCheck } from "react-icons/hi";
-import API from "../services/api";
+import { HiOutlineMail, HiOutlineClock, HiOutlinePhone, HiOutlineCheck } from "react-icons/hi";
+import API, { apiErrorMessage } from "../services/api";
 import { Eagle } from "../components/brand/Logo";
-import usePageTitle from "../hooks/usePageTitle";
+import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
 
-const PHONES = ["8184836764", "7337526629"];
-const MAP_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("Extract Men's Wear, NTR Road, Suraram Colony, Hyderabad")}`;
+const CONTACT_LD = breadcrumbLd([{ name: "Home", path: "/" }, { name: "Contact", path: "/contact" }]);
+
+const PHONES = ["6303087021", "7842244095"];
 
 const inputCls =
     "w-full px-4 py-3.5 border border-line  text-[16px] text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 bg-white dark:bg-slate-900 outline-none focus:border-primary dark:focus:border-sign   transition-shadow";
 
 export default function Contact() {
-    usePageTitle("Contact");
+    usePageTitle("Contact", {
+        canonical: "/contact",
+        description: "Contact EXTRACT Premium Wear in Hyderabad for order help, returns, sizing questions, or wholesale menswear enquiries.",
+        jsonLd: CONTACT_LD,
+    });
     const [formData, setFormData] = useState({ name: "", email: "", message: "" });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
@@ -24,18 +29,31 @@ export default function Contact() {
         e.preventDefault();
         setError("");
 
-        if (!emailPattern.test(formData.email)) {
+        const payload = {
+            name: formData.name.trim(),
+            email: formData.email.trim(),
+            message: formData.message.trim(),
+        };
+        if (!payload.name) {
+            setError("Please enter your name.");
+            return;
+        }
+        if (!emailPattern.test(payload.email)) {
             setError("That email address does not look right. Check it and try again.");
+            return;
+        }
+        if (!payload.message) {
+            setError("Please write a short message before sending.");
             return;
         }
 
         setLoading(true);
         try {
-            await API.post("/contact", formData);
+            await API.post("/contact", payload);
             setSuccess(true);
             setFormData({ name: "", email: "", message: "" });
         } catch (err) {
-            setError(err.response?.data?.message || "Your message did not send. Try again, or call the shop instead.");
+            setError(apiErrorMessage(err, "Your message did not send. Please try again."));
         } finally {
             setLoading(false);
         }
@@ -52,36 +70,36 @@ export default function Contact() {
                         <span aria-current="page" className="text-white">Contact</span>
                     </nav>
                     <h1 className="display text-[48px] sm:text-[84px]">
-                        <span className="text-white">Call. </span>
-                        <span className="sign-type">Write. </span>
-                        <span className="text-white">Walk in.</span>
+                        <span className="text-white">Write </span>
+                        <span className="sign-type">to us.</span>
                     </h1>
                     <p className="mt-6 max-w-xl text-[17px] sm:text-[19px] text-white/90">
-                        A size question, an order that has not arrived, a bulk enquiry: the fastest answer is a phone call to the shop.
+                        A size question, an order that has not arrived, a return: send it here and we reply within one working day. The phone numbers are for wholesale orders only.
                     </p>
                 </div>
             </section>
 
-            <section className="bg-slate-50 dark:bg-[#121212]">
+            <section className="bg-slate-50 dark:bg-[var(--page-alt)]">
                 <div className="page-wrap py-14 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14">
 
                     {/* The shop's visiting card: everything needed to reach the counter */}
                     <div className="lg:col-span-5">
                         <h2 className="sr-only">Shop details</h2>
-                        <div className="bolted board border border-line px-5 pt-9 pb-6 sm:px-8">
-                            <div className="flex items-center gap-3 pb-5 border-b border-white/25">
-                                <Eagle className="w-14 h-auto text-white shrink-0" />
-                                <div className="leading-none">
-                                    <p className="logo-word text-[34px]">EXTRACT</p>
-                                    <p className="logo-tag text-[10.5px]">PREMIUM WEAR</p>
+                        <div className="bolted board @container border border-line px-4 pt-8 pb-6 sm:px-7 sm:pt-9">
+                            <div className="flex items-center gap-2.5 sm:gap-3 pb-5 border-b border-white/25 min-w-0">
+                                <Eagle className="w-10 min-[360px]:w-12 xl:w-14 h-auto text-white shrink-0" />
+                                <div className="leading-none min-w-0">
+                                    <p className="logo-word text-[clamp(18px,7.2cqi,32px)] !tracking-[0.22em] !mr-[-0.22em] xl:!tracking-[0.3em] xl:!mr-[-0.3em] whitespace-nowrap">EXTRACT</p>
+                                    <p className="logo-tag text-[9px] sm:text-[10px]">PREMIUM WEAR</p>
                                 </div>
                             </div>
 
-                            <ul className="mt-5 flex flex-col gap-3">
+                            <p className="mt-5 text-[14px] font-medium uppercase tracking-[0.08em] text-sign">Wholesale enquiries</p>
+                            <ul className="mt-3 flex flex-col gap-3">
                                 {PHONES.map((p) => (
                                     <li key={p}>
-                                        <a href={`tel:+91${p}`} className="flex items-center gap-3 min-h-[56px] px-4 bg-sign text-ink border border-line text-[24px] sm:text-[28px] font-medium tabular-nums transition-transform" >
-                                            <HiOutlinePhone className="w-6 h-6 shrink-0" aria-hidden="true" />
+                                        <a href={`tel:+91${p}`} className="flex items-center gap-3 min-h-[56px] px-4 bg-sign text-ink border border-line text-[20px] min-[360px]:text-[24px] sm:text-[28px] whitespace-nowrap font-medium tabular-nums transition-transform" >
+                                            <HiOutlinePhone className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" aria-hidden="true" />
                                             {p.slice(0, 5)} {p.slice(5)}
                                         </a>
                                     </li>
@@ -92,17 +110,6 @@ export default function Contact() {
                                 <div className="flex gap-3">
                                     <dt><HiOutlineClock className="w-5 h-5 text-sign mt-0.5" aria-hidden="true" /><span className="sr-only">Shop hours</span></dt>
                                     <dd className="text-[16px] font-bold">Monday to Saturday, 9 AM to 7 PM</dd>
-                                </div>
-                                <div className="flex gap-3">
-                                    <dt><HiOutlineLocationMarker className="w-5 h-5 text-sign mt-0.5" aria-hidden="true" /><span className="sr-only">Address</span></dt>
-                                    <dd>
-                                        <address className="not-italic text-[16px] leading-relaxed">
-                                            H.No. 5-360, NTR Road<br />2nd Om Jend, Suraram Colony<br />Hyderabad 500055
-                                        </address>
-                                        <a href={MAP_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-[15px] font-bold text-sign underline underline-offset-4 hover:no-underline">
-                                            Directions in Google Maps<span className="sr-only"> (opens in a new tab)</span>
-                                        </a>
-                                    </dd>
                                 </div>
                                 <div className="flex gap-3">
                                     <dt><HiOutlineMail className="w-5 h-5 text-sign mt-0.5" aria-hidden="true" /><span className="sr-only">Email</span></dt>
@@ -136,20 +143,20 @@ export default function Contact() {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                                     <div>
                                         <label className="block text-[14px] font-bold text-slate-800 dark:text-slate-200 mb-2" htmlFor="name">Your name</label>
-                                        <input id="name" type="text" placeholder="Your name" required autoComplete="name"
+                                        <input id="name" type="text" placeholder="Your name" required maxLength={100} autoComplete="name"
                                             value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                                             className={inputCls} />
                                     </div>
                                     <div>
                                         <label className="block text-[14px] font-bold text-slate-800 dark:text-slate-200 mb-2" htmlFor="email">Email</label>
-                                        <input id="email" type="email" placeholder="email@example.com" required autoComplete="email"
+                                        <input id="email" type="email" placeholder="email@example.com" required maxLength={200} autoComplete="email"
                                             value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                                             className={inputCls} />
                                     </div>
                                 </div>
                                 <div>
                                     <label className="block text-[14px] font-bold text-slate-800 dark:text-slate-200 mb-2" htmlFor="message">Message</label>
-                                    <textarea id="message" rows={6} placeholder="Order number, size question, bulk enquiry..." required
+                                    <textarea id="message" rows={6} placeholder="Order number, size question, bulk enquiry..." required maxLength={5000}
                                         value={formData.message} onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                                         className={`${inputCls} resize-y`} />
                                 </div>

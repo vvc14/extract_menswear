@@ -3,24 +3,30 @@ import PageHero from "../components/PageHero";
 import HangTag from "../components/brand/HangTag";
 import { Eagle } from "../components/brand/Logo";
 import useShopStock, { deliveryLine } from "../hooks/useShopStock";
-import usePageTitle from "../hooks/usePageTitle";
+import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
+
+const SHIPPING_LD = breadcrumbLd([{ name: "Home", path: "/" }, { name: "Shipping", path: "/shipping" }]);
 
 // The order states a customer actually sees on their Orders page (server/models/Order.js).
 const JOURNEY = [
     { stamp: "Paid", what: "Your order is confirmed and the invoice is emailed. Until it ships you can cancel from your Orders page for a full refund." },
     { stamp: "Shipped", what: "We pack it at the shop and hand it to the courier. You get an email with the courier name and tracking number, also shown on your Orders page." },
-    { stamp: "Delivered", what: "Marked delivered on your Orders page. From this day you have 7 days to ask for a return or a size exchange." },
+    { stamp: "Delivered", what: "Marked delivered on your Orders page. From this day you have 7 days to ask for a return." },
 ];
 
 export default function ShippingInfo() {
-    usePageTitle("Shipping");
+    usePageTitle("Shipping & Delivery", {
+        canonical: "/shipping",
+        description: "Shipping rates, order dispatch tracking, and pan-India parcel delivery from EXTRACT Premium Wear in Hyderabad.",
+        jsonLd: SHIPPING_LD,
+    });
     const stock = useShopStock();
     const delivery = deliveryLine(stock.products);
 
     return (
         <main id="main-content">
-            <PageHero title="Shipping" kicker="Parcels from NTR Road">
-                From our counter in Suraram Colony to any Indian pin code our couriers reach.
+            <PageHero title="Shipping" kicker="Parcels from Hyderabad">
+                From our counter in Hyderabad to any Indian pin code our couriers reach.
             </PageHero>
 
             <div className="page-wrap py-14 sm:py-20 flex flex-col gap-20">
@@ -55,7 +61,7 @@ export default function ShippingInfo() {
                                     <dt className="text-[14px] font-medium uppercase tracking-[0.1em] text-[#474747]">From</dt>
                                     <dd className="mt-1 text-[15px] leading-relaxed font-semibold">
                                         <span className="block font-medium text-[17px]">EXTRACT Premium Wear</span>
-                                        H.No. 5-360, NTR Road<br />Suraram Colony, Hyderabad 500055
+                                        Hyderabad
                                     </dd>
                                 </div>
                                 <div className="p-5">
@@ -66,9 +72,9 @@ export default function ShippingInfo() {
                                     </dd>
                                 </div>
                             </dl>
-                            <div className="flex items-center justify-between gap-4 border-t-[3px] border-line px-5 py-4 bg-sign">
-                                <span className="text-[14px] font-medium uppercase" >Delivery</span>
-                                <span className="text-[22px] font-medium tabular-nums" >
+                            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4 border-t-[3px] border-line px-4 sm:px-5 py-4 bg-sign">
+                                <span className="text-[14px] font-medium uppercase">Delivery</span>
+                                <span className="text-[18px] sm:text-[22px] font-medium tabular-nums">
                                     {stock.status === "loading" ? "..." : delivery?.free ? "₹0" : "Shown per piece"}
                                 </span>
                             </div>
@@ -80,12 +86,13 @@ export default function ShippingInfo() {
                 <section aria-labelledby="journey-heading">
                     <p className="section-label">After you pay</p>
                     <h2 id="journey-heading" className="display text-[40px] sm:text-[56px] text-slate-900 dark:text-white max-w-3xl">Three stamps on every order</h2>
-                    <div className="mt-12">
+                    <div className="mt-10 md:mt-12">
+                        <p className="md:hidden text-[12px] font-medium text-slate-500 dark:text-slate-400 mb-3">Swipe through stages →</p>
                         <div className="rail-rod" aria-hidden="true" />
                         {/* phones: the tags scroll along the rail instead of stacking off nothing */}
-                        <ol tabIndex={0} aria-labelledby="journey-heading" className="-mt-[7px] flex gap-5 overflow-x-auto snap-x snap-mandatory pb-6 pl-2 pr-6 md:grid md:grid-cols-3 md:gap-x-6 md:overflow-visible md:px-8">
+                        <ol tabIndex={0} aria-labelledby="journey-heading" className="-mt-[7px] flex gap-4 sm:gap-5 overflow-x-auto snap-x snap-mandatory pb-6 pl-2 pr-6 md:grid md:grid-cols-3 md:gap-x-6 md:overflow-visible md:px-8">
                             {JOURNEY.map((s, i) => (
-                                <li key={s.stamp} className={`hang-settle w-[min(300px,80vw)] shrink-0 snap-start md:w-full md:max-w-[400px] md:mx-auto ${i === 1 ? "md:[--drop:84px]" : ""}`} style={{ animationDelay: `${i * 0.12}s` }}>
+                                <li key={s.stamp} className={`hang-settle w-[min(270px,78vw)] shrink-0 snap-start md:w-full md:max-w-[400px] md:mx-auto ${i === 1 ? "md:[--drop:84px]" : ""}`} style={{ animationDelay: `${i * 0.12}s` }}>
                                     <HangTag tone={["white", "yellow", "blue"][i]} className="swing" tagClassName="@container" style={{ "--string": "var(--drop, 40px)" }}>
                                         <p className={`text-[14px] font-medium tabular-nums ${i === 2 ? "text-white/85" : "text-ink/75"}`}>Stage {i + 1}</p>
                                         <h3 className="display text-[min(34px,13cqi)] mt-1">{s.stamp}</h3>
@@ -115,7 +122,7 @@ export default function ShippingInfo() {
                         </div>
                         <div>
                             <dt className="text-[18px] font-medium text-slate-900 dark:text-white">Parcel running late?</dt>
-                            <dd className="mt-2 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400">Call the shop on <a href="tel:+918184836764" className="font-bold text-primary dark:text-sign underline underline-offset-4 whitespace-nowrap">81848 36764</a> with your invoice number and we will chase the courier.</dd>
+                            <dd className="mt-2 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400"><Link to="/contact" className="font-bold text-primary dark:text-sign underline underline-offset-4">Write to us</Link> with your invoice number and we will chase the courier.</dd>
                         </div>
                     </dl>
                 </section>

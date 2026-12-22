@@ -1,6 +1,6 @@
 // Mirrors server/utils/inventory.js: products with sizeStock track each size separately,
 // legacy products share one `stock` across all sizes.
-export const hasPerSizeStock = (product) => Array.isArray(product?.sizeStock) && product.sizeStock.length > 0;
+const hasPerSizeStock = (product) => Array.isArray(product?.sizeStock) && product.sizeStock.length > 0;
 
 export const stockForSize = (product, size) => {
     if (!product) return 0;

@@ -1,10 +1,14 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { HiChevronDown, HiCheck } from "react-icons/hi";
-import { PRICE_BANDS } from "../utils/priceBands";
+import { formatPriceLabel, formatPriceParam, inr, parsePriceParam } from "../utils/priceBands";
 import { swatchFor, isDarkSwatch } from "../utils/colors";
+import RangeSlider from "./RangeSlider";
 
 function FilterSection({ title, count = 0, defaultOpen = false, children }) {
     const [open, setOpen] = useState(defaultOpen || count > 0);
+    useEffect(() => {
+        if (count > 0) setOpen(true);
+    }, [count]);
 
     return (
         <div className="border-b border-line last:border-0">
@@ -52,6 +56,236 @@ const withSelected = (options = [], selected = []) => {
 };
 
 /**
+ * Baymard-aligned hybrid menswear price control:
+ * 1. Avara UI dual-thumb RangeSlider with price distribution histogram bounded to live catalog min–max
+ * 2. Synced Min / Max ₹ numeric inputs for exact mobile/desktop budgets
+ * 3. Auto-computed dynamic quick-pick slabs spanning the real price spread with live counts
+ */
+function PriceFilterControl({ priceParam, priceRange, priceSlabs = [], priceHistogram = [], facetsLoaded = false, onChangePrice }) {
+    const parsed = useMemo(() => parsePriceParam(priceParam), [priceParam]);
+    const sliderMin = priceRange?.floor ?? 0;
+    const sliderMax = priceRange?.ceil ?? 0;
+    const step = priceRange?.step || 50;
+    const hasSpread = Boolean(priceRange && sliderMax > sliderMin);
+
+    const committedPair = useMemo(() => {
+        if (!hasSpread) return [0, 0];
+        if (!parsed) return [sliderMin, sliderMax];
+        const lo = Math.max(sliderMin, Math.min(sliderMax, parsed.min));
+        const hi = parsed.max == null ? sliderMax : Math.max(lo, Math.min(sliderMax, parsed.max));
+        return [lo, hi];
+    }, [hasSpread, parsed, sliderMin, sliderMax]);
+
+    // Show actual active filter values in Min/Max boxes even when another filter temporarily shifts priceRange
+    const displayPair = useMemo(() => {
+        if (!parsed) return committedPair;
+        return [parsed.min, parsed.max ?? sliderMax];
+    }, [parsed, committedPair, sliderMax]);
+
+    const [draft, setDraft] = useState(committedPair);
+    const [minText, setMinText] = useState(String(displayPair[0]));
+    const [maxText, setMaxText] = useState(String(displayPair[1]));
+    const [editingField, setEditingField] = useState(null);
+
+    useEffect(() => {
+        setDraft(committedPair);
+    }, [committedPair]);
+
+    useEffect(() => {
+        if (editingField === null) {
+            setMinText(String(displayPair[0]));
+            setMaxText(String(displayPair[1]));
+        }
+    }, [displayPair, editingField]);
+
+    const marks = useMemo(() => {
+        if (!hasSpread) return [];
+        const mid = Math.round(((sliderMin + sliderMax) / 2) / step) * step;
+        return mid > sliderMin && mid < sliderMax ? [sliderMin, mid, sliderMax] : [sliderMin, sliderMax];
+    }, [hasSpread, sliderMin, sliderMax, step]);
+
+    const displayVal = (field, raw) => {
+        if (editingField === field) return raw;
+        const num = parseInt(raw, 10);
+        return Number.isFinite(num) ? num.toLocaleString("en-IN") : raw;
+    };
+
+    const commitRange = (lo, hi) => {
+        if (!hasSpread) return;
+        const cleanLo = Math.max(sliderMin, Math.min(sliderMax, Math.round(lo)));
+        const cleanHi = Math.max(cleanLo, Math.min(sliderMax, Math.round(hi)));
+        if (cleanLo <= sliderMin && cleanHi >= sliderMax) {
+            if (priceParam) onChangePrice("");
+            return;
+        }
+        const nextParam = formatPriceParam(cleanLo, cleanHi);
+        if (nextParam !== priceParam) onChangePrice(nextParam);
+    };
+
+    const handleInputCommit = (field) => {
+        setEditingField(null);
+        const parsedLo = minText.trim() === "" ? sliderMin : parseInt(minText, 10);
+        const parsedHi = maxText.trim() === "" ? sliderMax : parseInt(maxText, 10);
+        let lo = Number.isFinite(parsedLo) ? Math.max(sliderMin, Math.min(sliderMax, parsedLo)) : committedPair[0];
+        let hi = Number.isFinite(parsedHi) ? Math.max(sliderMin, Math.min(sliderMax, parsedHi)) : committedPair[1];
+        // Honor whichever bound the shopper just edited if they crossed the other end
+        if (lo > hi) {
+            if (field === "max") lo = hi;
+            else hi = lo;
+        }
+        setDraft([lo, hi]);
+        setMinText(String(lo));
+        setMaxText(String(hi));
+        commitRange(lo, hi);
+    };
+
+    const handleInputKeyDown = (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            e.currentTarget.blur();
+        }
+    };
+
+    const slabs = useMemo(
+        () =>
+            (Array.isArray(priceSlabs) ? priceSlabs : []).map((s) => ({
+                ...s,
+                label: formatPriceLabel(s.isFirst && s.min === 0 ? 0 : s.min, s.max),
+            })),
+        [priceSlabs],
+    );
+
+    if (!hasSpread && slabs.length === 0) {
+        return (
+            <div className="flex flex-col gap-2">
+                <p className="text-[13px] text-slate-500 dark:text-slate-400">
+                    {facetsLoaded ? "No prices in current selection." : "Checking prices..."}
+                </p>
+                {priceParam && (
+                    <button
+                        type="button"
+                        onClick={() => onChangePrice("")}
+                        className="self-start min-h-[36px] text-[13px] font-semibold text-primary dark:text-sign underline underline-offset-4 hover:no-underline cursor-pointer"
+                    >
+                        Reset price
+                    </button>
+                )}
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex flex-col gap-3.5">
+            {hasSpread && (
+                <div className="space-y-3">
+                    <RangeSlider
+                        min={sliderMin}
+                        max={sliderMax}
+                        step={step}
+                        value={draft}
+                        format={inr}
+                        label="Price"
+                        marks={marks}
+                        histogram={priceHistogram}
+                        onValueChange={([lo, hi]) => {
+                            setEditingField(null);
+                            setDraft([lo, hi]);
+                            setMinText(String(lo));
+                            setMaxText(String(hi));
+                        }}
+                        onValueCommit={([lo, hi]) => commitRange(lo, hi)}
+                    />
+
+                    {/* Avara-style Minimum / Maximum editable cards */}
+                    <div className="grid grid-cols-2 gap-2">
+                        <label className="block cursor-text rounded-[12px] border border-line bg-[#f7f5f0]/80 dark:bg-[#24221e] px-3 py-2 transition-colors focus-within:border-[#1c1a17] dark:focus-within:border-[#ece8e1]">
+                            <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">Minimum</span>
+                            <span className="mt-0.5 flex items-baseline gap-0.5 text-[15px] font-bold tabular-nums text-slate-900 dark:text-white">
+                                <span aria-hidden="true">₹</span>
+                                <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={displayVal("min", minText)}
+                                    onFocus={(e) => {
+                                        const el = e.currentTarget;
+                                        setEditingField("min");
+                                        requestAnimationFrame(() => el.select());
+                                    }}
+                                    onChange={(e) => setMinText(e.target.value.replace(/\D/g, ""))}
+                                    onBlur={() => handleInputCommit("min")}
+                                    onKeyDown={handleInputKeyDown}
+                                    aria-label="Minimum price"
+                                    className="w-full min-w-0 bg-transparent text-[15px] font-bold tabular-nums text-slate-900 dark:text-white outline-none"
+                                />
+                            </span>
+                        </label>
+                        <label className="block cursor-text rounded-[12px] border border-line bg-[#f7f5f0]/80 dark:bg-[#24221e] px-3 py-2 transition-colors focus-within:border-[#1c1a17] dark:focus-within:border-[#ece8e1]">
+                            <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">Maximum</span>
+                            <span className="mt-0.5 flex items-baseline gap-0.5 text-[15px] font-bold tabular-nums text-slate-900 dark:text-white">
+                                <span aria-hidden="true">₹</span>
+                                <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={displayVal("max", maxText)}
+                                    onFocus={(e) => {
+                                        const el = e.currentTarget;
+                                        setEditingField("max");
+                                        requestAnimationFrame(() => el.select());
+                                    }}
+                                    onChange={(e) => setMaxText(e.target.value.replace(/\D/g, ""))}
+                                    onBlur={() => handleInputCommit("max")}
+                                    onKeyDown={handleInputKeyDown}
+                                    aria-label="Maximum price"
+                                    className="w-full min-w-0 bg-transparent text-[15px] font-bold tabular-nums text-slate-900 dark:text-white outline-none"
+                                />
+                            </span>
+                        </label>
+                    </div>
+                </div>
+            )}
+
+            {/* Dynamic quick-pick slabs calculated between the rack's real min & max prices */}
+            {slabs.length > 0 && (
+                <div className="flex flex-col gap-2">
+                    {slabs.map((slab) => {
+                        const active = Boolean(
+                            parsed &&
+                            parsed.min === slab.min &&
+                            (parsed.max === slab.max || (slab.isLast && parsed.max == null)),
+                        );
+                        const empty = slab.count === 0;
+                        return (
+                            <button
+                                key={slab.id}
+                                data-price-slab={slab.id}
+                                onClick={() => onChangePrice(active ? "" : slab.id)}
+                                type="button"
+                                aria-pressed={active}
+                                disabled={!active && empty}
+                                className={`w-full flex items-center text-left px-3.5 min-h-[42px] text-[13.5px] font-bold ${chip(active, empty)}`}
+                            >
+                                <span className="truncate">{slab.label}</span>
+                                <Count n={slab.count} />
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+
+            {priceParam && (
+                <button
+                    type="button"
+                    onClick={() => onChangePrice("")}
+                    className="self-start min-h-[36px] text-[13px] font-semibold text-primary dark:text-sign underline underline-offset-4 hover:no-underline cursor-pointer"
+                >
+                    Reset price
+                </button>
+            )}
+        </div>
+    );
+}
+
+/**
  * Controlled filter panel. The parent owns the state (see EMPTY_FILTERS) and fetches `facets`
  * from /products/facets, so every option shows how many products it would leave on the rack.
  */
@@ -75,7 +309,7 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
             {options.map(({ value: item, count }) => {
                 const checked = value[key].includes(item);
                 return (
-                    <label key={item} className={`flex items-center gap-3 min-h-[40px] group ${!checked && count === 0 ? "opacity-40 cursor-not-allowed" : "cursor-pointer"}`}>
+                    <label key={item} className={`flex items-center gap-3 min-h-[44px] group ${!checked && count === 0 ? "opacity-40 cursor-not-allowed" : "cursor-pointer"}`}>
                         <input
                             type="checkbox"
                             checked={checked}
@@ -109,7 +343,7 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
     return (
         <aside className="w-full lg:w-[250px] shrink-0" aria-label="Product filters">
             <div className="bg-white dark:bg-slate-900">
-                <div className="flex items-center justify-between px-5 py-3 bg-sign text-ink border-b border-line">
+                <div className="flex items-center justify-between px-5 min-h-[56px] py-1.5 bg-sign text-ink border-b border-line">
                     <div className="flex items-center gap-2">
                         <h2 className="text-[17px] font-medium">Filters</h2>
                         {activeCount > 0 && (
@@ -136,24 +370,14 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
                     </div>
 
                     <FilterSection title="Price" defaultOpen count={value.price ? 1 : 0}>
-                        <div className="flex flex-col gap-2">
-                            {PRICE_BANDS.map((band) => {
-                                const active = value.price === band.id;
-                                const n = facets?.bands?.[band.min] ?? 0;
-                                return (
-                                    <button
-                                        key={band.id}
-                                        onClick={() => onChange({ ...value, price: active ? "" : band.id })}
-                                        type="button"
-                                        aria-pressed={active}
-                                        disabled={!active && n === 0}
-                                        className={`w-full flex items-center text-left px-4 min-h-[44px] text-[14px] font-bold ${chip(active, n === 0)}`}
-                                    >
-                                        {band.label}<Count n={n} />
-                                    </button>
-                                );
-                            })}
-                        </div>
+                        <PriceFilterControl
+                            priceParam={value.price}
+                            priceRange={facets?.priceRange}
+                            priceSlabs={facets?.priceSlabs}
+                            priceHistogram={facets?.priceHistogram}
+                            facetsLoaded={facets !== null}
+                            onChangePrice={(nextPrice) => onChange({ ...value, price: nextPrice })}
+                        />
                     </FilterSection>
 
                     {sizes.length > 0 && (
@@ -182,7 +406,7 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
 
                     {colors.length > 0 && (
                         <FilterSection title="Colour" defaultOpen count={value.color.length}>
-                            <div className="grid grid-cols-2 gap-2">
+                            <div className="grid grid-cols-2 lg:grid-cols-1 gap-2">
                                 {colors.map(({ value: name, count }) => {
                                     const active = value.color.includes(name);
                                     const hex = swatchFor(name);
@@ -193,10 +417,10 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
                                             type="button"
                                             aria-pressed={active}
                                             disabled={!active && count === 0}
-                                            className={`flex items-center gap-2 min-h-[44px] px-2 text-[14px] font-bold text-left ${chip(active, count === 0)}`}
+                                            className={`flex items-center gap-2.5 min-h-[44px] px-2.5 text-[14px] font-bold text-left ${chip(active, count === 0)}`}
                                         >
                                             <span
-                                                className="relative shrink-0 w-6 h-6 border border-line flex items-center justify-center text-[14px] font-medium text-ink"
+                                                className="relative shrink-0 w-6 h-6 ring-1 ring-inset ring-black/15 dark:ring-white/25 flex items-center justify-center text-[13px] font-medium text-ink"
                                                 style={{ background: hex || "repeating-linear-gradient(45deg,#ebebeb 0 4px,#dcdcdc 4px 8px)" }}
                                                 aria-hidden="true"
                                             >

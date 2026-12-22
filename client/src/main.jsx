@@ -1,22 +1,58 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import './index.css'
-import App from './App.jsx'
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import "./index.css";
+import App from "./App.jsx";
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+// Recover cleanly once when a new deploy invalidates hashed dynamic-import chunks on an open tab.
+// When offline, do NOT force a full reload — let ErrorBoundary render an in-app offline retry screen.
+window.addEventListener("vite:preloadError", (event) => {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    try {
+        const key = "extract-chunk-reload";
+        if (!sessionStorage.getItem(key)) {
+            sessionStorage.setItem(key, "1");
+            event.preventDefault();
+            window.location.reload();
+        }
+    } catch { /* storage blocked: let ErrorBoundary handle it */ }
+});
 
-// Fade out the branded preloader from index.html once the shop has painted and its fonts are in
-// (capped at 1.5s so a slow font never holds the page), and keep it up at least 0.9s so it never flickers.
-const preloader = document.getElementById('preloader')
+createRoot(document.getElementById("root")).render(
+    <StrictMode>
+        <App />
+    </StrictMode>,
+);
+
+try { sessionStorage.removeItem("extract-chunk-reload"); } catch { /* ignore */ }
+
+// Register the lightweight offline service worker in production (skip localhost dev so Vite HMR is untouched)
+if (
+    import.meta.env.PROD &&
+    "serviceWorker" in navigator &&
+    !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname)
+) {
+    window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/sw.js").catch(() => {});
+    });
+}
+
+// Fade out the branded preloader as soon as React mounts and fonts settle (capped at 250ms
+// so fast visits paint immediately without an artificial stall; instant under reduced motion).
+const preloader = document.getElementById("preloader");
 if (preloader) {
-  const fontsReady = Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 1500))])
-  const minShown = new Promise((r) => setTimeout(r, Math.max(0, 900 - performance.now())))
-  Promise.all([fontsReady, minShown]).then(() => requestAnimationFrame(() => {
-    preloader.classList.add('is-done')
-    setTimeout(() => preloader.remove(), 600)
-  }))
+    window.__extractBooted = true;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const dismiss = () => {
+        preloader.classList.add("is-done");
+        setTimeout(() => preloader.remove(), reduced ? 0 : 500);
+    };
+    if (reduced) {
+        requestAnimationFrame(dismiss);
+    } else {
+        const fontsReady = Promise.race([
+            document.fonts?.ready ?? Promise.resolve(),
+            new Promise((r) => setTimeout(r, 250)),
+        ]);
+        fontsReady.then(() => requestAnimationFrame(dismiss));
+    }
 }

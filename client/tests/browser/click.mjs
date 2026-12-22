@@ -40,14 +40,9 @@ try {
     ok("Theme toggle switches light/dark", darkBefore !== darkAfter);
     await p.click("button.theme-toggle");
 
-    const scrollBefore = await p.$eval('ul[aria-label="New arrivals"]', (u) => u.scrollLeft);
-    await p.click('button[aria-label="Scroll new arrivals right"]');
-    await wait(800);
-    const scrollAfter = await p.$eval('ul[aria-label="New arrivals"]', (u) => u.scrollLeft);
-    ok("New arrivals arrow scrolls the rail", scrollAfter > scrollBefore, `${scrollBefore} -> ${scrollAfter}`);
 
     const telLinks = await p.$$eval('a[href^="tel:"]', (a) => a.map((x) => x.getAttribute("href")));
-    ok("Phone numbers are tap-to-call links", telLinks.includes("tel:+918184836764") && telLinks.includes("tel:+917337526629"));
+    ok("Phone numbers are tap-to-call links", telLinks.includes("tel:+916303087021") && telLinks.includes("tel:+917842244095"));
 
     // ── Shirts rack ──
     await p.goto(base + "/shirts", { waitUntil: "networkidle0" });
@@ -56,7 +51,7 @@ try {
     const prices = await p.$$eval("article .price-tag", (els) => els.slice(0, 4).map((e) => +e.textContent.replace(/[^0-9]/g, "")));
     ok("Sort by price low to high reorders the rack", prices.every((v, i) => !i || prices[i - 1] <= v), prices.join(", "));
 
-    const sizeBtn = await p.$('aside[aria-label="Product filters"] button[aria-pressed]');
+    const sizeBtn = await p.$('aside[aria-label="Product filters"] button[aria-label^="Size "]');
     if (sizeBtn) {
         await sizeBtn.click();
         await wait(1200);
@@ -65,10 +60,10 @@ try {
         await wait(800);
     }
 
-    const firstCard = (await p.$("article button::-p-text(Choose size)")) ?? (await p.$("article button::-p-text(Add to bag)"));
+    const firstCard = await p.$('article a[href^="/product/"]');
     await firstCard.click();
     await wait(1500);
-    ok("Card buy button opens the product page", p.url().includes("/product/"), p.url().replace(base, ""));
+    ok("Product card opens the product page", p.url().includes("/product/"), p.url().replace(base, ""));
 
     // ── Product page: add to bag ──
     const sizes = await p.$$("main button[aria-pressed]:not([aria-label])");
@@ -136,23 +131,27 @@ try {
     p = await newPage();
     await p.goto(base + '/', { waitUntil: 'networkidle0' });
     await wait(1200);
-    const railLinks = await p.$$eval('ul[aria-label="Picked from the rack today"] a[href^="/product/"]', (a) => a.length);
-    ok('Hero rail hangs 3 real products that link to their pages', railLinks === 3, railLinks + ' links');
+    const wallCards = await p.$$eval('#new-arrivals [data-card]:not([aria-hidden]) img', (i) => i.length);
+    ok('Hero shows a New arrivals wall of real products', wallCards >= 3, wallCards + ' cards');
+    await p.focus('#new-arrivals [role=region]');
+    await p.keyboard.press('Enter');
+    await wait(1500);
+    ok('New arrivals wall opens a product from the keyboard', p.url().includes('/product/'), p.url().replace(base, ''));
+    await p.goto(base + '/', { waitUntil: 'networkidle0' });
+    await wait(1200);
     const bandTags = await p.$$eval('ul[aria-label="Price bands"] > li', (l) => l.length);
     ok('Price-band tags render from live stock', bandTags > 0, bandTags + ' tags');
-    const tagLink = await p.$('ul[aria-label="Price bands"] a[href*="price="]');
-    const tagHref = await p.evaluate((a) => a.getAttribute('href'), tagLink);
+    const tagLink = await p.$('ul[aria-label="Price bands"] a[data-price-band]');
+    const band = await p.evaluate((a) => a.getAttribute('data-price-band'), tagLink);
     await tagLink.click(); await wait(1800);
     const chip = await p.$('button[aria-label^="Remove filter"]');
-    ok('Price tag opens the rack filtered by that band, with a removable chip', p.url().includes('price=') && !!chip, tagHref);
-    const allInBand = await p.$$eval('article .price-tag', (els) => els.map((e) => +e.textContent.replace(/[^0-9]/g, '')));
-    const band = tagHref.split('price=')[1];
-    const lim = { 'under-500': [0, 499], '500-999': [500, 999], '1000-up': [1000, 1e9] }[band];
+    ok('Price tag opens the rack filtered by that band with a clean URL and removable chip', !p.url().includes('?') && !!chip, `${band} -> ${p.url().replace(base, '')}`);
+    const allInBand = await p.$$eval('article .price-tag', (els) => els.map((e) => parseFloat(e.textContent.replace(/[^0-9.]/g, ''))));
+    const [loStr, hiStr] = (band || '').split('-');
+    const lim = [loStr ? Number(loStr) : 0, hiStr ? Number(hiStr) : 1e9];
     ok('Every product shown sits inside the band', allInBand.length > 0 && allInBand.every((v) => v >= lim[0] && v <= lim[1]), allInBand.join(','));
     await chip.click(); await wait(1500);
-    ok('Removing the chip clears the price filter from the URL', !p.url().includes('price='));
-    await p.click('section.board button[aria-pressed="false"]'); await wait(1500);
-    ok('Header price button filters the rack', p.url().includes('price='));
+    ok('Removing the chip clears the price filter cleanly', !(await p.$('button[aria-label^="Remove filter"]')) && !p.url().includes('?'));
     const cutLinks = await p.goto(base + '/', { waitUntil: 'networkidle0' }).then(() => p.$$eval('#cuts a[href^="/product/"]', (a) => a.length));
     ok('Biggest cuts section links to real products', cutLinks >= 1, cutLinks + ' links');
 

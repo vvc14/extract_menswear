@@ -1,11 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import API from "../services/api";
 import { Link } from "react-router-dom";
 import { ADMIN_PATH } from "../config/adminPath";
 import { motion } from "framer-motion";
 import {
     HiOutlineCollection, HiOutlineUsers, HiOutlineTrendingUp,
-    HiOutlineArrowRight, HiOutlineClipboardList
+    HiOutlineArrowRight, HiOutlineClipboardList, HiOutlineExclamation
 } from "react-icons/hi";
 
 const STATUS_BADGES = {
@@ -13,6 +13,7 @@ const STATUS_BADGES = {
     shipped: "bg-blue-50 text-blue-700 border-blue-100 border",
     delivered: "bg-indigo-50 text-indigo-700 border-indigo-100 border",
     "return-requested": "bg-amber-50 text-amber-700 border-amber-100 border",
+    "return-approved": "bg-amber-50 text-amber-700 border-amber-100 border",
     "exchange-requested": "bg-orange-50 text-orange-700 border-orange-100 border",
     returned: "bg-slate-100 text-slate-600 border-line border",
     exchanged: "bg-slate-100 text-slate-600 border-line border",
@@ -20,12 +21,24 @@ const STATUS_BADGES = {
     failed: "bg-rose-50 text-rose-700 border-rose-100 border",
 };
 
+const STATUS_LABELS = {
+    paid: "Paid",
+    shipped: "Shipped",
+    delivered: "Delivered",
+    "return-requested": "Return Req.",
+    "return-approved": "Return Appr.",
+    "exchange-requested": "Exchange Req.",
+    returned: "Returned",
+    exchanged: "Exchanged",
+    cancelled: "Cancelled",
+    failed: "Failed",
+};
+
 export default function AdminDashboard() {
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
     const [stats, setStats] = useState({
         totalProducts: 0,
-        shirts: 0,
-        trousers: 0,
         recentProducts: [],
     });
     const [ordersStats, setOrdersStats] = useState({
@@ -35,43 +48,59 @@ export default function AdminDashboard() {
     });
     const [userCount, setUserCount] = useState(0);
 
-    useEffect(() => {
-        const fetchStats = async () => {
-            try {
-                const [productsRes, usersRes, ordersRes, orderStatsRes] = await Promise.all([
-                    API.get("/products"),
-                    API.get("/admin/users").catch(() => ({ data: [] })),
-                    API.get("/orders/admin", { params: { page: 1, limit: 5 } }).catch(() => ({ data: { orders: [] } })),
-                    API.get("/orders/admin/stats").catch(() => ({ data: null })),
-                ]);
-                
-                const products = productsRes.data;
-                const users = usersRes.data;
-                const recentOrders = Array.isArray(ordersRes.data) ? ordersRes.data.slice(0, 5) : (ordersRes.data?.orders || []);
-                const orderStats = orderStatsRes.data;
+    const fetchStats = useCallback(async (signal) => {
+        setLoading(true);
+        setLoadError("");
+        const opts = signal ? { signal } : {};
+        const [productsRes, usersRes, ordersRes, orderStatsRes] = await Promise.allSettled([
+            API.get("/products", { ...opts, params: { page: 1, limit: 5, sort: "newest" } }),
+            API.get("/admin/users", opts),
+            API.get("/orders/admin", { ...opts, params: { page: 1, limit: 5 } }),
+            API.get("/orders/admin/stats", opts),
+        ]);
+        if (signal?.aborted) return;
 
-                setStats({
-                    totalProducts: products.length,
-                    shirts: products.filter((p) => p.category === "shirt").length,
-                    trousers: products.filter((p) => p.category === "trouser").length,
-                    recentProducts: products.slice(0, 5),
-                });
-                
-                // Revenue is aggregated on the server (same definition as the Orders page)
-                setOrdersStats({
-                    totalOrders: orderStats?.totalOrders || 0,
-                    totalRevenue: orderStats?.revenue || 0,
-                    recentOrders,
-                });
-                setUserCount(users.length || 0);
-            } catch (err) {
-                console.error("Failed to fetch stats:", err);
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchStats();
+        const failed = [];
+        if (productsRes.status === "fulfilled") {
+            const payload = productsRes.value.data;
+            const list = Array.isArray(payload) ? payload : (payload?.products || []);
+            const total = Array.isArray(payload) ? payload.length : (payload?.total ?? list.length);
+            setStats({ totalProducts: total, recentProducts: list.slice(0, 5) });
+        } else {
+            failed.push("products");
+        }
+
+        if (usersRes.status === "fulfilled") {
+            setUserCount(Array.isArray(usersRes.value.data) ? usersRes.value.data.length : 0);
+        } else {
+            failed.push("users");
+        }
+
+        const recentOrders = ordersRes.status === "fulfilled"
+            ? (Array.isArray(ordersRes.value.data) ? ordersRes.value.data.slice(0, 5) : (ordersRes.value.data?.orders || []))
+            : (failed.push("orders"), []);
+
+        const orderStats = orderStatsRes.status === "fulfilled"
+            ? orderStatsRes.value.data
+            : (failed.push("revenue stats"), null);
+
+        setOrdersStats({
+            totalOrders: orderStats?.totalOrders ?? 0,
+            totalRevenue: orderStats?.revenue ?? 0,
+            recentOrders,
+        });
+
+        if (failed.length > 0) {
+            setLoadError(`Could not load ${failed.join(", ")}. Some figures below may be incomplete.`);
+        }
+        setLoading(false);
     }, []);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        fetchStats(controller.signal);
+        return () => controller.abort();
+    }, [fetchStats]);
 
     const cards = [
         { label: "Total Revenue", value: `₹${ordersStats.totalRevenue.toLocaleString("en-IN")}`, icon: HiOutlineTrendingUp, grad: "from-emerald-500 to-teal-500", link: `/${ADMIN_PATH}/orders` },
@@ -91,35 +120,51 @@ export default function AdminDashboard() {
     return (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
             {/* Welcome header */}
-            <div style={{ marginBottom: "40px" }}>
-                <h1 style={{ fontSize: "36px", fontWeight: 800, letterSpacing: "-0.025em", color: "#0f172a", marginBottom: "8px" }}>Dashboard</h1>
+            <div className="mb-8">
+                <h2 className="text-[24px] sm:text-[30px] font-extrabold tracking-tight text-slate-900 mb-1.5">Store Overview</h2>
                 <p style={{ fontSize: "16px", color: "#4a4a4a" }}>Here's what's happening with your store today.</p>
             </div>
 
+            {loadError && (
+                <div role="alert" className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[14px] font-semibold text-amber-800">
+                    <span className="flex items-center gap-2">
+                        <HiOutlineExclamation className="w-5 h-5 shrink-0" aria-hidden="true" />
+                        {loadError}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => fetchStats()}
+                        className="min-h-[44px] px-4 py-2 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold"
+                    >
+                        Retry
+                    </button>
+                </div>
+            )}
+
             {/* Stat cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-5 xl:gap-6 mb-10 sm:mb-12">
                 {cards.map((card) => (
                     <Link
                         to={card.link}
                         key={card.label}
-                        className="group bg-white rounded-2xl border border-line p-6 sm:p-7 hover:shadow-xl hover:shadow-slate-200/50 transition-all duration-300 cursor-pointer"
+                        className="group bg-white rounded-2xl border border-line p-4 sm:p-5 xl:p-6 hover:shadow-xl hover:shadow-slate-200/50 transition-all duration-300 cursor-pointer min-w-0"
                     >
-                        <div className="flex items-start justify-between mb-5">
-                            <div className={`w-13 h-13 bg-primary border border-line flex items-center justify-center`} style={{ width: 52, height: 52 }}>
-                                <card.icon className="w-6 h-6 text-white" />
+                        <div className="flex items-start justify-between mb-4 sm:mb-5">
+                            <div className="w-11 h-11 sm:w-12 sm:h-12 bg-primary border border-line flex items-center justify-center shrink-0">
+                                <card.icon className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
                             </div>
-                            <HiOutlineArrowRight className="w-5 h-5 text-slate-300 group-hover:text-primary transition-all" />
+                            <HiOutlineArrowRight className="w-5 h-5 text-slate-300 group-hover:text-primary transition-all shrink-0" />
                         </div>
-                        <p className="text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-2">{card.label}</p>
-                        <p className="text-[36px] sm:text-[40px] font-medium text-slate-900 leading-none">{card.value}</p>
+                        <p className="text-[12px] sm:text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 sm:mb-2">{card.label}</p>
+                        <p className="text-[22px] sm:text-[28px] 2xl:text-[34px] font-medium text-slate-900 leading-tight tabular-nums break-words">{card.value}</p>
                     </Link>
                 ))}
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 mb-12">
                 {/* Recent Orders */}
-                <div>
-                    <div style={{ display: "flex", alignItems: "center", justifyItems: "center", justifyContent: "space-between", marginBottom: "20px" }}>
+                <div className="min-w-0">
+                    <div className="flex items-center justify-between mb-5">
                         <h2 className="text-[20px] font-bold text-slate-900">Recent Orders</h2>
                         <Link to={`/${ADMIN_PATH}/orders`} className="tap text-[14px] font-semibold text-primary hover:underline flex items-center gap-1">
                             Manage <HiOutlineArrowRight className="w-4 h-4" />
@@ -129,23 +174,23 @@ export default function AdminDashboard() {
                         <table className="w-full text-[14px]">
                             <thead>
                                 <tr className="border-b border-line">
-                                    <th className="text-left px-3 sm:px-5 py-3.5 text-[14px] font-bold text-slate-400 uppercase tracking-wider">Invoice</th>
-                                    <th className="text-left px-5 py-3.5 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden sm:table-cell">Customer</th>
-                                    <th className="text-center px-1 sm:px-5 py-3.5 text-[14px] font-bold text-slate-400 uppercase tracking-wider">Status</th>
-                                    <th className="text-right px-3 sm:px-5 py-3.5 text-[14px] font-bold text-slate-400 uppercase tracking-wider">Total</th>
+                                    <th className="text-left px-3 sm:px-5 py-3.5 text-[13px] sm:text-[14px] font-bold text-slate-400 uppercase tracking-wider">Invoice</th>
+                                    <th className="text-left px-4 py-3.5 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden sm:table-cell">Customer</th>
+                                    <th className="text-center px-1.5 sm:px-4 py-3.5 text-[13px] sm:text-[14px] font-bold text-slate-400 uppercase tracking-wider">Status</th>
+                                    <th className="text-right px-3 sm:px-5 py-3.5 text-[13px] sm:text-[14px] font-bold text-slate-400 uppercase tracking-wider">Total</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {ordersStats.recentOrders.map((o) => (
                                     <tr key={o._id} className="border-b border-line last:border-0 hover:bg-slate-50/60 transition-colors">
-                                        <td className="px-3 sm:px-5 py-3 font-bold text-slate-900 whitespace-nowrap text-[14px] sm:text-[14px]">{o.invoiceNumber || "Pending"}</td>
-                                        <td className="px-5 py-3 text-slate-600 hidden sm:table-cell">{o.userName || "Guest"}</td>
-                                        <td className="px-1 sm:px-5 py-3 text-center">
-                                            <span className={`px-2 py-0.5 rounded text-[14px] font-bold uppercase tracking-wider whitespace-nowrap ${STATUS_BADGES[o.status] || "bg-slate-100"}`}>
-                                                {o.status}
+                                        <td className="px-3 sm:px-5 py-3 font-bold text-slate-900 whitespace-nowrap text-[13px] sm:text-[14px]">{o.invoiceNumber || "Pending"}</td>
+                                        <td className="px-4 py-3 text-slate-600 hidden sm:table-cell truncate max-w-[140px]">{o.userName || "Guest"}</td>
+                                        <td className="px-1.5 sm:px-4 py-3 text-center">
+                                            <span className={`inline-block px-2 py-0.5 rounded text-[11px] sm:text-[12px] font-bold uppercase tracking-wider whitespace-nowrap ${STATUS_BADGES[o.status] || "bg-slate-100 text-slate-700 border-line border"}`}>
+                                                {STATUS_LABELS[o.status] || o.status}
                                             </span>
                                         </td>
-                                        <td className="px-3 sm:px-5 py-3 text-right font-bold text-slate-900 whitespace-nowrap text-[14px] sm:text-[14px]">₹{((o.totalAmount || 0) + (o.shipping || 0)).toLocaleString("en-IN")}</td>
+                                        <td className="px-3 sm:px-5 py-3 text-right font-bold text-slate-900 whitespace-nowrap text-[13px] sm:text-[14px] tabular-nums">₹{((o.totalAmount || 0) + (o.shipping || 0)).toLocaleString("en-IN")}</td>
                                     </tr>
                                 ))}
                                 {ordersStats.recentOrders.length === 0 && (
@@ -159,8 +204,8 @@ export default function AdminDashboard() {
                 </div>
 
                 {/* Recently Added Products */}
-                <div>
-                    <div style={{ display: "flex", alignItems: "center", justifyItems: "center", justifyContent: "space-between", marginBottom: "20px" }}>
+                <div className="min-w-0">
+                    <div className="flex items-center justify-between mb-5">
                         <h2 className="text-[20px] font-bold text-slate-900">Recently Added Products</h2>
                         <Link to={`/${ADMIN_PATH}/products`} className="tap text-[14px] font-semibold text-primary hover:underline flex items-center gap-1">
                             Manage <HiOutlineArrowRight className="w-4 h-4" />

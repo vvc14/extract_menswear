@@ -1,13 +1,13 @@
 // WCAG contrast of every visible text element against the nearest solid background behind it.
 import { base, launch, productPath } from "./browser.mjs";
-const paths = ["/", "/shirts", await productPath(), "/cart", "/about", "/contact", "/shipping", "/returns", "/faq", "/size-guide", "/nope", "/login", "/wishlist", "/orders"];
+const paths = ["/", "/shirts", "/trousers", await productPath(), "/cart", "/register", "/about", "/contact", "/shipping", "/returns", "/faq", "/size-guide", "/nope", "/login", "/wishlist", "/orders"];
 const browser = await launch();
 let fails = 0;
 for (const theme of ["light", "dark"]) {
     for (const path of paths) {
         const p = await browser.newPage();
         await p.setViewport({ width: 1440, height: 900 });
-        await p.evaluateOnNewDocument((t) => localStorage.setItem("extract-theme", t), theme);
+        await p.evaluateOnNewDocument((t) => localStorage.setItem("extract-theme-choice", t), theme);
         await p.goto(base + path, { waitUntil: "networkidle0", timeout: 60000 });
         await new Promise((r) => setTimeout(r, 2500)); // let entrance animations finish
         const bad = await p.evaluate(() => {
