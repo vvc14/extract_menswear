@@ -1,5 +1,6 @@
-import { createContext, useContext, useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import { createContext, useContext, useState, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import useDialog from '../hooks/useDialog';
 
 const ConfirmContext = createContext();
 
@@ -20,7 +21,6 @@ const CLOSED = { isOpen: false, mode: "confirm", message: "", options: {}, resol
 export function ConfirmProvider({ children }) {
     const [state, setState] = useState(CLOSED);
     const [inputValue, setInputValue] = useState("");
-    const inputRef = useRef(null);
 
     const confirm = useCallback((message) => {
         return new Promise((resolve) => {
@@ -35,16 +35,14 @@ export function ConfirmProvider({ children }) {
         });
     }, []);
 
-    useEffect(() => {
-        if (state.isOpen && state.mode === "prompt") setTimeout(() => inputRef.current?.focus(), 50);
-    }, [state.isOpen, state.mode]);
-
     const close = (result) => {
         if (state.resolve) state.resolve(result);
         setState(CLOSED);
     };
     const handleConfirm = () => close(state.mode === "prompt" ? inputValue.trim() : true);
     const handleCancel = () => close(state.mode === "prompt" ? null : false);
+    // focus lands on the prompt's field, or on Cancel for a plain confirm (the safe choice)
+    const dialogRef = useDialog(state.isOpen, handleCancel);
 
     const value = useMemo(() => ({ confirm, prompt }), [confirm, prompt]);
     const { options } = state;
@@ -55,13 +53,14 @@ export function ConfirmProvider({ children }) {
             {children}
             <AnimatePresence>
                 {state.isOpen && (
-                    <div className="fixed inset-0 z-[100] flex items-center justify-center px-4" role="dialog" aria-modal="true">
+                    <div className="fixed inset-0 z-[100] flex items-center justify-center px-4" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby={state.message ? "confirm-dialog-message" : undefined}>
                         <motion.div
                             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                             className="fixed inset-0 bg-slate-900/70 cursor-pointer"
                             onClick={handleCancel}
                         />
                         <motion.form
+                            ref={dialogRef}
                             initial={{ opacity: 0, scale: 0.95, y: 10 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -69,15 +68,15 @@ export function ConfirmProvider({ children }) {
                             className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-xl overflow-hidden relative z-10 p-6 text-center border border-line"
                         >
                             <div className="w-14 h-14 bg-rose-50 dark:bg-rose-900/20 rounded-full flex items-center justify-center mx-auto mb-4 border border-rose-100 dark:border-rose-900/30">
-                                <svg className="w-7 h-7 text-rose-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <svg className="w-7 h-7 text-rose-500" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                                 </svg>
                             </div>
-                            <h3 className="text-[20px] font-medium text-slate-900 dark:text-white mb-2 tracking-tight">
+                            <h3 id="confirm-dialog-title" className="text-[20px] font-medium text-slate-900 dark:text-white mb-2 tracking-tight">
                                 {options.title || "Confirm Action"}
                             </h3>
                             {state.message && (
-                                <p className="text-[15px] font-medium text-slate-600 dark:text-slate-400 mb-5">{state.message}</p>
+                                <p id="confirm-dialog-message" className="text-[15px] font-medium text-slate-600 dark:text-slate-400 mb-5">{state.message}</p>
                             )}
                             {isPrompt && (
                                 <div className="text-left mb-6">
@@ -88,7 +87,6 @@ export function ConfirmProvider({ children }) {
                                     )}
                                     <textarea
                                         id="confirm-dialog-input"
-                                        ref={inputRef}
                                         value={inputValue}
                                         onChange={(e) => setInputValue(e.target.value)}
                                         placeholder={options.placeholder || ""}

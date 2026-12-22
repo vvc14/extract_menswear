@@ -3,8 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { clearCart } from "../redux/cartSlice";
 import { HiOutlineCheck, HiOutlineDownload, HiOutlineClipboardList } from "react-icons/hi";
-import API from "../services/api";
-import { generateInvoicePDF } from "../utils/invoiceGenerator";
+import API, { downloadInvoice } from "../services/api";
 import Receipt, { ReceiptHead, ReceiptLine, ReceiptRule } from "../components/brand/Receipt";
 import { inr } from "../utils/priceBands";
 import usePageTitle from "../hooks/usePageTitle";
@@ -37,7 +36,7 @@ export default function PaymentSuccess() {
         setDownloading(true);
         setDownloadError(false);
         try {
-            await generateInvoicePDF(order);
+            await downloadInvoice(order);
         } catch (err) {
             console.error("Invoice download error:", err);
             setDownloadError(true);

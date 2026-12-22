@@ -95,6 +95,13 @@ export const releaseExchangeReservations = async (order) => {
 // ─── Refunds (Razorpay) ───
 // Issues a full refund of the amount charged. Safe to call repeatedly: only one refund
 // can be pending/processed per order, and a failed one can be retried.
+const STUCK_REFUND_MS = 10 * 60 * 1000;
+
+// "pending" with no gateway id for 10+ minutes: the process died after claiming the refund and
+// before Razorpay was called (or before we saved its answer). It is safe to try again.
+export const refundIsStuck = (refund) =>
+    refund?.status === "pending" && !refund.razorpayRefundId && Date.now() - new Date(refund.requestedAt).getTime() > STUCK_REFUND_MS;
+
 export const issueRefund = async (orderId, reason, actor = "system") => {
     const current = await Order.findById(orderId);
     if (!current) throw httpError(404, "Order not found");
@@ -105,7 +112,12 @@ export const issueRefund = async (orderId, reason, actor = "system") => {
         {
             _id: orderId,
             razorpayPaymentId: { $exists: true, $ne: null },
-            $or: [{ "refund.status": { $exists: false } }, { "refund.status": null }, { "refund.status": "failed" }],
+            $or: [
+                { "refund.status": { $exists: false } },
+                { "refund.status": null },
+                { "refund.status": "failed" },
+                { "refund.status": "pending", "refund.razorpayRefundId": { $exists: false }, "refund.requestedAt": { $lt: new Date(Date.now() - STUCK_REFUND_MS) } },
+            ],
         },
         { $set: { refund: { status: "pending", amount, reason, requestedAt: new Date() } } },
         { new: true }
@@ -114,7 +126,7 @@ export const issueRefund = async (orderId, reason, actor = "system") => {
 
     // A previous attempt may have timed out after Razorpay actually created the refund:
     // reconcile with the gateway before creating another one.
-    if (current.refund?.status === "failed") {
+    if (current.refund?.status === "failed" || refundIsStuck(current.refund)) {
         try {
             const existing = await razorpayInstance.payments.fetchMultipleRefund(claimed.razorpayPaymentId, { count: 10 });
             const found = (existing?.items || []).find((r) => r.status !== "failed");
@@ -292,6 +304,8 @@ export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source
 
     // Idempotent: anything past created/failed has already been processed
     if (!["created", "failed"].includes(order.status)) {
+        // A paid order the first attempt never finished (the database failed mid-way): finish it now
+        if (order.status === "paid" && !order.invoiceNumber) return { order: await finishPaidOrder(order, razorpayOrderId, razorpayPaymentId, source), alreadyProcessed: true };
         return { order, alreadyProcessed: true };
     }
 
@@ -351,6 +365,12 @@ export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source
         return { order: latest, alreadyProcessed: true };
     }
 
+    return { order: await finishPaidOrder(paid, razorpayOrderId, razorpayPaymentId, source), alreadyProcessed: false };
+};
+
+// Everything that follows "paid": coupon use, invoice number, cart, confirmation email.
+// Safe to run again: markOrderPaid calls it for a paid order that never got its invoice number.
+const finishPaidOrder = async (paid, razorpayOrderId, razorpayPaymentId, source) => {
     // Coupon use: already held unless the reservation expired; honour the discount either way
     if (paid.couponCode && !paid.couponReserved) {
         const coupon = await Coupon.findOne({ code: paid.couponCode });
@@ -362,18 +382,19 @@ export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source
         }
     }
 
-    const invoiceNumber = await nextInvoiceNumber();
-    const final = await Order.findOneAndUpdate(
+    const assigned = await Order.findOneAndUpdate(
         { _id: paid._id, invoiceNumber: { $exists: false } },
-        { $set: { invoiceNumber } },
+        { $set: { invoiceNumber: await nextInvoiceNumber() } },
         { new: true }
-    ) || await Order.findById(paid._id);
+    );
+    // A parallel confirmation (verify vs webhook) finished it first: it also sends the email
+    if (!assigned) return Order.findById(paid._id);
 
-    if (final.userId) await Cart.updateOne({ userId: final.userId }, { $set: { items: [] } });
+    if (assigned.userId) await Cart.updateOne({ userId: assigned.userId }, { $set: { items: [] } });
 
-    log("order.paid", { orderId: String(final._id), razorpayOrderId, razorpayPaymentId, amount: orderChargeRupees(final), source });
-    sendOrderConfirmation(final);
-    return { order: final, alreadyProcessed: false };
+    log("order.paid", { orderId: String(assigned._id), razorpayOrderId, razorpayPaymentId, amount: orderChargeRupees(assigned), source });
+    sendOrderConfirmation(assigned);
+    return assigned;
 };
 
 // Mark an unpaid order failed and give back its stock and coupon
