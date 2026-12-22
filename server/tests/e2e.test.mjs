@@ -20,6 +20,7 @@ const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
 await mongoose.connect(mongo.getUri());
 
 const { default: app, markStarting, markReady } = await imp("app.js");
+const { createApiGuard, CLIENT_HEADER_VALUE } = await imp("middleware/apiGuard.js");
 const { runStartupMigrations } = await imp("utils/startupMigrations.js");
 const { expireStaleOrders, failUnpaidOrder } = await imp("services/orderService.js");
 const { signUserToken, signOtpToken } = await imp("utils/tokens.js");
@@ -770,7 +771,7 @@ await test("a refund stuck at pending with no gateway id can be retried, a fresh
     assert.equal((await Order.findById(order._id)).refund.status, "processed");
 });
 
-await test("invoice PDF downloads for the owner and an admin only", async () => {
+await test("invoice PDF downloads for the owner and an admin only, and bill templates render cleanly", async () => {
     const u = await makeUser();
     const other = await makeUser();
     const p = await makeProduct();
@@ -779,10 +780,43 @@ await test("invoice PDF downloads for the owner and an admin only", async () => 
     const mine = await get(u.auth);
     assert.equal(mine.status, 200);
     assert.match(mine.headers["content-type"], /application\/pdf/);
-    assert.equal(mine.body.subarray(0, 4).toString(), "%PDF");
+    assert.equal(mine.body.subarray(0, 5).toString(), "%PDF-");
+    assert.ok(mine.body.length > 10000, "invoice PDF should contain rendered content");
     assert.equal((await get(adminAuth)).status, 200);
     assert.equal((await get(other.auth)).status, 404);
     assert.equal((await get()).status, 401);
+
+    // Verify PDF & email bill rendering on discounted, shipped, refunded, and HTML-special-char inputs
+    const { generateInvoicePDFBuffer } = await imp("utils/pdfGenerator.js");
+    const { buildOrderConfirmationHtml, buildOrderConfirmationText, buildStatusEmailHtml } = await imp("utils/emailTemplates.js");
+    const richOrder = {
+        invoiceNumber: "EXT-2026-999999",
+        status: "cancelled",
+        userName: "A <script>alert(1)</script> Buyer",
+        userEmail: "buyer@example.com",
+        razorpayPaymentId: "pay_test_rich",
+        paidAt: new Date("2026-12-21T10:00:00Z"),
+        carrierName: "Blue Dart",
+        trackingNumber: "BD123456789IN",
+        shippingAddress: { name: "A Buyer", phone: "+91 98765 43210", street: "Road 12, Banjara Hills", city: "Hyderabad", state: "Telangana", pincode: "500034", country: "India" },
+        items: [{ name: "Tailored Linen Shirt", size: "L", quantity: 2, price: 1299 }],
+        discountAmount: 200,
+        couponCode: "SAVE200",
+        totalAmount: 2398,
+        shipping: 99,
+        refund: { status: "processed", amount: 2497, razorpayRefundId: "rfnd_test_rich" },
+    };
+    const richPdf = await generateInvoicePDFBuffer(richOrder);
+    assert.equal(richPdf.subarray(0, 5).toString(), "%PDF-");
+    assert.ok(richPdf.length > 10000);
+    const html = buildOrderConfirmationHtml(richOrder);
+    const text = buildOrderConfirmationText(richOrder);
+    const statusHtml = buildStatusEmailHtml(richOrder, "Order shipped", ["Your parcel is on the way."]);
+    assert.ok(!html.includes("<script>"), "email HTML must escape customer fields");
+    assert.match(html, /GSTIN/);
+    assert.match(html, /inclusive of applicable GST/i);
+    assert.match(text, /GSTIN/);
+    assert.match(statusHtml, /BD123456789IN/);
 });
 
 console.log("\nCatalogue filters");
@@ -807,6 +841,46 @@ await test("size filter means in stock in that size; facets leave their own filt
     assert.equal((await request(app).get("/api/products/facets").query({ bands: "500,0" })).status, 400);
     assert.equal((await request(app).get("/api/products?sort=constructor")).status, 200);
     assert.equal((await request(app).get("/api/products").query("size[$gt]=a")).status, 400);
+});
+
+console.log("\nAPI access guard");
+await test("blocks disallowed origins, direct browser navigation, and unauthorized production scrapers", async () => {
+    // Disallowed Origin is blocked before hitting the route
+    assert.equal((await request(app).get("/api/products").set("Origin", "https://evil.example")).status, 403);
+    // Direct browser tab navigation to JSON endpoint is blocked
+    assert.equal((await request(app).get("/api/products").set("Sec-Fetch-Mode", "navigate").set("Sec-Fetch-Dest", "document")).status, 403);
+    // robots.txt disallows crawling the API host
+    const robots = await request(app).get("/robots.txt");
+    assert.equal(robots.status, 200);
+    assert.match(robots.text, /Disallow: \//);
+    // X-Robots-Tag prevents indexing API responses
+    const okRes = await request(app).get("/api/products");
+    assert.equal(okRes.status, 200);
+    assert.match(okRes.headers["x-robots-tag"] || "", /noindex/);
+
+    // Verify strict production guard behavior directly
+    const strictGuard = createApiGuard({ allowedOrigins: ["https://www.extractmenswear.com"], strict: true });
+    const runGuard = (headers, path = "/products", method = "GET") => {
+        let nextCalled = false;
+        let status = 200;
+        const req = { method, path, headers };
+        const res = { status(code) { status = code; return { json() {} }; } };
+        strictGuard(req, res, () => { nextCalled = true; });
+        return { nextCalled, status };
+    };
+
+    // curl / script without Origin or custom header → 403
+    assert.equal(runGuard({ "user-agent": "curl/8.4.0" }).status, 403);
+    // Right Origin, missing X-Requested-With → 403
+    assert.equal(runGuard({ origin: "https://www.extractmenswear.com", "user-agent": "Mozilla/5.0" }).status, 403);
+    // Right Origin + X-Requested-With, but scraper User-Agent → 403
+    assert.equal(runGuard({ origin: "https://www.extractmenswear.com", "x-requested-with": CLIENT_HEADER_VALUE, "user-agent": "python-requests/2.31" }).status, 403);
+    // Right Origin + X-Requested-With + browser User-Agent → allowed
+    assert.equal(runGuard({ origin: "https://www.extractmenswear.com", "x-requested-with": CLIENT_HEADER_VALUE, "user-agent": "Mozilla/5.0 Chrome/130.0" }).nextCalled, true);
+    // Same-origin proxied GET using Referer + X-Requested-With + browser User-Agent → allowed
+    assert.equal(runGuard({ referer: "https://www.extractmenswear.com/shirts", "x-requested-with": CLIENT_HEADER_VALUE, "user-agent": "Mozilla/5.0 Safari/605.1" }).nextCalled, true);
+    // Razorpay redirect callback stays exempt even with navigate mode
+    assert.equal(runGuard({ origin: "https://api.razorpay.com", "sec-fetch-mode": "navigate", "user-agent": "Mozilla/5.0" }, "/payment/razorpay/callback", "POST").nextCalled, true);
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

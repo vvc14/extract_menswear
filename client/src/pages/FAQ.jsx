@@ -94,7 +94,7 @@ export default function FAQ() {
                                                 <span className="flex-1 text-[16px] sm:text-[17px] font-bold text-slate-900 dark:text-white group-open:text-ink dark:group-open:text-ink">{item.q}</span>
                                                 <HiOutlinePlus className="w-5 h-5 shrink-0 text-slate-500 dark:text-slate-400 group-open:text-ink dark:group-open:text-ink group-open:rotate-45 transition-transform" aria-hidden="true" />
                                             </summary>
-                                            <div className="pl-[3.5rem] sm:pl-[4.25rem] pr-3 pt-3 pb-6 text-[15px] sm:text-[16px] leading-relaxed text-slate-700 dark:text-slate-300 [&_a]:font-bold [&_a]:text-primary dark:[&_a]:text-sign [&_a]:underline [&_a]:underline-offset-4">
+                                            <div className="pl-2 sm:pl-[4.25rem] pr-2 sm:pr-3 pt-3 pb-6 text-[15px] sm:text-[16px] leading-relaxed text-slate-700 dark:text-slate-300 [&_a]:font-bold [&_a]:text-primary dark:[&_a]:text-sign [&_a]:underline [&_a]:underline-offset-4">
                                                 {item.a}
                                             </div>
                                         </details>

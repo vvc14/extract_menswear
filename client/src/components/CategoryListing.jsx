@@ -1,15 +1,18 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from "react";
 import { useDispatch } from "react-redux";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { HiOutlineAdjustments, HiOutlineX, HiOutlineSearch } from "react-icons/hi";
+import { HiOutlineAdjustments, HiOutlineX, HiOutlineSearch, HiOutlineChevronDown } from "react-icons/hi";
 import API from "../services/api";
 import { showAlert } from "../redux/alertSlice";
 import { PRICE_BANDS, bandById } from "../utils/priceBands";
 import ProductCard from "./ProductCard";
 import FilterSidebar, { EMPTY_FILTERS } from "./FilterSidebar";
+import CategoryHeroShowcase from "./CategoryHeroShowcase";
 import { Eagle } from "./brand/Logo";
 import Hanger from "./brand/Hanger";
 import usePageTitle from "../hooks/usePageTitle";
+import useDialog from "../hooks/useDialog";
+import { lockBodyScroll } from "../utils/scrollLock";
 
 const PER_PAGE = 12;
 
@@ -22,6 +25,16 @@ const SORTS = [
     { value: "name-za", label: "Name: Z to A" },
 ];
 const LIST_KEYS = ["fabric", "style", "size", "color"];
+
+// Keep previously seen options for this category visible at count 0 when another filter
+// narrows the rack, so sections above the cursor never collapse and shift the sidebar scroll.
+const mergeFacetList = (prev = [], next = []) => {
+    const map = new Map(next.map((o) => [o.value, o.count]));
+    for (const o of prev) if (!map.has(o.value)) map.set(o.value, 0);
+    return [...map]
+        .map(([value, count]) => ({ value, count }))
+        .sort((a, b) => a.value.localeCompare(b.value));
+};
 
 function SkeletonCard() {
     return (
@@ -97,12 +110,20 @@ export default function CategoryListing({ config }) {
     const [status, setStatus] = useState("loading"); // loading | ready | error
     const [refreshing, setRefreshing] = useState(false); // a new filter is loading over the current grid
     const [loadingMore, setLoadingMore] = useState(false);
+    const [loadMoreError, setLoadMoreError] = useState(false);
     const [page, setPage] = useState(1);
     const [hasMore, setHasMore] = useState(false);
     const [total, setTotal] = useState(0);
     const [showMobileFilter, setShowMobileFilter] = useState(false);
+    const [fetchTick, setFetchTick] = useState(0);
     const loadMoreRef = useRef(null);
+    const rackRef = useRef(null);
+    const gridRef = useRef(null);
+    const filterScrollRef = useRef(null);
+    const savedFilterScroll = useRef(null);
+    const pendingFocus = useRef(false);
     const requestSeq = useRef(0); // only the latest request may update the list
+    const page1AbortRef = useRef(null);
     // Arrived from a fabric link (home page): if that fabric is empty, say so and show the whole rack
     const cameFromLink = useRef(new URLSearchParams(location.search).has("fabric"));
 
@@ -113,13 +134,106 @@ export default function CategoryListing({ config }) {
 
     const plural1 = (n) => (n === 1 ? plural.slice(0, -1) : plural);
 
+    const focusImages = useCallback(() => {
+        const isDesktop = window.matchMedia("(min-width: 1024px)").matches;
+        const target = isDesktop ? rackRef.current : (gridRef.current || rackRef.current);
+        if (!target) return;
+        const offset = isDesktop
+            ? (filterScrollRef.current ? (parseFloat(getComputedStyle(filterScrollRef.current).top) || 128) : 128)
+            : ((document.querySelector("header")?.getBoundingClientRect().height || 64) + 12);
+        const targetY = Math.max(0, Math.round(window.scrollY + target.getBoundingClientRect().top - offset));
+        if (Math.abs(window.scrollY - targetY) < 4) return;
+        const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+        window.scrollTo({ top: targetY, behavior });
+    }, []);
+
+    const closeMobileAndFocus = useCallback(() => {
+        setShowMobileFilter(false);
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => focusImages());
+        });
+    }, [focusImages]);
+
+    const mobileFilterDialogRef = useDialog(showMobileFilter, closeMobileAndFocus);
+
+    // Lock background scroll while the mobile filter bottom sheet is open
+    useEffect(() => {
+        if (!showMobileFilter) return;
+        const mq = window.matchMedia("(min-width: 1024px)");
+        if (mq.matches) {
+            setShowMobileFilter(false);
+            return;
+        }
+        const releaseScroll = lockBodyScroll();
+        const onResize = (e) => {
+            if (e.matches) setShowMobileFilter(false);
+        };
+        mq.addEventListener("change", onResize);
+        return () => {
+            releaseScroll();
+            mq.removeEventListener("change", onResize);
+        };
+    }, [showMobileFilter]);
+
     // Filters push a history entry (back undoes them); typing in search replaces it
     const go = useCallback((next, replace = false) => {
         cameFromLink.current = false;
         const search = writeUrl({ ...state, ...next });
         if (search !== location.search) navigate(`${path}${search}`, { replace, state: { keepScroll: true } });
     }, [state, location.search, navigate, path]);
-    const setFilters = useCallback((f) => go({ filters: f }), [go]);
+
+    const setFilters = useCallback((f) => {
+        if (filterScrollRef.current) {
+            savedFilterScroll.current = filterScrollRef.current.scrollTop;
+        }
+        // On desktop, center immediately onto the product grid while keeping the sidebar scroll fixed.
+        // On mobile, stay inside the filter sheet while it is open (so multiple filters can be chosen),
+        // and auto-center onto the products when removing chips / clearing while the sheet is closed.
+        const isDesktop = window.matchMedia("(min-width: 1024px)").matches;
+        if (isDesktop || !showMobileFilter) {
+            pendingFocus.current = true;
+            go({ filters: f });
+            focusImages();
+        } else {
+            go({ filters: f });
+        }
+    }, [go, focusImages, showMobileFilter]);
+
+    // Cancel pending auto-focus if the user manually scrolls the page while a filter fetch is in flight
+    useEffect(() => {
+        const cancelWindowFocus = (e) => {
+            if (filterScrollRef.current?.contains(e.target)) return;
+            pendingFocus.current = false;
+        };
+        window.addEventListener("wheel", cancelWindowFocus, { passive: true });
+        window.addEventListener("touchstart", cancelWindowFocus, { passive: true });
+        return () => {
+            window.removeEventListener("wheel", cancelWindowFocus);
+            window.removeEventListener("touchstart", cancelWindowFocus);
+        };
+    }, []);
+
+    // Keep the filter sidebar's internal scroll position untouched across filter clicks and facet updates
+    useLayoutEffect(() => {
+        const el = filterScrollRef.current;
+        if (el && savedFilterScroll.current !== null) {
+            el.scrollTop = savedFilterScroll.current;
+        }
+    }, [filters, facets]);
+
+    // Once the latest page-1 fetch settles, finalize sidebar scroll preservation and image focus
+    useLayoutEffect(() => {
+        if (!fetchTick) return;
+        const el = filterScrollRef.current;
+        if (el && savedFilterScroll.current !== null) {
+            el.scrollTop = savedFilterScroll.current;
+            savedFilterScroll.current = null;
+        }
+        if (pendingFocus.current) {
+            pendingFocus.current = false;
+            focusImages();
+        }
+    }, [fetchTick, focusImages]);
 
     useEffect(() => {
         const t = setTimeout(() => {
@@ -133,12 +247,22 @@ export default function CategoryListing({ config }) {
 
     const fetchPage = useCallback(async (pageNum, append = false) => {
         const seq = ++requestSeq.current;
-        if (append) setLoadingMore(true);
-        else setRefreshing(true);
+        let controller = null;
+        if (append) {
+            setLoadingMore(true);
+            setLoadMoreError(false);
+        } else {
+            page1AbortRef.current?.abort();
+            controller = new AbortController();
+            page1AbortRef.current = controller;
+            setRefreshing(true);
+            setLoadMoreError(false);
+        }
         try {
+            const reqOpts = controller ? { signal: controller.signal } : undefined;
             const [{ data }, facetRes] = await Promise.all([
-                API.get(`/products?${query}&page=${pageNum}&limit=${PER_PAGE}`),
-                append ? Promise.resolve(null) : API.get(`/products/facets?${query}&bands=${PRICE_BANDS.map((b) => b.min).join(",")}`).catch(() => null),
+                API.get(`/products?${query}&page=${pageNum}&limit=${PER_PAGE}`, reqOpts),
+                append ? Promise.resolve(null) : API.get(`/products/facets?${query}&bands=${PRICE_BANDS.map((b) => b.min).join(",")}`, reqOpts).catch(() => null),
             ]);
             if (seq !== requestSeq.current) return;
             if (pageNum === 1 && cameFromLink.current && filters.fabric.length && data.total === 0) {
@@ -154,18 +278,41 @@ export default function CategoryListing({ config }) {
             setHasMore(data.hasMore);
             setTotal(data.total);
             setPage(data.page);
-            if (facetRes) setFacets(facetRes.data);
+            if (facetRes) {
+                const incoming = facetRes.data;
+                setFacets((prev) => (prev && prev._category === category ? {
+                    ...incoming,
+                    _category: category,
+                    size: mergeFacetList(prev.size, incoming.size),
+                    color: mergeFacetList(prev.color, incoming.color),
+                    fabric: mergeFacetList(prev.fabric, incoming.fabric),
+                    style: mergeFacetList(prev.style, incoming.style),
+                } : { ...incoming, _category: category }));
+            }
             setStatus("ready");
-        } catch {
+        } catch (err) {
+            if (err?.code === "ERR_CANCELED" || controller?.signal.aborted) return;
             if (seq !== requestSeq.current) return;
-            if (!append) { setProducts([]); setStatus("error"); }
-            setHasMore(false);
+            if (append) {
+                setLoadMoreError(true);
+            } else {
+                setProducts([]);
+                setStatus("error");
+                setHasMore(false);
+            }
         } finally {
-            if (seq === requestSeq.current) { setLoadingMore(false); setRefreshing(false); }
+            if (seq === requestSeq.current) {
+                setLoadingMore(false);
+                setRefreshing(false);
+                if (!append) setFetchTick((t) => t + 1);
+            }
         }
-    }, [query, filters.fabric, dispatch, navigate, plural, path]);
+    }, [category, query, filters.fabric, dispatch, navigate, plural, path]);
 
-    useEffect(() => { fetchPage(1); }, [fetchPage]);
+    useEffect(() => {
+        fetchPage(1);
+        return () => page1AbortRef.current?.abort();
+    }, [fetchPage]);
 
     const loadMore = useCallback(() => {
         if (loadingMore || refreshing || !hasMore) return;
@@ -194,29 +341,39 @@ export default function CategoryListing({ config }) {
         ...filters.fabric.map((f) => ({ key: `fabric-${f}`, label: f, remove: () => setFilters(drop("fabric", f)) })),
         ...filters.style.map((s) => ({ key: `style-${s}`, label: s, remove: () => setFilters(drop("style", s)) })),
     ];
-    const clearAll = () => { setSearchDraft(""); go({ filters: EMPTY_FILTERS, text: "" }); };
+    const clearAll = () => {
+        if (filterScrollRef.current) savedFilterScroll.current = filterScrollRef.current.scrollTop;
+        pendingFocus.current = true;
+        setSearchDraft("");
+        go({ filters: EMPTY_FILTERS, text: "" });
+        focusImages();
+    };
 
     return (
         <main id="main-content">
-            {/* Rack header: the rack's name on the board */}
+            {/* Rack header: the rack's name + live AvaraUI 3-card tilted fan showcase */}
             <section className="board relative overflow-hidden border-b border-line">
-                <img src={heroImage} alt="" width="1920" height="2880" fetchPriority="high" className="hidden md:block absolute right-0 top-0 h-full w-[38%] object-cover border-l border-line" />
-                <Eagle className="pointer-events-none absolute left-[45%] -bottom-20 h-[320px] w-auto text-white opacity-[0.06]" />
-                <div className="page-wrap relative pt-12 pb-10 sm:pt-16 sm:pb-12 md:pr-[42%] @container">
-                    <nav aria-label="Breadcrumb" className="mb-6 text-[14px] font-semibold text-white/80">
-                        <Link to="/" className="hover:text-sign underline-offset-4 hover:underline tap">Home</Link>
-                        <span className="mx-2" aria-hidden="true">/</span>
-                        <span aria-current="page" className="text-white">{title}</span>
-                    </nav>
-                    <h1 className="display sign-type text-[min(110px,13cqi)]">{title}</h1>
-                    <p className="mt-5 max-w-md text-[16px] sm:text-[18px] leading-relaxed text-white/90">{blurb}</p>
+                <Eagle className="pointer-events-none absolute left-[38%] -bottom-20 h-[320px] w-auto text-white opacity-[0.06]" />
+                <div className="page-wrap relative py-10 sm:py-12 md:py-9 grid grid-cols-1 md:grid-cols-12 items-center gap-6 lg:gap-10">
+                    <div className="md:col-span-6 lg:col-span-6 @container">
+                        <nav aria-label="Breadcrumb" className="mb-5 text-[14px] font-semibold text-white/80">
+                            <Link to="/" className="hover:text-sign underline-offset-4 hover:underline tap">Home</Link>
+                            <span className="mx-2" aria-hidden="true">/</span>
+                            <span aria-current="page" className="text-white">{title}</span>
+                        </nav>
+                        <h1 className="display sign-type text-[min(104px,16cqi)]">{title}</h1>
+                        <p className="mt-4 max-w-md text-[16px] sm:text-[18px] leading-relaxed text-white/90">{blurb}</p>
+                    </div>
+                    <div className="hidden md:flex md:col-span-6 lg:col-span-6 justify-center md:justify-end">
+                        <CategoryHeroShowcase category={category} title={title} fallbackImage={heroImage} />
+                    </div>
                 </div>
             </section>
 
             <div className="page-wrap pt-8 pb-16 flex flex-col gap-6">
                 {/* Toolbar */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
-                    <div className="relative w-full md:w-[340px]">
+                    <div className="relative w-full lg:w-[320px]">
                         <label htmlFor={`search-${category}`} className="sr-only">Search {plural}</label>
                         <HiOutlineSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" aria-hidden="true" />
                         <input
@@ -226,10 +383,10 @@ export default function CategoryListing({ config }) {
                             onChange={(e) => setSearchDraft(e.target.value)}
                             maxLength={100}
                             placeholder={`Search ${plural}: brand, colour, fit`}
-                            className="w-full min-h-[44px] pl-10 pr-3 bg-white dark:bg-slate-900 border border-control text-[15px] text-slate-900 dark:text-white placeholder-slate-500 outline-none"
+                            className="w-full min-h-[44px] pl-10 pr-3 bg-white dark:bg-slate-900 border border-control text-[16px] lg:text-[15px] text-slate-900 dark:text-white placeholder-slate-500 outline-none"
                         />
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 min-w-0 order-last md:order-none w-full md:w-auto md:flex-1">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0 order-last lg:order-none w-full lg:w-auto lg:flex-1">
                         <p className="text-[15px] text-slate-600 dark:text-slate-400 mr-2" aria-live="polite">
                             {status === "loading" ? `Loading ${plural}...` : status === "error" ? "Could not load" : (
                                 <><span className="font-medium text-slate-900 dark:text-white text-[18px] tabular-nums">{total}</span> {plural1(total)}</>
@@ -240,7 +397,7 @@ export default function CategoryListing({ config }) {
                                 key={c.key}
                                 type="button"
                                 onClick={c.remove}
-                                className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 text-[14px] font-medium bg-ink text-white dark:bg-sign dark:text-ink border border-line hover:bg-hot dark:hover:bg-white"
+                                className="tap inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[36px] px-2.5 text-[14px] font-medium bg-ink text-white dark:bg-sign dark:text-ink border border-line hover:bg-hot dark:hover:bg-white"
                                 aria-label={`Remove filter: ${c.label}`}
                             >
                                 {c.label}
@@ -248,52 +405,105 @@ export default function CategoryListing({ config }) {
                             </button>
                         ))}
                         {activeChips.length > 1 && (
-                            <button type="button" onClick={clearAll} className="min-h-[36px] px-1 text-[14px] font-medium text-slate-900 dark:text-white underline underline-offset-4 hover:no-underline">
+                            <button type="button" onClick={clearAll} className="tap min-h-[40px] sm:min-h-[36px] px-1 text-[14px] font-medium text-slate-900 dark:text-white underline underline-offset-4 hover:no-underline">
                                 Clear all
                             </button>
                         )}
                     </div>
-                    <div className="flex items-center gap-2 sm:gap-3 ml-auto">
+                    <div className="w-full lg:w-auto flex items-center gap-2 sm:gap-3 lg:ml-auto">
                         <label htmlFor={`sort-${category}`} className="sr-only">Sort {plural}</label>
-                        <select
-                            id={`sort-${category}`}
-                            value={sort}
-                            onChange={(e) => go({ sort: e.target.value })}
-                            className="appearance-none min-h-[44px] bg-white dark:bg-slate-900 border border-control pl-3 sm:pl-4 pr-9 text-[14px] font-bold text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800"
-                            style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2355568a' d='M6 8.825a.7.7 0 0 1-.5-.2L2.3 5.4a.7.7 0 0 1 1-1L6 7.125 8.7 4.4a.7.7 0 0 1 1 1L6.5 8.625a.7.7 0 0 1-.5.2Z'/%3E%3C/svg%3E")`, backgroundRepeat: "no-repeat", backgroundPosition: "right 12px center" }}
-                        >
-                            {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                        </select>
+                        <div className="relative flex-1 lg:flex-none min-w-0">
+                            <select
+                                id={`sort-${category}`}
+                                value={sort}
+                                onChange={(e) => {
+                                    pendingFocus.current = true;
+                                    go({ sort: e.target.value });
+                                    focusImages();
+                                }}
+                                className="w-full appearance-none min-h-[44px] bg-white dark:bg-slate-900 border border-control pl-3 sm:pl-4 pr-9 text-[16px] lg:text-[14px] font-bold text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800"
+                            >
+                                {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                            </select>
+                            <HiOutlineChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-600 dark:text-slate-300" aria-hidden="true" />
+                        </div>
                         <button
                             type="button"
-                            onClick={() => setShowMobileFilter(!showMobileFilter)}
-                            className={`lg:hidden flex items-center gap-2 min-h-[44px] px-4 border border-line  text-[14px] font-bold transition-colors ${showMobileFilter ? "bg-ink text-sign dark:bg-sign dark:text-ink" : "text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800"}`}
+                            onClick={() => setShowMobileFilter((o) => !o)}
+                            className={`lg:hidden shrink-0 flex items-center gap-2 min-h-[44px] px-4 border border-line text-[14px] font-bold transition-colors ${showMobileFilter ? "bg-ink text-sign dark:bg-sign dark:text-ink" : "text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800"}`}
                             aria-expanded={showMobileFilter}
                             aria-controls={`filters-${category}`}
                         >
                             {showMobileFilter ? <HiOutlineX className="w-4 h-4" aria-hidden="true" /> : <HiOutlineAdjustments className="w-4 h-4" aria-hidden="true" />}
-                            {showMobileFilter ? "Hide filters" : "Filters"}
+                            <span>{showMobileFilter ? "Close" : "Filters"}</span>
+                            {activeChips.length > 0 && !showMobileFilter && (
+                                <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold bg-ink text-sign dark:bg-sign dark:text-ink tabular-nums">
+                                    {activeChips.length}
+                                </span>
+                            )}
                         </button>
                     </div>
                 </div>
 
-                <div className="flex flex-col lg:flex-row gap-6 lg:gap-10">
-                    <div id={`filters-${category}`} className={`${showMobileFilter ? "block" : "hidden"} lg:block w-full lg:w-[260px] shrink-0`}>
-                        <div className="lg:sticky lg:top-32 lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto lg:overscroll-contain">
-                            <FilterSidebar category={category} value={filters} onChange={setFilters} facets={facets} />
-                            <button
-                                type="button"
-                                onClick={() => { setShowMobileFilter(false); document.getElementById("main-content")?.scrollIntoView(); }}
-                                className="lg:hidden btn-primary w-full mt-3"
+                <div ref={rackRef} className="flex flex-col lg:flex-row gap-6 lg:gap-10">
+                    <div
+                        id={`filters-${category}`}
+                        onClick={(e) => {
+                            if (showMobileFilter && e.target === e.currentTarget) closeMobileAndFocus();
+                        }}
+                        className={`${
+                            showMobileFilter
+                                ? "fixed inset-0 z-[90] flex items-end bg-[#12110f]/55 backdrop-blur-xs lg:static lg:inset-auto lg:z-auto lg:block lg:bg-transparent lg:backdrop-blur-none"
+                                : "hidden lg:block"
+                        } w-full lg:w-[260px] shrink-0`}
+                    >
+                        <div
+                            ref={mobileFilterDialogRef}
+                            role={showMobileFilter ? "dialog" : undefined}
+                            aria-modal={showMobileFilter ? "true" : undefined}
+                            aria-label={showMobileFilter ? "Product filters" : undefined}
+                            className="w-full max-h-[82dvh] flex flex-col bg-white dark:bg-slate-900 rounded-t-[24px] shadow-2xl border-t border-line overflow-hidden lg:max-h-none lg:block lg:bg-transparent lg:dark:bg-transparent lg:rounded-none lg:shadow-none lg:border-0 lg:overflow-visible"
+                        >
+                            {/* Mobile bottom-sheet drag cue & close bar */}
+                            <div className="lg:hidden flex items-center justify-between px-4 pt-2.5 pb-1.5 border-b border-line bg-white dark:bg-slate-900 shrink-0">
+                                <span className="w-11" aria-hidden="true" />
+                                <span className="h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-600" aria-hidden="true" />
+                                <button
+                                    type="button"
+                                    onClick={closeMobileAndFocus}
+                                    aria-label="Close filters"
+                                    className="grid size-11 place-items-center rounded-full text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                >
+                                    <HiOutlineX className="w-5 h-5" aria-hidden="true" />
+                                </button>
+                            </div>
+
+                            <div
+                                ref={filterScrollRef}
+                                onWheel={() => { savedFilterScroll.current = null; }}
+                                onTouchStart={() => { savedFilterScroll.current = null; }}
+                                onPointerDown={() => { savedFilterScroll.current = null; }}
+                                className="flex-1 min-h-0 overflow-y-auto overscroll-contain filter-scroll lg:sticky lg:top-32 lg:max-h-[calc(100dvh-9rem)]"
                             >
-                                {refreshing ? "Checking the rack..." : `Show ${total} ${plural1(total)}`}
-                            </button>
+                                <FilterSidebar category={category} value={filters} onChange={setFilters} facets={facets} />
+                            </div>
+
+                            {/* Pinned mobile bottom bar: live count + 1 tap focuses right onto the filtered products */}
+                            <div className="lg:hidden shrink-0 border-t border-line bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+                                <button
+                                    type="button"
+                                    onClick={closeMobileAndFocus}
+                                    className="btn-primary w-full"
+                                >
+                                    {refreshing ? "Checking the rack..." : `Show ${total} ${plural1(total)}`}
+                                </button>
+                            </div>
                         </div>
                     </div>
 
-                    <div className="flex-1 min-w-0 relative" aria-busy={refreshing}>
+                    <div ref={gridRef} className="flex-1 min-w-0 relative" aria-busy={refreshing}>
                         {status === "loading" ? (
-                            <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5" role="status" aria-label={`Loading ${plural}`}>
+                            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5" role="status" aria-label={`Loading ${plural}`}>
                                 {[...Array(8)].map((_, i) => <SkeletonCard key={i} />)}
                             </div>
                         ) : status === "error" ? (
@@ -321,7 +531,7 @@ export default function CategoryListing({ config }) {
                         ) : (
                             <>
                                 <h2 className="sr-only">{title}</h2>
-                                <ul className={`grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5 transition-opacity ${refreshing ? "opacity-40 pointer-events-none" : ""}`}>
+                                <ul className={`grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5 transition-opacity ${refreshing ? "opacity-40 pointer-events-none" : ""}`}>
                                     {products.map((p, i) => (
                                         <li key={p._id}><ProductCard product={p} eager={i < 4} /></li>
                                     ))}
@@ -334,7 +544,15 @@ export default function CategoryListing({ config }) {
                                             Loading more {plural}...
                                         </p>
                                     )}
-                                    {!hasMore && !loadingMore && (
+                                    {loadMoreError && !loadingMore && (
+                                        <div className="flex items-center gap-3 text-[15px] text-slate-600 dark:text-slate-400">
+                                            <span>Could not load more {plural}.</span>
+                                            <button type="button" onClick={loadMore} className="font-bold text-primary dark:text-sign underline underline-offset-4 cursor-pointer">
+                                                Try again
+                                            </button>
+                                        </div>
+                                    )}
+                                    {!hasMore && !loadingMore && !loadMoreError && (
                                         <p className="text-[15px] font-bold text-slate-600 dark:text-slate-400">
                                             You've reached the end of the rack.{" "}
                                             <Link to={other.to} className="text-primary dark:text-sign underline underline-offset-4">{other.label}</Link>

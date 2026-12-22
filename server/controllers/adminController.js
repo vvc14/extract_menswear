@@ -7,6 +7,11 @@ import CategoryOption from "../models/CategoryOption.js";
 import Setting from "../models/Setting.js";
 import { handleError, httpError } from "../utils/httpError.js";
 import { normalizeSizeStock } from "../utils/inventory.js";
+import { cacheGet, cacheSet, cacheDel, cacheClearPrefix } from "../utils/cache.js";
+import { destroyCloudinaryAsset } from "../middleware/upload.js";
+
+const cleanupUploads = (req) =>
+    Promise.all((req.uploadedAssets || []).map((a) => destroyCloudinaryAsset(a.public_id, a.resource_type)));
 
 const cleanUnsplashUrl = (url) => {
     if (typeof url !== "string" || !url) return url;
@@ -27,6 +32,8 @@ const cleanUnsplashUrl = (url) => {
 };
 
 const isHttpUrl = (url) => typeof url === "string" && /^https?:\/\/\S+$/i.test(url);
+const isValidImageSrc = (url) =>
+    isHttpUrl(url) || (typeof url === "string" && url.startsWith("/") && !url.startsWith("//") && !url.startsWith("/\\") && url.length <= 500);
 
 const parseJsonArray = (value, label) => {
     if (value === undefined) return undefined;
@@ -63,8 +70,12 @@ const parseNumbers = (body) => {
         stock: { min: 0, int: true },
     };
     for (const [field, rule] of Object.entries(rules)) {
-        if (body[field] === undefined || body[field] === "") continue;
-        const n = Number(body[field]);
+        const raw = body[field];
+        if (raw === undefined || raw === "") continue;
+        if (raw === null || typeof raw === "boolean" || typeof raw === "object" || (typeof raw === "string" && !raw.trim())) {
+            throw httpError(400, `${field} must be a number`);
+        }
+        const n = Number(raw);
         if (!Number.isFinite(n)) throw httpError(400, `${field} must be a number`);
         if (n < rule.min) throw httpError(400, `${field} cannot be negative`);
         if (rule.max !== undefined && n > rule.max) throw httpError(400, `${field} must be between ${rule.min} and ${rule.max}`);
@@ -86,18 +97,32 @@ const text = (value, max = 120) => (typeof value === "string" ? value.trim().sli
 const colorName = (value) => text(value, 40)?.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 
 export const addProduct = async (req, res) => {
+    let committed = false;
     try {
         const name = text(req.body.name, 200);
         const { category } = req.body;
-        let imageUrl = cleanUnsplashUrl(req.imageUrl || req.body.imageUrl);
-        const additionalImages = (req.additionalImages || []).map(cleanUnsplashUrl);
-        const images = [imageUrl, ...additionalImages].filter(Boolean);
+        const existingImages = parseJsonArray(req.body.existingImages, "existing images");
+        const rawExisting = (existingImages || [])
+            .filter((u) => typeof u === "string" && u.trim())
+            .map((u) => cleanUnsplashUrl(u.trim()));
+        if (rawExisting.some((u) => !isValidImageSrc(u))) {
+            return res.status(400).json({ message: "Image URLs must start with / or https://" });
+        }
+        const bodyImageUrl = typeof req.body.imageUrl === "string" && req.body.imageUrl.trim()
+            ? cleanUnsplashUrl(req.body.imageUrl.trim())
+            : "";
+        if (bodyImageUrl && !isHttpUrl(bodyImageUrl)) {
+            return res.status(400).json({ message: "Image URL must start with http:// or https://" });
+        }
+        const uploadedImages = [cleanUnsplashUrl(req.imageUrl), ...(req.additionalImages || []).map(cleanUnsplashUrl)].filter(Boolean);
+        const images = [...new Set([...rawExisting, ...(bodyImageUrl ? [bodyImageUrl] : []), ...uploadedImages])];
+        const imageUrl = images[0] || "";
 
         if (!name || !category || req.body.price === undefined || req.body.price === "" || !imageUrl) {
             return res.status(400).json({ message: "Name, category, price, and image are required" });
         }
         if (!["shirt", "trouser"].includes(category)) return res.status(400).json({ message: "Category must be shirt or trouser" });
-        if (!req.imageUrl && !isHttpUrl(imageUrl)) return res.status(400).json({ message: "Image URL must start with http:// or https://" });
+        if (images.length > 10) return res.status(400).json({ message: "A product can have at most 10 images" });
 
         const numbers = parseNumbers({ ...req.body, originalPrice: req.body.originalPrice || 0 });
         const sizes = parseSizes(req.body.sizes);
@@ -129,13 +154,18 @@ export const addProduct = async (req, res) => {
             sizeStock,
             stock,
         });
+        committed = true;
+        cacheClearPrefix("facets:");
         res.status(201).json(product);
     } catch (error) {
         handleError(res, error, "Add product");
+    } finally {
+        if (!committed) await cleanupUploads(req);
     }
 };
 
 export const updateProduct = async (req, res) => {
+    let committed = false;
     try {
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Product not found" });
         const current = await Product.findById(req.params.id).select("-reviews").lean();
@@ -155,9 +185,16 @@ export const updateProduct = async (req, res) => {
         if (req.body.style !== undefined) updates.style = text(req.body.style);
         if (req.body.color !== undefined) updates.color = colorName(req.body.color);
 
+        const rawPrice = req.body.price === undefined || req.body.price === "" ? current.price : req.body.price;
+        const rawOriginal =
+            req.body.originalPrice === undefined
+                ? (current.originalPrice ?? 0)
+                : req.body.originalPrice === ""
+                    ? 0
+                    : req.body.originalPrice;
         const numbers = parseNumbers({
-            price: req.body.price ?? current.price,
-            originalPrice: req.body.originalPrice ?? current.originalPrice ?? 0,
+            price: rawPrice,
+            originalPrice: rawOriginal,
             shippingCost: req.body.shippingCost,
             stock: req.body.stock,
         });
@@ -170,7 +207,7 @@ export const updateProduct = async (req, res) => {
         // ─── Stock (optimistic concurrency: reject if orders changed stock since the form was loaded) ───
         const stockTouched = req.body.sizeStock !== undefined || numbers.stock !== undefined;
         if (stockTouched) {
-            if (req.body.expectedStock !== undefined && Number(req.body.expectedStock) !== current.stock) {
+            if (req.body.expectedStock !== undefined && req.body.expectedStock !== "" && Number(req.body.expectedStock) !== current.stock) {
                 return res.status(409).json({ message: `Stock changed since you opened this product (now ${current.stock}). Reload and try again.` });
             }
             if (req.body.sizeStock !== undefined) {
@@ -197,25 +234,34 @@ export const updateProduct = async (req, res) => {
         else if (req.body.videoUrl !== undefined) updates.videoUrl = isHttpUrl(req.body.videoUrl) ? req.body.videoUrl : "";
 
         const existingImages = parseJsonArray(req.body.existingImages, "existing images");
-        const keptImages = (existingImages || current.images || []).filter((u) => typeof u === "string" && u).map(cleanUnsplashUrl);
+        const rawKept = (existingImages || current.images || []).filter((u) => typeof u === "string" && u).map(cleanUnsplashUrl);
+        if (existingImages !== undefined && rawKept.some((u) => !isValidImageSrc(u))) {
+            return res.status(400).json({ message: "Existing image URLs must start with / or https://" });
+        }
         const bodyImageUrl = req.body.imageUrl ? cleanUnsplashUrl(req.body.imageUrl) : null;
         if (bodyImageUrl && !isHttpUrl(bodyImageUrl)) return res.status(400).json({ message: "Image URL must start with http:// or https://" });
         const newImages = [cleanUnsplashUrl(req.imageUrl), bodyImageUrl, ...(req.additionalImages || []).map(cleanUnsplashUrl)].filter(Boolean);
 
         if (existingImages !== undefined || newImages.length > 0) {
-            const images = [...new Set([...keptImages, ...newImages])];
+            const images = [...new Set([...rawKept, ...newImages])];
             if (images.length === 0) return res.status(400).json({ message: "A product needs at least one image" });
+            if (images.length > 10) return res.status(400).json({ message: "A product can have at most 10 images" });
             updates.images = images;
             updates.imageUrl = images[0];
         }
 
+        const stockModified = stockTouched || updates.stock !== undefined;
         const filter = { _id: current._id };
-        if (stockTouched) filter.stock = current.stock; // lost-update guard
-        const product = await Product.findOneAndUpdate(filter, { $set: updates }, { new: true, runValidators: true }).select("-reviews");
+        if (stockModified) filter.stock = current.stock; // lost-update guard
+        const product = await Product.findOneAndUpdate(filter, { $set: updates }, { new: true, runValidators: true }).select("-reviews").lean();
         if (!product) return res.status(409).json({ message: "Stock changed while saving (an order came in). Reload and try again." });
+        committed = true;
+        cacheClearPrefix("facets:");
         res.json(product);
     } catch (error) {
         handleError(res, error, "Update product");
+    } finally {
+        if (!committed) await cleanupUploads(req);
     }
 };
 
@@ -230,6 +276,7 @@ export const updateBulkShipping = async (req, res) => {
         if (!Number.isFinite(numShipping) || numShipping < 0) return res.status(400).json({ message: "Shipping cost cannot be negative" });
 
         await Product.updateMany({ _id: { $in: productIds } }, { $set: { shippingCost: numShipping } });
+        cacheClearPrefix("facets:");
         res.json({ message: "Shipping updated successfully" });
     } catch (error) {
         handleError(res, error, "Bulk shipping");
@@ -239,13 +286,14 @@ export const updateBulkShipping = async (req, res) => {
 export const deleteProduct = async (req, res) => {
     try {
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Product not found" });
-        const product = await Product.findByIdAndDelete(req.params.id);
+        const product = await Product.findByIdAndDelete(req.params.id).select("_id").lean();
         if (!product) return res.status(404).json({ message: "Product not found" });
         // Remove the product from every cart and wishlist (order history keeps its snapshot)
         await Promise.all([
             Cart.updateMany({ "items.productId": product._id }, { $pull: { items: { productId: product._id } } }),
             Wishlist.updateMany({ "items.productId": product._id }, { $pull: { items: { productId: product._id } } }),
         ]);
+        cacheClearPrefix("facets:");
         res.json({ message: "Product deleted" });
     } catch (error) {
         handleError(res, error, "Delete product");
@@ -256,7 +304,7 @@ export const deleteProduct = async (req, res) => {
 
 export const getUsers = async (req, res) => {
     try {
-        const users = await User.find().select("-password -tokenVersion").sort({ createdAt: -1 }).limit(5000).lean();
+        const users = await User.find().select("-password -tokenVersion -addresses").sort({ createdAt: -1 }).limit(5000).lean();
         res.json(users);
     } catch (error) {
         handleError(res, error, "Get users");
@@ -291,16 +339,16 @@ export const updateUserRole = async (req, res) => {
 export const deleteUser = async (req, res) => {
     try {
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "User not found" });
-        const user = await User.findById(req.params.id);
-        if (!user) return res.status(404).json({ message: "User not found" });
-
-        if (user._id.toString() === req.admin.id) {
+        if (req.params.id === req.admin.id) {
             return res.status(400).json({ message: "You cannot delete your own account" });
         }
+        const user = await User.findByIdAndDelete(req.params.id).select("_id").lean();
+        if (!user) return res.status(404).json({ message: "User not found" });
 
-        await Cart.deleteMany({ userId: user._id });
-        await Wishlist.deleteMany({ userId: user._id });
-        await User.findByIdAndDelete(req.params.id);
+        await Promise.all([
+            Cart.deleteMany({ userId: user._id }),
+            Wishlist.deleteMany({ userId: user._id }),
+        ]);
         res.json({ message: "User deleted successfully" });
     } catch (error) {
         handleError(res, error, "Delete user");
@@ -317,10 +365,12 @@ const DEFAULTS = {
 export const getCategoryOptions = async (req, res) => {
     try {
         let options = await CategoryOption.find().lean();
-        if (options.length === 0) {
-            // Seed defaults once; upsert avoids duplicate-key races on concurrent first loads
+        const existingKeys = new Set(options.map((o) => o.category));
+        const missing = Object.entries(DEFAULTS).filter(([category]) => !existingKeys.has(category));
+        if (missing.length > 0) {
+            // Seed any missing category defaults; upsert avoids duplicate-key races on concurrent first loads
             await Promise.all(
-                Object.entries(DEFAULTS).map(([category, values]) =>
+                missing.map(([category, values]) =>
                     CategoryOption.updateOne({ category }, { $setOnInsert: { category, ...values } }, { upsert: true })
                 )
             );
@@ -364,12 +414,126 @@ export const updateCategoryOptions = async (req, res) => {
 };
 
 // ─── Store Settings ───
+const DEFAULT_ANNOUNCEMENT_BAR = {
+    enabled: true,
+    includeDeliveryLine: true,
+    items: ["7-day returns", "Wholesale and retail", "Pay by UPI, cards or wallets"],
+    link: "",
+};
+
+const DEFAULT_OFFER_POPUP = {
+    enabled: false,
+    style: "center", // "center" (AvaraUI Dialog modal) | "top" (AvaraUI upward floating toast/banner)
+    theme: "light",  // "light" | "dark"
+    badge: "LIMITED OFFER",
+    title: "",
+    message: "",
+    couponCode: "",
+    imageUrl: "",
+    ctaLabel: "Shop the offer",
+    ctaLink: "/shirts?sale=1",
+    frequency: "session", // "session" | "once" | "always"
+    delaySeconds: 1.5,
+    version: 0,
+};
+
+const safeLink = (raw, fieldName) => {
+    const s = String(raw ?? "").trim().slice(0, 300);
+    if (!s) return "";
+    if (s.startsWith("/") && !s.startsWith("//") && !s.startsWith("/\\")) return s;
+    if (/^https?:\/\//i.test(s)) return s;
+    throw httpError(400, `${fieldName} must start with / or https://`);
+};
+
+const safeImageUrl = (raw) => {
+    const s = String(raw ?? "").trim().slice(0, 500);
+    if (!s) return "";
+    if (s.startsWith("/") && !s.startsWith("//") && !s.startsWith("/\\")) return s;
+    if (/^https?:\/\//i.test(s)) return s;
+    throw httpError(400, "Image URL must start with / or https://");
+};
+
 const SETTING_RULES = {
     newArrivalsDays: (v) => {
         const n = Number(v);
         if (!Number.isInteger(n) || n < 1 || n > 365) throw httpError(400, "New arrivals days must be a whole number from 1 to 365");
         return n;
     },
+    announcementBar: (v) => {
+        if (!v || typeof v !== "object" || Array.isArray(v)) throw httpError(400, "Invalid announcement bar settings");
+        const items = Array.isArray(v.items)
+            ? v.items.map((x) => String(x ?? "").trim().slice(0, 120)).filter(Boolean).slice(0, 8)
+            : DEFAULT_ANNOUNCEMENT_BAR.items;
+        return {
+            enabled: Boolean(v.enabled),
+            includeDeliveryLine: v.includeDeliveryLine !== false,
+            items,
+            link: safeLink(v.link, "Announcement link"),
+        };
+    },
+    offerPopup: (v) => {
+        if (!v || typeof v !== "object" || Array.isArray(v)) throw httpError(400, "Invalid offer pop-up settings");
+        const style = ["center", "top"].includes(v.style) ? v.style : "center";
+        const theme = ["light", "dark"].includes(v.theme) ? v.theme : "light";
+        const frequency = ["session", "once", "always"].includes(v.frequency) ? v.frequency : "session";
+        const rawDelay = v.delaySeconds === "" || v.delaySeconds === null || v.delaySeconds === undefined ? 1.5 : Number(v.delaySeconds);
+        const delaySeconds = Number.isFinite(rawDelay) ? Math.max(0, Math.min(30, Number(rawDelay.toFixed(1)))) : 1.5;
+        const title = String(v.title ?? "").trim().slice(0, 100);
+        const enabled = Boolean(v.enabled);
+        if (enabled && !title) throw httpError(400, "Please enter a headline before enabling the offer pop-up");
+        return {
+            enabled,
+            style,
+            theme,
+            badge: String(v.badge ?? "").trim().slice(0, 40),
+            title,
+            message: String(v.message ?? "").trim().slice(0, 320),
+            couponCode: String(v.couponCode ?? "").trim().toUpperCase().slice(0, 32),
+            imageUrl: safeImageUrl(v.imageUrl),
+            ctaLabel: String(v.ctaLabel ?? "").trim().slice(0, 40) || "Shop now",
+            ctaLink: safeLink(v.ctaLink, "Button link") || "/shirts?sale=1",
+            frequency,
+            delaySeconds,
+            version: Date.now(),
+        };
+    },
+};
+
+const mergeStorefrontSettings = (rows) => {
+    const mapped = {
+        newArrivalsDays: 14,
+        announcementBar: { ...DEFAULT_ANNOUNCEMENT_BAR },
+        offerPopup: { ...DEFAULT_OFFER_POPUP },
+    };
+    rows.forEach((s) => {
+        if (s.key === "announcementBar" && s.value && typeof s.value === "object") {
+            mapped.announcementBar = { ...DEFAULT_ANNOUNCEMENT_BAR, ...s.value };
+        } else if (s.key === "offerPopup" && s.value && typeof s.value === "object") {
+            mapped.offerPopup = { ...DEFAULT_OFFER_POPUP, ...s.value };
+        } else {
+            mapped[s.key] = s.value;
+        }
+    });
+    return mapped;
+};
+
+export const getPublicSettings = async (req, res) => {
+    try {
+        const allowPublicCache = !req.headers.authorization && process.env.NODE_ENV !== "test";
+        const cached = process.env.NODE_ENV !== "test" ? cacheGet("setting:storefront") : undefined;
+        if (cached) {
+            if (allowPublicCache) res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+            return res.json(cached);
+        }
+        const rows = await Setting.find({ key: { $in: ["announcementBar", "offerPopup"] } }).lean();
+        const { announcementBar, offerPopup } = mergeStorefrontSettings(rows);
+        const payload = { announcementBar, offerPopup };
+        if (process.env.NODE_ENV !== "test") cacheSet("setting:storefront", payload, 60_000);
+        if (allowPublicCache) res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+        res.json(payload);
+    } catch (error) {
+        handleError(res, error, "Get storefront settings");
+    }
 };
 
 export const getSettings = async (req, res) => {
@@ -380,9 +544,7 @@ export const getSettings = async (req, res) => {
             { upsert: true }
         );
         const settings = await Setting.find().lean();
-        const mapped = {};
-        settings.forEach((s) => { mapped[s.key] = s.value; });
-        res.json(mapped);
+        res.json(mergeStorefrontSettings(settings));
     } catch (error) {
         handleError(res, error, "Get settings");
     }
@@ -391,13 +553,18 @@ export const getSettings = async (req, res) => {
 export const updateSetting = async (req, res) => {
     try {
         const { key, value } = req.body;
+        if (typeof key !== "string" || !Object.hasOwn(SETTING_RULES, key)) {
+            return res.status(400).json({ message: "Unknown setting" });
+        }
         const rule = SETTING_RULES[key];
-        if (!rule) return res.status(400).json({ message: "Unknown setting" });
         const setting = await Setting.findOneAndUpdate(
             { key },
             { $set: { value: rule(value), updatedAt: Date.now() } },
             { new: true, upsert: true }
-        );
+        ).lean();
+        cacheDel("setting:storefront");
+        cacheDel("setting:newArrivalsDays");
+        cacheClearPrefix("facets:");
         res.json(setting);
     } catch (error) {
         handleError(res, error, "Update setting");

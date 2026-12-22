@@ -1,11 +1,13 @@
 import mongoose from "mongoose";
 import Product from "../models/Product.js";
-import User from "../models/User.js";
 import Order from "../models/Order.js";
 import Setting from "../models/Setting.js";
 import { handleError, httpError, escapeRegex } from "../utils/httpError.js";
+import { cacheGet, cacheSet } from "../utils/cache.js";
+import { uploadSingleFile, destroyCloudinaryAsset } from "../middleware/upload.js";
 
 const MAX_PAGE_SIZE = 100;
+const MAX_FLAT_LIMIT = 100;
 const MAX_SEARCH_LENGTH = 100;
 // Statuses that prove the customer received the product
 const PURCHASED_STATUSES = ["delivered", "return-requested", "return-approved", "exchange-requested", "exchanged"];
@@ -24,6 +26,15 @@ const recomputeRatings = (product) => {
         : 0;
 };
 
+const getNewArrivalsDays = async () => {
+    const cached = cacheGet("setting:newArrivalsDays");
+    if (cached !== undefined) return cached;
+    const setting = await Setting.findOne({ key: "newArrivalsDays" }).lean();
+    const days = Number(setting?.value) > 0 ? Number(setting.value) : 14;
+    cacheSet("setting:newArrivalsDays", days, 60_000);
+    return days;
+};
+
 // Stock a product has in one size (mirrors utils/inventory.js availableStock).
 // Products with sizeStock track each size; legacy ones share `stock` across sizes.
 const stockInSize = (sizeExpr) => ({
@@ -34,7 +45,7 @@ const stockInSize = (sizeExpr) => ({
     ],
 });
 
-const QUERY_KEYS = ["category", "fabric", "style", "color", "size", "minPrice", "maxPrice", "search", "sort", "inStock", "onSale", "bands"];
+const QUERY_KEYS = ["category", "fabric", "style", "color", "size", "minPrice", "maxPrice", "search", "sort", "inStock", "onSale", "bands", "newArrivals"];
 const assertStrings = (q) => {
     for (const k of QUERY_KEYS) {
         if (q[k] !== undefined && typeof q[k] !== "string") throw httpError(400, `Invalid ${k}`);
@@ -42,15 +53,27 @@ const assertStrings = (q) => {
 };
 
 // One Mongo condition per filter, so a facet count can leave its own filter out.
-// Size means "can be bought in this size", not just "listed in this size".
+// Indexable predicates are paired alongside $expr so MongoDB uses indexes instead of full scans.
 const filterParts = (q) => {
     const parts = {};
     if (q.fabric) parts.fabric = { fabric: { $in: csv(q.fabric) } };
     if (q.style) parts.style = { style: { $in: csv(q.style) } };
     if (q.color) parts.color = { color: { $in: csv(q.color) } };
     if (q.size) {
-        const sizes = csv(q.size);
-        parts.size = { $expr: { $anyElementTrue: [{ $map: { input: sizes, as: "s", in: { $and: [{ $in: ["$$s", { $ifNull: ["$sizes", []] }] }, { $gt: [stockInSize("$$s"), 0] }] } } }] } };
+        const sizes = csv(q.size).map((s) => s.toUpperCase());
+        parts.size = {
+            sizes: { $in: sizes },
+            stock: { $gt: 0 },
+            $expr: {
+                $anyElementTrue: [{
+                    $map: {
+                        input: sizes,
+                        as: "s",
+                        in: { $and: [{ $in: ["$$s", { $ifNull: ["$sizes", []] }] }, { $gt: [stockInSize("$$s"), 0] }] },
+                    },
+                }],
+            },
+        };
     }
     const min = Number(q.minPrice);
     const max = Number(q.maxPrice);
@@ -59,14 +82,20 @@ const filterParts = (q) => {
     if (q.maxPrice && Number.isFinite(max)) price.$lte = Math.max(0, max);
     if (Object.keys(price).length) parts.price = { price };
     if (q.inStock === "true") parts.inStock = { stock: { $gt: 0 } };
-    if (q.onSale === "true") parts.onSale = { $expr: { $gt: ["$originalPrice", "$price"] } };
+    if (q.onSale === "true") parts.onSale = { originalPrice: { $gt: 0 }, $expr: { $gt: ["$originalPrice", "$price"] } };
     return parts;
 };
 
-// Category and free-text search apply to every listing and every facet
-const baseFilter = (q) => {
+// Category, newArrivals cutoff, and free-text search apply to every listing and every facet
+const buildBaseFilter = async (q) => {
     const filter = {};
     if (q.category) filter.category = q.category;
+    if (q.newArrivals === "true") {
+        const days = await getNewArrivalsDays();
+        const cutOffDate = new Date();
+        cutOffDate.setDate(cutOffDate.getDate() - days);
+        filter.createdAt = { $gte: cutOffDate };
+    }
     if (q.search && q.search.trim()) {
         const pattern = escapeRegex(q.search.trim().slice(0, MAX_SEARCH_LENGTH));
         filter.$or = ["name", "fabric", "style", "color", "category"].map((field) => ({ [field]: { $regex: pattern, $options: "i" } }));
@@ -79,18 +108,18 @@ const combine = (base, parts, except) => {
     return list.length ? { $and: [base, ...list] } : base;
 };
 
+// Apply short public Cache-Control only for anonymous storefront reads (authenticated admin calls stay no-store)
+const setPublicCache = (req, res, maxAge = 30, swr = 120) => {
+    if (!req.headers.authorization && process.env.NODE_ENV !== "test") {
+        res.set("Cache-Control", `public, max-age=${maxAge}, stale-while-revalidate=${swr}`);
+    }
+};
+
 export const getProducts = async (req, res) => {
     try {
         assertStrings(req.query);
-        const filter = combine(baseFilter(req.query), filterParts(req.query));
-
-        if (req.query.newArrivals === "true") {
-            const setting = await Setting.findOne({ key: "newArrivalsDays" }).lean();
-            const days = Number(setting?.value) > 0 ? Number(setting.value) : 14;
-            const cutOffDate = new Date();
-            cutOffDate.setDate(cutOffDate.getDate() - days);
-            filter.createdAt = { $gte: cutOffDate };
-        }
+        const base = await buildBaseFilter(req.query);
+        const filter = combine(base, filterParts(req.query));
 
         const sortMap = {
             newest: { createdAt: -1 },
@@ -106,22 +135,24 @@ export const getProducts = async (req, res) => {
         const page = parseInt(req.query.page, 10) || 0;
         const limit = Math.min(parseInt(req.query.limit, 10) || 0, MAX_PAGE_SIZE);
 
+        setPublicCache(req, res, 30, 120);
+
         // Paginated mode: when page >= 1
         if (page >= 1) {
             const perPage = limit > 0 ? limit : 12;
             const skip = (page - 1) * perPage;
             const [products, total] = await Promise.all([
-                Product.find(filter).select("-reviews").sort(sortOrder).skip(skip).limit(perPage).lean(),
+                Product.find(filter).select("-reviews -__v").sort(sortOrder).skip(skip).limit(perPage).lean(),
                 Product.countDocuments(filter),
             ]);
             const pages = Math.ceil(total / perPage);
             return res.json({ products, total, page, pages, hasMore: page < pages });
         }
 
-        // Flat-array mode (Home page, admin, etc.)
-        let query = Product.find(filter).select("-reviews").sort(sortOrder);
-        if (limit > 0) query = query.limit(limit);
-        res.json(await query.lean());
+        // Flat-array mode (Home page, search, etc.) — bounded to protect memory/bandwidth
+        const effectiveLimit = limit > 0 ? limit : MAX_FLAT_LIMIT;
+        const products = await Product.find(filter).select("-reviews -__v").sort(sortOrder).limit(effectiveLimit).lean();
+        res.json(products);
     } catch (error) {
         handleError(res, error, "Get products");
     }
@@ -137,6 +168,17 @@ export const getFacets = async (req, res) => {
         // Price band lower edges come from the client (utils/priceBands.js), e.g. bands=0,500,1000
         const edges = csv(req.query.bands || "").map(Number);
         if (edges.length > 10 || edges.some((n, i) => !Number.isFinite(n) || n < 0 || (i && n <= edges[i - 1]))) throw httpError(400, "Invalid bands");
+
+        const cacheKey = `facets:${JSON.stringify(QUERY_KEYS.filter((k) => req.query[k] !== undefined).map((k) => [k, req.query[k]]))}`;
+        if (process.env.NODE_ENV !== "test") {
+            const cached = cacheGet(cacheKey);
+            if (cached) {
+                setPublicCache(req, res, 60, 300);
+                return res.json(cached);
+            }
+        }
+
+        const base = await buildBaseFilter(req.query);
         const without = (key) => ({ $match: combine({}, parts, key) });
         const valueCounts = (field) => [
             without(field),
@@ -145,7 +187,9 @@ export const getFacets = async (req, res) => {
             { $sort: { _id: 1 } },
         ];
         const [result] = await Product.aggregate([
-            { $match: baseFilter(req.query) },
+            { $match: base },
+            // Project only the tiny fields needed for facets so reviews[], images[], etc. are never duplicated across 8 branches
+            { $project: { fabric: 1, style: 1, color: 1, sizes: 1, sizeStock: 1, stock: 1, price: 1, originalPrice: 1 } },
             {
                 $facet: {
                     fabric: valueCounts("fabric"),
@@ -153,19 +197,20 @@ export const getFacets = async (req, res) => {
                     color: valueCounts("color"),
                     size: [
                         without("size"),
+                        { $match: { stock: { $gt: 0 } } },
                         { $unwind: "$sizes" },
                         { $match: { $expr: { $gt: [stockInSize("$sizes"), 0] } } },
                         { $group: { _id: "$sizes", count: { $sum: 1 } } },
                     ],
                     ...(edges.length && { bands: [without("price"), { $bucket: { groupBy: "$price", boundaries: [...edges, Infinity], default: "below" } }] }),
                     inStock: [without("inStock"), { $match: { stock: { $gt: 0 } } }, { $count: "n" }],
-                    onSale: [without("onSale"), { $match: { $expr: { $gt: ["$originalPrice", "$price"] } } }, { $count: "n" }],
+                    onSale: [without("onSale"), { $match: { originalPrice: { $gt: 0 }, $expr: { $gt: ["$originalPrice", "$price"] } } }, { $count: "n" }],
                     total: [without(), { $count: "n" }],
                 },
             },
         ]);
         const list = (rows) => rows.map((r) => ({ value: r._id, count: r.count }));
-        res.json({
+        const payload = {
             fabric: list(result.fabric),
             style: list(result.style),
             color: list(result.color),
@@ -174,7 +219,10 @@ export const getFacets = async (req, res) => {
             inStock: result.inStock[0]?.n || 0,
             onSale: result.onSale[0]?.n || 0,
             total: result.total[0]?.n || 0,
-        });
+        };
+        if (process.env.NODE_ENV !== "test") cacheSet(cacheKey, payload, 30_000);
+        setPublicCache(req, res, 60, 300);
+        res.json(payload);
     } catch (error) {
         handleError(res, error, "Get facets");
     }
@@ -183,16 +231,19 @@ export const getFacets = async (req, res) => {
 export const getProductById = async (req, res) => {
     try {
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Product not found" });
-        const product = await Product.findById(req.params.id).lean();
+        const product = await Product.findById(req.params.id).select("-__v").lean();
         if (!product) return res.status(404).json({ message: "Product not found" });
+        setPublicCache(req, res, 15, 60);
         res.json(product);
     } catch (error) {
         handleError(res, error, "Get product");
     }
 };
 
-// POST /api/products/:id/reviews — verified purchasers only; re-posting edits the review
+// POST /api/products/:id/reviews — verified purchasers only; re-posting edits the review.
+// Image upload to Cloudinary happens ONLY after validating fields, product existence, and purchase.
 export const addReview = async (req, res) => {
+    let uploaded = null;
     try {
         const rating = Number(req.body.rating);
         const comment = typeof req.body.comment === "string" ? req.body.comment.trim() : "";
@@ -201,32 +252,47 @@ export const addReview = async (req, res) => {
         if (comment.length > 1000) throw httpError(400, "Comment must be 1000 characters or fewer");
 
         if (!mongoose.isValidObjectId(req.params.id)) throw httpError(404, "Product not found");
-        const product = await Product.findById(req.params.id);
-        if (!product) throw httpError(404, "Product not found");
+        const exists = await Product.exists({ _id: req.params.id });
+        if (!exists) throw httpError(404, "Product not found");
 
         const userId = req.user.id;
-        const purchased = await Order.exists({ userId, status: { $in: PURCHASED_STATUSES }, "items.productId": product._id });
+        const purchased = await Order.exists({ userId, status: { $in: PURCHASED_STATUSES }, "items.productId": req.params.id });
         if (!purchased) throw httpError(403, "Only customers who received this product can review it");
 
-        const userObj = await User.findById(userId).select("name").lean();
-        const userName = userObj?.name || "Customer";
-        const imageUrl = req.imageUrl || "";
-
-        const existing = product.reviews.find((r) => String(r.userId) === String(userId));
-        if (existing) {
-            existing.rating = rating;
-            existing.comment = comment;
-            if (imageUrl) existing.imageUrl = imageUrl;
-            existing.verifiedPurchase = true;
-            existing.createdAt = Date.now();
-        } else {
-            product.reviews.push({ userId, userName, rating, comment, imageUrl, verifiedPurchase: true });
+        if (req.file) {
+            uploaded = await uploadSingleFile(req.file);
         }
+        const userName = req.user.name || "Customer";
+        const imageUrl = uploaded?.secure_url || "";
 
-        recomputeRatings(product);
-        await product.save();
-        res.status(existing ? 200 : 201).json(product);
+        // Retry boundedly on Mongoose VersionError if two reviews land concurrently on the same product
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const product = await Product.findById(req.params.id);
+            if (!product) throw httpError(404, "Product not found");
+
+            const existing = product.reviews.find((r) => String(r.userId) === String(userId));
+            if (existing) {
+                existing.rating = rating;
+                existing.comment = comment;
+                if (imageUrl) existing.imageUrl = imageUrl;
+                existing.verifiedPurchase = true;
+                existing.createdAt = Date.now();
+            } else {
+                product.reviews.push({ userId, userName, rating, comment, imageUrl, verifiedPurchase: true });
+            }
+
+            recomputeRatings(product);
+            try {
+                await product.save();
+                uploaded = null; // committed; keep asset
+                return res.status(existing ? 200 : 201).json(product);
+            } catch (saveErr) {
+                if (saveErr?.name === "VersionError" && attempt < 2) continue;
+                throw saveErr;
+            }
+        }
     } catch (error) {
+        if (uploaded?.public_id) await destroyCloudinaryAsset(uploaded.public_id, uploaded.resource_type);
         handleError(res, error, "Add review");
     }
 };
@@ -235,17 +301,25 @@ export const addReview = async (req, res) => {
 export const deleteReview = async (req, res) => {
     try {
         if (!mongoose.isValidObjectId(req.params.id)) throw httpError(404, "Product not found");
-        const product = await Product.findById(req.params.id);
-        if (!product) throw httpError(404, "Product not found");
-
         const targetUserId = req.user.role === "admin" && req.query.userId ? String(req.query.userId) : String(req.user.id);
-        const before = product.reviews.length;
-        product.reviews = product.reviews.filter((r) => String(r.userId) !== targetUserId);
-        if (product.reviews.length === before) throw httpError(404, "Review not found");
 
-        recomputeRatings(product);
-        await product.save();
-        res.json(product);
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const product = await Product.findById(req.params.id);
+            if (!product) throw httpError(404, "Product not found");
+
+            const before = product.reviews.length;
+            product.reviews = product.reviews.filter((r) => String(r.userId) !== targetUserId);
+            if (product.reviews.length === before) throw httpError(404, "Review not found");
+
+            recomputeRatings(product);
+            try {
+                await product.save();
+                return res.json(product);
+            } catch (saveErr) {
+                if (saveErr?.name === "VersionError" && attempt < 2) continue;
+                throw saveErr;
+            }
+        }
     } catch (error) {
         handleError(res, error, "Delete review");
     }

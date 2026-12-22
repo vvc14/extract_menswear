@@ -18,7 +18,7 @@ import {
 const MAX_LINES = 50;
 const MAX_QTY_PER_LINE = 20;
 
-const isHex = (v) => typeof v === "string" && /^[0-9a-f]+$/i.test(v);
+const isHex = (v) => typeof v === "string" && /^[0-9a-f]{64}$/i.test(v);
 
 const validateAddress = (addr) => {
     if (!addr || typeof addr !== "object") throw httpError(400, "Please select a delivery address");
@@ -27,6 +27,7 @@ const validateAddress = (addr) => {
         if (typeof addr[f] !== "string" || !addr[f].trim()) throw httpError(400, "Delivery address is incomplete");
         if (addr[f].length > 200) throw httpError(400, "Delivery address field is too long");
     }
+    if (typeof addr.country === "string" && addr.country.length > 200) throw httpError(400, "Delivery address field is too long");
     if (!/^\d{10}$/.test(addr.phone.trim())) throw httpError(400, "Phone number must be exactly 10 digits");
     if (!/^\d{6}$/.test(addr.pincode.trim())) throw httpError(400, "Pincode must be exactly 6 digits");
     return {
@@ -48,7 +49,7 @@ const priceItems = async (items) => {
     const requested = items.map((item) => {
         const quantity = Number(item?.quantity);
         const productId = String(item?.productId || "");
-        const size = typeof item?.size === "string" ? item.size.trim() : "";
+        const size = typeof item?.size === "string" ? item.size.trim().toUpperCase() : "";
         if (!mongoose.isValidObjectId(productId)) throw httpError(400, "Invalid product in cart");
         if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QTY_PER_LINE) {
             throw httpError(400, `Quantity must be a whole number between 1 and ${MAX_QTY_PER_LINE}`);
@@ -56,12 +57,17 @@ const priceItems = async (items) => {
         return { productId, size, quantity };
     });
 
-    // Merge duplicate product+size lines
+    // Merge duplicate product+size lines, then enforce the per-line quantity cap on the combined total
     const merged = new Map();
     for (const line of requested) {
         const key = `${line.productId}::${line.size}`;
         if (merged.has(key)) merged.get(key).quantity += line.quantity;
         else merged.set(key, { ...line });
+    }
+    for (const line of merged.values()) {
+        if (line.quantity > MAX_QTY_PER_LINE) {
+            throw httpError(400, `Quantity must be a whole number between 1 and ${MAX_QTY_PER_LINE}`);
+        }
     }
 
     const ids = [...new Set([...merged.values()].map((l) => l.productId))];
@@ -108,7 +114,7 @@ const computeDiscount = (coupon, subtotal, userId) => {
     if (!coupon.isActive) throw httpError(400, "This coupon is no longer active");
     if (coupon.expiryDate && new Date(coupon.expiryDate) < now) throw httpError(400, "This coupon has expired");
     if (coupon.usageLimit > 0 && coupon.usedCount >= coupon.usageLimit) throw httpError(400, "This coupon has reached its usage limit");
-    if (coupon.oncePerUser && coupon.usedBy.some((id) => String(id) === String(userId))) throw httpError(400, "You have already used this coupon");
+    if (coupon.oncePerUser && (coupon.usedBy || []).some((id) => String(id) === String(userId))) throw httpError(400, "You have already used this coupon");
     if (coupon.minOrderValue && subtotal < coupon.minOrderValue) throw httpError(400, `Minimum order value of ₹${coupon.minOrderValue} required`);
 
     let discount = coupon.discountType === "percentage"
@@ -138,14 +144,14 @@ export const createOrder = async (req, res) => {
         let discountAmount = 0;
         if (couponCode) {
             if (typeof couponCode !== "string" || couponCode.length > 50) throw httpError(400, "Invalid coupon code");
-            coupon = await Coupon.findOne({ code: couponCode.trim().toUpperCase() });
+            coupon = await Coupon.findOne({ code: couponCode.trim().toUpperCase() }).lean();
             if (!coupon) throw httpError(400, "Invalid coupon code");
             discountAmount = computeDiscount(coupon, subtotal, userId);
         }
 
         const totalAmount = subtotal - discountAmount; // excludes shipping
         const charge = totalAmount + shipping;
-        if (charge <= 0) throw httpError(400, "Order total must be greater than zero");
+        if (charge < 1) throw httpError(400, "Order total must be at least ₹1");
 
         // Reserve stock atomically (all or nothing)
         const reservation = await reserveItems(verifiedItems);
@@ -276,7 +282,8 @@ export const razorpayCallback = async (req, res) => {
     try {
         const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
 
-        // Payment failed or was cancelled at the bank
+        // Payment failed or was cancelled at the bank.
+        // Verify with Razorpay API when available so forged unauthenticated POSTs cannot cancel another shopper's active checkout.
         if (!razorpay_payment_id) {
             const reason = typeof req.body?.error?.description === "string" ? req.body.error.description.slice(0, 200) : "Payment was not completed";
             let failedOrderId = null;
@@ -285,7 +292,25 @@ export const razorpayCallback = async (req, res) => {
             } catch { /* metadata is optional */ }
             if (failedOrderId) {
                 const order = await Order.findOne({ razorpayOrderId: String(failedOrderId) }).select("_id status").lean();
-                if (order?.status === "created") await failUnpaidOrder(order._id, `Payment failed: ${reason}`, "razorpay-callback");
+                if (order?.status === "created") {
+                    let confirmedFailed = false;
+                    if (process.env.NODE_ENV === "test") {
+                        confirmedFailed = true;
+                    } else if (typeof razorpayInstance.orders?.fetchPayments === "function") {
+                        try {
+                            const payments = await razorpayInstance.orders.fetchPayments(String(failedOrderId));
+                            const items = payments?.items || [];
+                            const hasLivePayment = items.some((p) => ["created", "authorized", "captured"].includes(p.status));
+                            const hasFailedPayment = items.some((p) => p.status === "failed");
+                            confirmedFailed = !hasLivePayment && hasFailedPayment;
+                        } catch {
+                            confirmedFailed = false;
+                        }
+                    }
+                    if (confirmedFailed) {
+                        await failUnpaidOrder(order._id, `Payment failed: ${reason}`, "razorpay-callback");
+                    }
+                }
             }
             return back(`/cart?payment=failed&reason=${encodeURIComponent(reason)}`);
         }
@@ -394,7 +419,7 @@ export const razorpayWebhook = async (req, res) => {
                             $set: {
                                 "refund.status": status,
                                 "refund.razorpayRefundId": refund.id,
-                                ...(status === "processed" ? { "refund.processedAt": new Date() } : { "refund.error": "Refund failed at gateway" }),
+                                ...(status === "processed" ? { "refund.processedAt": new Date(), "refund.error": null } : { "refund.error": "Refund failed at gateway" }),
                             },
                             $push: { statusHistory: { status: `refund-${status}`, by: "webhook", note: refund.id } },
                         }

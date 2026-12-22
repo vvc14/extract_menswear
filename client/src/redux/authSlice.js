@@ -5,7 +5,15 @@ import { createSlice } from "@reduxjs/toolkit";
 const loadAuth = () => {
     try {
         const parsed = JSON.parse(localStorage.getItem("extractAuth"));
-        if (parsed?.token && parsed.user) return { token: parsed.token, user: parsed.user };
+        if (
+            typeof parsed?.token === "string" &&
+            parsed.token &&
+            parsed.user &&
+            typeof parsed.user === "object" &&
+            !Array.isArray(parsed.user)
+        ) {
+            return { token: parsed.token, user: parsed.user };
+        }
     } catch { /* storage unavailable or corrupt: start signed out */ }
     return { token: null, user: null };
 };

@@ -1,9 +1,9 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { removeFromCart, updateQuantity, clearCart, updateCartStocks, MAX_QTY_PER_LINE } from "../redux/cartSlice";
 import { showAlert } from "../redux/alertSlice";
 import { useNavigate, Link, useLocation } from "react-router-dom";
-import { initiateRazorpayPayment } from "../services/razorpay";
+import { initiateRazorpayPayment, preloadRazorpay } from "../services/razorpay";
 import API, { apiErrorMessage } from "../services/api";
 import { stockForSize } from "../utils/stock";
 import { 
@@ -44,29 +44,46 @@ export default function Cart() {
     const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
     const shipping = items.reduce((sum, i) => sum + (Number(i.shippingCost) || 0) * i.quantity, 0);
 
-    // Refresh price and per-size stock for every line from the database on load
+    // Preload Razorpay checkout script only when the shopper actually has items in their bag
     useEffect(() => {
-        if (items.length === 0) return;
+        if (items.length > 0) preloadRazorpay();
+    }, [items.length]);
+
+    const lineKeys = useMemo(
+        () => [...new Set(items.map((i) => `${i._id}::${i.size || ""}`))].sort().join("|"),
+        [items],
+    );
+
+    // Refresh price and per-size stock whenever the bag's set of product lines changes (including post-login hydration)
+    useEffect(() => {
+        if (!lineKeys) return;
+        const controller = new AbortController();
+        const lines = lineKeys.split("|").map((k) => {
+            const sep = k.indexOf("::");
+            return { id: k.slice(0, sep), size: k.slice(sep + 2) };
+        });
 
         const syncStock = async () => {
-            const ids = [...new Set(items.map((i) => i._id))];
+            const ids = [...new Set(lines.map((l) => l.id))];
             const results = await Promise.all(ids.map(async (id) => {
                 try {
-                    const { data } = await API.get(`/products/${id}`);
+                    const { data } = await API.get(`/products/${id}`, { signal: controller.signal });
                     return [id, data];
                 } catch (err) {
+                    if (controller.signal.aborted || err?.code === "ERR_CANCELED") return [id, undefined];
                     return [id, err.response?.status === 404 ? null : undefined];
                 }
             }));
+            if (controller.signal.aborted) return;
             const byId = new Map(results);
-            const updates = items.map((item) => {
-                const product = byId.get(item._id);
-                if (product === null) return { id: item._id, size: item.size, deleted: true };
+            const updates = lines.map(({ id, size }) => {
+                const product = byId.get(id);
+                if (product === null) return { id, size, deleted: true };
                 if (!product) return null;
                 return {
-                    id: item._id,
-                    size: item.size,
-                    stock: stockForSize(product, item.size),
+                    id,
+                    size,
+                    stock: stockForSize(product, size),
                     price: product.price,
                     shippingCost: product.shippingCost || 0,
                     name: product.name,
@@ -77,8 +94,8 @@ export default function Cart() {
         };
 
         syncStock();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+        return () => controller.abort();
+    }, [lineKeys, dispatch]);
 
     // Check if any item has stock issues
     const hasStockIssues = items.some((item) => {
@@ -88,6 +105,15 @@ export default function Cart() {
 
     const [placingOrder, setPlacingOrder] = useState(false);
     const [checkoutError, setCheckoutError] = useState("");
+
+    // Reset busy state if the user hits browser Back from a mobile redirect-mode bank page (bfcache restore)
+    useEffect(() => {
+        const onPageShow = (e) => {
+            if (e.persisted) setPlacingOrder(false);
+        };
+        window.addEventListener("pageshow", onPageShow);
+        return () => window.removeEventListener("pageshow", onPageShow);
+    }, []);
 
     const [addresses, setAddresses] = useState([]);
     const [selectedIdx, setSelectedIdx] = useState(null);
@@ -120,15 +146,18 @@ export default function Cart() {
     const actualDiscount = appliedCoupon ? Math.min(appliedCoupon.discountAmount, subtotal) : 0;
 
     useEffect(() => {
+        const controller = new AbortController();
         const fetchCoupons = async () => {
             try {
-                const { data } = await API.get("/coupons");
-                setAvailableCoupons(data || []);
+                const { data } = await API.get("/coupons", { signal: controller.signal });
+                if (!controller.signal.aborted) setAvailableCoupons(data || []);
             } catch (err) {
+                if (controller.signal.aborted || err?.code === "ERR_CANCELED") return;
                 console.error("Failed to fetch available coupons:", err);
             }
         };
         fetchCoupons();
+        return () => controller.abort();
     }, []);
 
     useEffect(() => {
@@ -137,31 +166,40 @@ export default function Cart() {
                 setAddDropdownOpen(false);
             }
         };
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
+        document.addEventListener("pointerdown", handleClickOutside);
+        return () => document.removeEventListener("pointerdown", handleClickOutside);
     }, []);
 
     useEffect(() => {
-        if (user) {
-            const fetchProfile = async () => {
-                try {
-                    const { data } = await API.get("/auth/profile");
-                    const userAddresses = data.addresses || [];
-                    setAddresses(userAddresses);
-                    
-                    if (userAddresses.length > 0) {
-                        const defaultIdx = userAddresses.findIndex(a => a.isDefault);
-                        setSelectedIdx(defaultIdx !== -1 ? defaultIdx : 0);
-                    } else {
-                        setShowForm(true);
-                    }
-                } catch (err) {
-                    console.error("Failed to load user profile for shipping addresses:", err);
+        if (!user) {
+            setAddresses([]);
+            setSelectedIdx(null);
+            setShowForm(false);
+            setEditAddressIdx(null);
+            return;
+        }
+        const controller = new AbortController();
+        const fetchProfile = async () => {
+            try {
+                const { data } = await API.get("/auth/profile", { signal: controller.signal });
+                if (controller.signal.aborted) return;
+                const userAddresses = data.addresses || [];
+                setAddresses(userAddresses);
+
+                if (userAddresses.length > 0) {
+                    const defaultIdx = userAddresses.findIndex(a => a.isDefault);
+                    setSelectedIdx(defaultIdx !== -1 ? defaultIdx : 0);
+                } else {
                     setShowForm(true);
                 }
-            };
-            fetchProfile();
-        }
+            } catch (err) {
+                if (controller.signal.aborted || err?.code === "ERR_CANCELED") return;
+                console.error("Failed to load user profile for shipping addresses:", err);
+                setShowForm(true);
+            }
+        };
+        fetchProfile();
+        return () => controller.abort();
     }, [user]);
 
     const handleAddAddress = async (e) => {
@@ -248,8 +286,10 @@ export default function Cart() {
         setApplyingCoupon(true);
         setCouponError("");
         setCouponSuccess("");
+        const currentSubtotal = subtotal;
         try {
-            const { data } = await API.post("/coupons/validate", { code, subtotal });
+            const { data } = await API.post("/coupons/validate", { code, subtotal: currentSubtotal });
+            lastCouponSubtotalRef.current = currentSubtotal;
             setAppliedCoupon(data);
             setCouponSuccess(`Coupon applied! You saved ₹${data.discountAmount.toLocaleString("en-IN")}`);
             setCouponInput("");
@@ -267,14 +307,48 @@ export default function Cart() {
         setCouponError("");
     };
 
-    // Auto-remove coupon if cart contents change
+    // Silently re-validate an applied coupon when subtotal changes; only remove it if no longer eligible
+    const couponCodeApplied = appliedCoupon?.code || "";
+    const lastCouponSubtotalRef = useRef(null);
     useEffect(() => {
-        if (appliedCoupon) {
-            handleRemoveCoupon();
-            dispatch(showAlert({ title: "Cart Updated", message: "Coupon removed because your cart was modified. Please re-apply if applicable." }));
+        if (!couponCodeApplied) {
+            lastCouponSubtotalRef.current = null;
+            return;
         }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [subtotal, totalItems]);
+        if (lastCouponSubtotalRef.current === null) {
+            lastCouponSubtotalRef.current = subtotal;
+            return;
+        }
+        if (lastCouponSubtotalRef.current === subtotal) return;
+        lastCouponSubtotalRef.current = subtotal;
+        if (subtotal <= 0) {
+            setAppliedCoupon(null);
+            setCouponSuccess("");
+            return;
+        }
+        const controller = new AbortController();
+        API.post("/coupons/validate", { code: couponCodeApplied, subtotal }, { signal: controller.signal })
+            .then(({ data }) => {
+                if (controller.signal.aborted) return;
+                setAppliedCoupon(data);
+                setCouponSuccess(`Coupon applied! You saved ₹${data.discountAmount.toLocaleString("en-IN")}`);
+                setCouponError("");
+            })
+            .catch((err) => {
+                if (controller.signal.aborted || err?.code === "ERR_CANCELED") return;
+                // Only clear the coupon if the server explicitly rejected eligibility (4xx); keep it on transient network/5xx blips
+                const status = err?.response?.status;
+                if (status && status >= 400 && status < 500) {
+                    setAppliedCoupon(null);
+                    setCouponSuccess("");
+                    dispatch(showAlert({
+                        title: "Coupon removed",
+                        message: err.response?.data?.message || "Your bag no longer qualifies for this coupon.",
+                    }));
+                }
+            });
+        return () => controller.abort();
+    }, [couponCodeApplied, subtotal, dispatch]);
 
     const handleCheckout = async () => {
         if (placingOrder) return;
@@ -379,12 +453,15 @@ export default function Cart() {
                 onFailure: (message) => setCheckoutError(message),
             });
         } catch (err) {
+            if (razorpayOrderId) {
+                API.post("/payment/razorpay/cancel", { razorpayOrderId }).catch(() => {});
+            }
             setCheckoutError(apiErrorMessage(err, "Could not start checkout. Please try again."));
             setPlacingOrder(false);
         }
     };
 
-    const inputClass = "w-full bg-white dark:bg-slate-900  text-slate-900 dark:text-white text-[15px] px-4 py-2.5 outline-none focus:border-primary dark:focus:border-sign   transition-shadow";
+    const inputClass = "w-full bg-white dark:bg-slate-900 border border-control text-slate-900 dark:text-white text-[16px] sm:text-[15px] px-4 py-2.5 outline-none focus:border-primary dark:focus:border-sign transition-shadow";
     const labelClass = "block text-[14px] font-medium text-slate-700 dark:text-slate-300 mb-1.5";
     const hintClass = "text-[14px] text-slate-600 dark:text-slate-400 mt-1";
     const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
@@ -392,7 +469,7 @@ export default function Cart() {
 
     if (items.length === 0) {
         return (
-            <main id="main-content" className="bg-slate-50 dark:bg-[#121212] min-h-[70vh]">
+            <main id="main-content" className="bg-slate-50 dark:bg-[#121212] min-h-[70dvh]">
                 <div className="page-wrap py-20 sm:py-28 flex flex-col items-center text-center">
                     {/* an empty rail: the bag is the customer's own rack */}
                     <div className="hang-rail w-full max-w-md text-slate-400 dark:text-slate-500" aria-hidden="true">
@@ -456,7 +533,7 @@ export default function Cart() {
                                         animate={{ opacity: 1, y: 0 }}
                                         exit={{ opacity: 0, y: 8 }}
                                         transition={{ duration: 0.15 }}
-                                        className="absolute right-0 top-full mt-2 w-44 bg-white dark:bg-slate-900 z-50"
+                                        className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-44 border border-line bg-white dark:bg-slate-900 shadow-lg z-50"
                                     >
                                         {[["/shirts", "Shirts rack"], ["/trousers", "Trousers rack"]].map(([to, label]) => (
                                             <Link key={to} to={to} onClick={() => setAddDropdownOpen(false)} className="flex items-center min-h-[44px] px-4 text-[14px] font-bold text-slate-900 dark:text-white hover:bg-sign hover:text-ink">
@@ -486,7 +563,7 @@ export default function Cart() {
                             {items.map((item) => (
                                 <li key={`${item._id}-${item.size || ""}`} className="flex gap-3 sm:gap-5 p-3 sm:p-6">
                                     <Link to={`/product/${item._id}`} className="shrink-0" tabIndex={-1} aria-hidden="true">
-                                        <img src={item.images?.[0] || item.imageUrl} srcSet={srcSetFor(item.images?.[0] || item.imageUrl)} sizes="110px" alt="" width="110" height="140" className="w-[85px] h-[110px] sm:w-[110px] sm:h-[140px] object-cover object-top border border-line bg-slate-50" />
+                                        <img src={item.images?.[0] || item.imageUrl} srcSet={srcSetFor(item.images?.[0] || item.imageUrl)} sizes="110px" alt="" width="110" height="140" loading="lazy" decoding="async" className="w-[78px] h-[102px] sm:w-[110px] sm:h-[140px] object-cover object-center border border-line bg-slate-50" />
                                     </Link>
 
                                     <div className="flex-1 flex flex-col justify-between min-w-0 py-0.5">
@@ -591,7 +668,7 @@ export default function Cart() {
                                                 <label htmlFor="addr-street" className={labelClass}>Street address</label>
                                                 <input id="addr-street" type="text" autoComplete="street-address" value={addressForm.street} onChange={(e) => setAddressForm({ ...addressForm, street: e.target.value })} placeholder="Flat / house no., street, area" required className={inputClass} />
                                             </div>
-                                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                                            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-4 gap-4">
                                                 <div>
                                                     <label htmlFor="addr-city" className={labelClass}>City</label>
                                                     <input id="addr-city" type="text" autoComplete="address-level2" value={addressForm.city} onChange={(e) => setAddressForm({ ...addressForm, city: e.target.value })} placeholder="City" required className={inputClass} />
@@ -631,7 +708,7 @@ export default function Cart() {
                                                 const picked = selectedIdx === idx;
                                                 return (
                                                     <div key={idx} className={`relative border transition-colors ${picked ? "border-line dark:border-sign bg-sign/25 dark:bg-sign/10 " : "border-line   dark:hover:border-slate-400"}`}>
-                                                        <label className="flex gap-4 p-4 sm:p-5 pr-28 cursor-pointer break-words">
+                                                        <label className="flex gap-3 sm:gap-4 p-4 sm:p-5 sm:pr-28 cursor-pointer break-words">
                                                             <input type="radio" name="delivery-address" checked={picked} onChange={() => setSelectedIdx(idx)} className="mt-1 w-5 h-5 shrink-0 accent-primary dark:accent-[#ffffff]" />
                                                             <span className="space-y-1 min-w-0">
                                                                 <span className="flex items-center gap-2 flex-wrap">
@@ -646,7 +723,7 @@ export default function Cart() {
                                                                 </span>
                                                             </span>
                                                         </label>
-                                                        <div className="absolute top-2 right-2 flex items-center">
+                                                        <div className="flex items-center justify-end border-t border-line/60 px-2 py-1 sm:border-0 sm:p-0 sm:absolute sm:top-2 sm:right-2">
                                                             <button type="button" onClick={(e) => handleEditAddressClick(e, idx)} className="w-11 h-11 flex items-center justify-center text-slate-600 dark:text-slate-400 hover:text-ink hover:bg-sign" aria-label={`Edit address for ${addr.name}`}>
                                                                 <HiOutlinePencil className="w-4 h-4" aria-hidden="true" />
                                                             </button>
@@ -677,21 +754,21 @@ export default function Cart() {
 
                     {/* The bill */}
                     <aside aria-labelledby="bill-heading" className="lg:w-[400px] shrink-0">
-                        <div className="lg:sticky lg:top-32">
+                        <div className="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto filter-scroll">
                             <Receipt>
                                 <ReceiptHead />
                                 <h2 id="bill-heading" className="mt-3 text-center text-[14px] font-medium uppercase tracking-[0.2em] text-slate-600 dark:text-slate-300">Your bill</h2>
                                 <ReceiptRule />
                                 <dl className="flex flex-col gap-2.5">
                                     <ReceiptLine label={`${totalItems} piece${totalItems !== 1 ? "s" : ""}`} value={inr(subtotal)} />
-                                    {appliedCoupon && <ReceiptLine label={`Coupon ${appliedCoupon.code}`} value={`- ${inr(actualDiscount)}`} tone="text-hot" />}
-                                    <ReceiptLine label="Delivery" value={shipping === 0 ? "Free" : inr(shipping)} tone={shipping === 0 ? "text-ink" : ""} />
+                                    {appliedCoupon && <ReceiptLine label={`Coupon ${appliedCoupon.code}`} value={`- ${inr(actualDiscount)}`} tone="text-hot dark:text-rose-400" />}
+                                    <ReceiptLine label="Delivery" value={shipping === 0 ? "Free" : inr(shipping)} tone={shipping === 0 ? "text-slate-900 dark:text-white" : ""} />
                                 </dl>
 
                                 <ReceiptRule />
                                 <div>
                                     <label htmlFor="coupon-code" className="block text-[14px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Coupon code</label>
-                                    <div className="flex gap-2">
+                                    <div className="flex flex-col min-[360px]:flex-row gap-2">
                                         <input
                                             id="coupon-code"
                                             type="text"
@@ -747,6 +824,7 @@ export default function Cart() {
 
                                 <ReceiptRule />
                                 <dl><ReceiptLine label="To pay" value={inr(total)} strong /></dl>
+                                <p className="mt-1 text-right text-[12px] text-slate-500 dark:text-slate-400">All prices inclusive of applicable GST</p>
                                 {actualDiscount > 0 && <p className="mt-1 text-right text-[14px] font-medium text-hot dark:text-rose-400">You save {inr(actualDiscount)} with the coupon</p>}
 
                                 <button
@@ -762,8 +840,15 @@ export default function Cart() {
                                     <p className="mt-3 text-[14px] font-bold text-hot dark:text-rose-400 text-center">Some pieces are sold out or over the stock left. Remove or adjust them above.</p>
                                 )}
                                 <p className="mt-4 flex items-center justify-center gap-2 text-[14px] font-semibold text-slate-600 dark:text-slate-400">
-                                    <HiOutlineShieldCheck className="w-4 h-4" aria-hidden="true" />
+                                    <HiOutlineShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
                                     Paid through Razorpay: UPI, cards, wallets
+                                </p>
+                                <p className="mt-2.5 text-center text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">
+                                    By paying, you agree to our{" "}
+                                    <Link to="/terms" className="underline underline-offset-4 hover:text-slate-900 dark:hover:text-white">Terms</Link>,{" "}
+                                    <Link to="/privacy" className="underline underline-offset-4 hover:text-slate-900 dark:hover:text-white">Privacy Policy</Link>
+                                    {" "}&amp;{" "}
+                                    <Link to="/returns" className="underline underline-offset-4 hover:text-slate-900 dark:hover:text-white">Returns</Link>.
                                 </p>
                             </Receipt>
                         </div>
