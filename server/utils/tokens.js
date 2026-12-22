@@ -4,7 +4,6 @@ import jwt from "jsonwebtoken";
 // (e.g. an OTP proof token used as a login session).
 const AUD = {
     user: "extract:user",
-    admin: "extract:admin",
     signup: "extract:otp-signup",
     reset: "extract:otp-reset",
 };
@@ -14,21 +13,6 @@ export const signUserToken = (user) =>
         { id: String(user._id), email: user.email, role: user.role, type: "user", tv: user.tokenVersion || 0 },
         process.env.JWT_SECRET,
         { expiresIn: user.role === "admin" ? "12h" : "7d", audience: AUD.user } // admin rights: a short session
-    );
-
-// kind: "admin" for the Admin collection, "user" for a User with role "admin"
-export const signAdminToken = (doc, kind) =>
-    jwt.sign(
-        {
-            id: String(doc._id),
-            username: doc.username || doc.name || doc.email,
-            role: "admin",
-            type: "admin",
-            kind,
-            tv: doc.tokenVersion || 0,
-        },
-        process.env.JWT_SECRET,
-        { expiresIn: "12h", audience: AUD.admin }
     );
 
 // `tv` binds a reset token to the account's token version, making it single-use
@@ -41,6 +25,6 @@ export const verifyOtpToken = (token, email, purpose, tv = 0) => {
     return decoded.purpose === purpose && decoded.email === email && (decoded.tv || 0) === (tv || 0);
 };
 
-// Verify a session token (user or admin). Returns the decoded payload or throws.
+// Verify a session token. Returns the decoded payload or throws.
 export const verifySessionToken = (token) =>
-    jwt.verify(token, process.env.JWT_SECRET, { audience: [AUD.user, AUD.admin] });
+    jwt.verify(token, process.env.JWT_SECRET, { audience: AUD.user });

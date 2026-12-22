@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
 import { handleError } from "../utils/httpError.js";
+import { generateInvoicePDFBuffer } from "../utils/pdfGenerator.js";
 import { reserveLine, releaseLine } from "../utils/inventory.js";
 import {
     RETURN_WINDOW_DAYS,
@@ -9,6 +10,7 @@ import {
     releaseCouponForOrder,
     releaseExchangeReservations,
     issueRefund,
+    refundIsStuck,
     failUnpaidOrder,
     notifyCustomer,
     notifyAdmin,
@@ -67,6 +69,19 @@ export const getOrderById = async (req, res) => {
         res.json(order);
     } catch (error) {
         handleError(res, error, "Get order");
+    }
+};
+
+// GET /api/orders/:id/invoice — the same PDF that is emailed; owner, or an admin
+export const downloadInvoice = async (req, res) => {
+    try {
+        const scope = req.user.role === "admin" ? null : req.user.id;
+        const order = await findOrder(req.params.id, scope, { lean: true });
+        if (!order?.invoiceNumber) return res.status(404).json({ message: "Invoice not found" });
+        const pdf = await generateInvoicePDFBuffer(order);
+        res.set({ "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="Invoice_${order.invoiceNumber}.pdf"` }).send(pdf);
+    } catch (error) {
+        handleError(res, error, "Download invoice");
     }
 };
 
@@ -257,11 +272,9 @@ export const getAllOrders = async (req, res) => {
 // GET /api/orders/admin/stats — revenue and counts computed from raw orders
 export const getOrderStats = async (req, res) => {
     try {
-        const [byStatus] = await Promise.all([
-            Order.aggregate([
-                { $match: { status: { $nin: HIDDEN_FROM_LISTS } } },
-                { $group: { _id: "$status", count: { $sum: 1 }, amount: { $sum: { $add: ["$totalAmount", { $ifNull: ["$shipping", 0] }] } } } },
-            ]),
+        const byStatus = await Order.aggregate([
+            { $match: { status: { $nin: HIDDEN_FROM_LISTS } } },
+            { $group: { _id: "$status", count: { $sum: 1 }, amount: { $sum: { $add: ["$totalAmount", { $ifNull: ["$shipping", 0] }] } } } },
         ]);
         const stats = { totalOrders: 0, revenue: 0, pendingReturns: 0, pendingExchanges: 0, byStatus: {} };
         for (const row of byStatus) {
@@ -362,7 +375,7 @@ export const retryRefund = async (req, res) => {
         if (!["cancelled", "returned"].includes(order.status)) {
             return res.status(400).json({ message: "Refunds apply to cancelled or returned orders only" });
         }
-        if (order.refund?.status === "processed" || order.refund?.status === "pending") {
+        if (order.refund?.status === "processed" || (order.refund?.status === "pending" && !refundIsStuck(order.refund))) {
             return res.status(400).json({ message: `Refund already ${order.refund.status}` });
         }
         const refund = await issueRefund(order._id, order.refund?.reason || `Refund for ${order.status} order`, `admin:${req.admin.id}`);

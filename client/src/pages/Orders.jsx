@@ -3,8 +3,7 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { motion, AnimatePresence } from "framer-motion";
 import { HiOutlineDownload, HiOutlineReply, HiOutlineX, HiOutlineShoppingCart, HiOutlineArrowLeft } from "react-icons/hi";
-import API, { apiErrorMessage } from "../services/api";
-import { generateInvoicePDF } from "../utils/invoiceGenerator";
+import API, { apiErrorMessage, downloadInvoice } from "../services/api";
 import { usePrompt } from "../context/ConfirmContext";
 import Receipt, { ReceiptHead, ReceiptRule } from "../components/brand/Receipt";
 import usePageTitle from "../hooks/usePageTitle";
@@ -128,7 +127,7 @@ export default function Orders() {
 
     const handleDownload = async (order) => {
         try {
-            await generateInvoicePDF(order);
+            await downloadInvoice(order);
         } catch {
             showToast("Could not generate the invoice. Please try again.");
         }
@@ -339,10 +338,10 @@ export default function Orders() {
                                         <p className="text-[14px] text-slate-600 dark:text-slate-300 font-semibold">Your request is being processed</p>
                                     )}
                                     {order.status === "cancelled" && (
-                                        <p className="text-[14px] text-rose-500 font-semibold">This order has been cancelled{order.cancelReason ? `: ${order.cancelReason}` : ""}</p>
+                                        <p className="text-[14px] text-rose-600 dark:text-rose-400 font-semibold">This order has been cancelled{order.cancelReason ? `: ${order.cancelReason}` : ""}</p>
                                     )}
                                     {order.refund?.status && (
-                                        <p className={`text-[14px] font-semibold ${order.refund.status === "processed" ? "text-emerald" : order.refund.status === "failed" ? "text-rose-500" : "text-slate-600 dark:text-slate-300"}`}>
+                                        <p className={`text-[14px] font-semibold ${order.refund.status === "processed" ? "text-emerald" : order.refund.status === "failed" ? "text-rose-600 dark:text-rose-400" : "text-slate-600 dark:text-slate-300"}`}>
                                             {order.refund.status === "processed"
                                                 ? `Refund of ₹${Number(order.refund.amount || 0).toLocaleString("en-IN")} completed`
                                                 : order.refund.status === "failed"

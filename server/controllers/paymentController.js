@@ -123,7 +123,6 @@ export const createOrder = async (req, res) => {
     let reservedItems = null;
     let reservedCoupon = null;
     try {
-        if (req.user.kind !== "user") throw httpError(403, "Please sign in with a customer account to place orders");
         const userId = req.user.id;
         const { items, shippingAddress, couponCode } = req.body;
 
@@ -349,16 +348,19 @@ export const razorpayWebhook = async (req, res) => {
 
     // Razorpay can deliver the same event more than once (x-razorpay-event-id is unique per event)
     const eventId = typeof req.headers["x-razorpay-event-id"] === "string" ? req.headers["x-razorpay-event-id"] : null;
-    if (eventId) {
-        try {
-            await WebhookEvent.create({ _id: eventId, event: event.event });
-        } catch (err) {
-            if (err?.code === 11000) return res.json({ received: true, duplicate: true });
-            throw err;
-        }
-    }
 
+    // Everything async stays inside this try: Express 4 ignores a rejected async handler, and an
+    // unhandled rejection restarts the server in production.
     try {
+        if (eventId) {
+            try {
+                await WebhookEvent.create({ _id: eventId, event: event.event });
+            } catch (err) {
+                if (err?.code === 11000) return res.json({ received: true, duplicate: true });
+                throw err;
+            }
+        }
+
         const payment = event?.payload?.payment?.entity;
         const refund = event?.payload?.refund?.entity;
 

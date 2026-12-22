@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { HiOutlineX, HiOutlinePhone } from "react-icons/hi";
@@ -8,6 +8,7 @@ import HangTag from "../components/brand/HangTag";
 import useShopStock, { deliveryLine } from "../hooks/useShopStock";
 import { PRICE_BANDS, inBand, inr } from "../utils/priceBands";
 import usePageTitle from "../hooks/usePageTitle";
+import useDialog from "../hooks/useDialog";
 import { srcSetFor } from "../utils/imageSrcSet";
 
 // What each cloth is like. Only fabrics that are actually in stock get shown (see fabric list below).
@@ -106,7 +107,7 @@ export default function Home() {
     const [newArrivals, setNewArrivals] = useState([]);
     const [arrivalsState, setArrivalsState] = useState("loading"); // loading | ready | error
     const [selectedFabric, setSelectedFabric] = useState(null);
-    const dialogFirstRef = useRef(null);
+    const fabricDialogRef = useDialog(!!selectedFabric, () => setSelectedFabric(null));
 
     /* Everything below is computed from the live catalogue, never typed in. */
     const live = useMemo(() => uniqueByName(stock.products.filter((p) => p.stock > 0)), [stock.products]);
@@ -178,14 +179,6 @@ export default function Home() {
         return () => { cancelled = true; };
     }, []);
 
-    useEffect(() => {
-        if (!selectedFabric) return;
-        dialogFirstRef.current?.focus();
-        const onKey = (e) => e.key === "Escape" && setSelectedFabric(null);
-        document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
-    }, [selectedFabric]);
-
     const handleFabricClick = (fabric) => {
         if (fabric.racks.length === 1) navigate(`/${fabric.racks[0]}?fabric=${encodeURIComponent(fabric.name)}`);
         else setSelectedFabric(fabric.name);
@@ -227,7 +220,7 @@ export default function Home() {
                             <Link to="/shirts" className="btn-buy text-[17px] px-8 py-4">Shop shirts</Link>
                             <Link
                                 to="/trousers"
-                                className="inline-flex items-center justify-center min-h-[44px] px-8 py-4 text-[17px] font-medium text-white border border-white hover:bg-white hover:text-primary transition-colors"
+                                className="inline-flex items-center justify-center min-h-[44px] px-8 py-4 text-[17px] font-medium text-white border border-white hover:bg-white hover:text-ink transition-colors"
                                 
                             >
                                 Shop trousers
@@ -474,6 +467,7 @@ export default function Home() {
                             initial={{ y: 16 }}
                             animate={{ y: 0 }}
                             exit={{ y: 16 }}
+                            ref={fabricDialogRef}
                             role="dialog"
                             aria-modal="true"
                             aria-labelledby="fabric-dialog-title"
@@ -493,7 +487,7 @@ export default function Home() {
                                 <HiOutlineX className="w-6 h-6" aria-hidden="true" />
                             </button>
                             <div className="grid grid-cols-2 gap-4 p-6">
-                                <Link ref={dialogFirstRef} to={`/shirts?fabric=${selectedFabric}`} onClick={() => setSelectedFabric(null)} className="btn-buy">
+                                <Link to={`/shirts?fabric=${selectedFabric}`} onClick={() => setSelectedFabric(null)} className="btn-buy">
                                     Shirts
                                 </Link>
                                 <Link to={`/trousers?fabric=${selectedFabric}`} onClick={() => setSelectedFabric(null)} className="btn-outline">

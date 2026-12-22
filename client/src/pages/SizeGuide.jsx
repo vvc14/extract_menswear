@@ -71,7 +71,7 @@ export default function SizeGuide() {
                         </div>
                     </div>
 
-                    <div className="border border-line bg-white dark:bg-slate-900 overflow-x-auto">
+                    <div className="border border-line bg-white dark:bg-slate-900 overflow-x-auto" tabIndex={0} role="region" aria-label={`${chart.label} size chart, scrolls sideways`}>
                         <table className="w-full text-center min-w-[420px]">
                             <caption className="sr-only">{chart.label} measurements in inches</caption>
                             <thead>
