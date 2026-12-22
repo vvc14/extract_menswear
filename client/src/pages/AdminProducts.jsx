@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useDispatch } from "react-redux";
 import { showAlert } from "../redux/alertSlice";
 import API, { apiErrorMessage } from "../services/api";
@@ -6,22 +6,33 @@ import { motion, AnimatePresence } from "framer-motion";
 import { HiOutlinePencil, HiOutlineTrash, HiOutlinePlus, HiOutlineX, HiOutlineSearch, HiOutlinePhotograph, HiOutlineCollection, HiOutlineTruck, HiOutlineCog } from "react-icons/hi";
 import { useConfirm } from "../context/ConfirmContext";
 
+const PAGE_SIZE = 25;
+const isValidImageUrl = (u) => /^https?:\/\/\S+$/i.test(u) || (u.startsWith("/") && !u.startsWith("//") && !u.startsWith("/\\"));
+
 // sizeStock: { [size]: "12" } — per-size stock inputs. legacyStock: shared stock of an older product (null when per-size).
-const EMPTY_FORM = { name: "", category: "shirt", fabric: "", style: "", color: "", price: "", originalPrice: "", discount: "", shippingCost: "", sizeStock: {}, legacyStock: null, originalStock: 0, images: [], imageUrl: "", videoFile: null, videoUrl: "", selectedSizes: [], existingImages: [] };
+const EMPTY_FORM = { name: "", category: "shirt", fabric: "", style: "", color: "", price: "", originalPrice: "", discount: "", shippingCost: "", sizeStock: {}, stockDirty: false, legacyStock: null, originalStock: 0, images: [], imageUrl: "", videoFile: null, videoUrl: "", selectedSizes: [], existingImages: [] };
 
 export default function AdminProducts() {
     const dispatch = useDispatch();
     const confirm = useConfirm();
     const [products, setProducts] = useState([]);
+    const [loadingProducts, setLoadingProducts] = useState(true);
+    const [loadError, setLoadError] = useState("");
+    const [page, setPage] = useState(1);
+    const [totalPages, setTotalPages] = useState(1);
+    const [totalProducts, setTotalProducts] = useState(0);
     const [showForm, setShowForm] = useState(false);
     const [editing, setEditing] = useState(null);
     const [form, setForm] = useState(EMPTY_FORM);
     const [submitting, setSubmitting] = useState(false);
     const [search, setSearch] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
     const [filterCat, setFilterCat] = useState("all");
     const [selectedIds, setSelectedIds] = useState([]);
     const [bulkShipping, setBulkShipping] = useState("");
     const [bulkUpdating, setBulkUpdating] = useState(false);
+    const [deletingIds, setDeletingIds] = useState(() => new Set());
+    const [savingOption, setSavingOption] = useState(false);
     const [catOptions, setCatOptions] = useState({ shirt: { fabrics: [], styles: [], sizes: [] }, trouser: { fabrics: [], styles: [], sizes: [] } });
     // Text boxes of the "Manage options" panel, keyed "shirt:fabrics", "trouser:sizes", ...
     const [optionInputs, setOptionInputs] = useState({});
@@ -39,42 +50,64 @@ export default function AdminProducts() {
         return () => urls.forEach((url) => URL.revokeObjectURL(url));
     }, [form.images]);
 
-    const fetchProducts = async (isMounted = true) => {
-        try {
-            const { data } = await API.get("/products");
-            if (isMounted) setProducts(data);
-        } catch (err) {
-            console.error("Failed to fetch products:", err);
-        }
-    };
+    // Debounce search so server-side pagination queries don't fire on every keystroke
+    useEffect(() => {
+        const t = setTimeout(() => {
+            setDebouncedSearch(search.trim());
+            setPage(1);
+        }, 250);
+        return () => clearTimeout(t);
+    }, [search]);
 
-    const fetchCatOptions = async (isMounted = true) => {
+    const fetchProducts = useCallback(async (signal) => {
+        setLoadingProducts(true);
+        setLoadError("");
         try {
-            const { data } = await API.get("/admin/category-options");
-            if (isMounted) setCatOptions(data);
+            const params = { page, limit: PAGE_SIZE, sort: "newest" };
+            if (debouncedSearch) params.search = debouncedSearch;
+            if (filterCat !== "all") params.category = filterCat;
+            const { data } = await API.get("/products", { params, ...(signal ? { signal } : {}) });
+            if (signal?.aborted) return;
+            if (Array.isArray(data)) {
+                setProducts(data);
+                setTotalProducts(data.length);
+                setTotalPages(1);
+            } else {
+                setProducts(Array.isArray(data?.products) ? data.products : []);
+                setTotalProducts(data?.total ?? 0);
+                setTotalPages(Math.max(1, data?.pages ?? 1));
+            }
         } catch (err) {
+            if (signal?.aborted || err?.code === "ERR_CANCELED") return;
+            setLoadError(apiErrorMessage(err, "Failed to load products. Please try again."));
+        } finally {
+            if (!signal?.aborted) setLoadingProducts(false);
+        }
+    }, [page, debouncedSearch, filterCat]);
+
+    const fetchCatOptions = useCallback(async (signal) => {
+        try {
+            const { data } = await API.get("/admin/category-options", signal ? { signal } : undefined);
+            if (!signal?.aborted && data) setCatOptions(data);
+        } catch (err) {
+            if (signal?.aborted || err?.code === "ERR_CANCELED") return;
             console.error("Failed to fetch category options:", err);
         }
-    };
-
-    useEffect(() => {
-        let isMounted = true;
-        fetchProducts(isMounted);
-        fetchCatOptions(isMounted);
-        return () => { isMounted = false; };
     }, []);
 
-    const filtered = products.filter((p) => {
-        const query = search.toLowerCase();
-        const matchSearch =
-            p.name.toLowerCase().includes(query) ||
-            (p.fabric || "").toLowerCase().includes(query) ||
-            (p.color || "").toLowerCase().includes(query) ||
-            (p.style || "").toLowerCase().includes(query) ||
-            p.category.toLowerCase().includes(query);
-        const matchCat = filterCat === "all" || p.category === filterCat;
-        return matchSearch && matchCat;
-    });
+    useEffect(() => {
+        const controller = new AbortController();
+        fetchProducts(controller.signal);
+        return () => controller.abort();
+    }, [fetchProducts]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        fetchCatOptions(controller.signal);
+        return () => controller.abort();
+    }, [fetchCatOptions]);
+
+    const filtered = products;
 
     const openAdd = () => {
         setEditing(null);
@@ -89,6 +122,7 @@ export default function AdminProducts() {
             name: p.name, category: p.category, fabric: p.fabric || "", style: p.style || "", color: p.color || "", price: p.price,
             originalPrice: p.originalPrice || "", discount: p.discount || "", shippingCost: p.shippingCost || "",
             sizeStock: perSize ? Object.fromEntries(p.sizeStock.map((e) => [e.size, String(e.stock)])) : {},
+            stockDirty: false,
             legacyStock: perSize ? null : (p.stock || 0),
             originalStock: p.stock || 0,
             images: [], imageUrl: "", videoFile: null, videoUrl: p.videoUrl || "", selectedSizes: p.sizes || [],
@@ -113,7 +147,7 @@ export default function AdminProducts() {
     };
 
     const handleAddCustomSize = () => {
-        const val = customSizeInput.trim();
+        const val = customSizeInput.trim().toUpperCase();
         if (!val) return;
         const current = form.selectedSizes || [];
         if (current.includes(val)) {
@@ -126,7 +160,9 @@ export default function AdminProducts() {
 
     const handleRemoveCustomSize = (sz) => {
         const current = form.selectedSizes || [];
-        setForm({ ...form, selectedSizes: current.filter((x) => x !== sz) });
+        const nextSizeStock = { ...form.sizeStock };
+        delete nextSizeStock[sz];
+        setForm({ ...form, selectedSizes: current.filter((x) => x !== sz), sizeStock: nextSizeStock });
     };
 
     const handleSubmit = async (e) => {
@@ -156,11 +192,32 @@ export default function AdminProducts() {
             dispatch(showAlert({ title: "Validation Error", message: "Original price (MRP) cannot be lower than the selling price" }));
             return;
         }
-        // Older products share one stock number; keep it unless per-size numbers were entered
-        const sendSizeStock = !editing || form.legacyStock === null || sizeStockValues.some((v) => v !== undefined && v !== "");
+
+        // Flush any URL currently typed in the input box so admins don't lose it if they skip "Add URL"
+        const pendingUrl = form.imageUrl.trim();
+        const combinedExisting = [
+            ...(form.existingImages || []),
+            ...(pendingUrl && !(form.existingImages || []).includes(pendingUrl) ? [pendingUrl] : []),
+        ];
+        if (combinedExisting.some((u) => !isValidImageUrl(u))) {
+            dispatch(showAlert({ title: "Invalid Image URL", message: "Each image URL must start with https://, http://, or /." }));
+            return;
+        }
+        const totalImages = combinedExisting.length + (form.images?.length || 0);
+        if (totalImages === 0) {
+            dispatch(showAlert({ title: "Image Required", message: "Please upload at least one product image or add an image URL." }));
+            return;
+        }
+        if (totalImages > 10) {
+            dispatch(showAlert({ title: "Too Many Images", message: "A product can have at most 10 images. Remove some before saving." }));
+            return;
+        }
+
+        // Send sizeStock on create, or on edit ONLY when stock values were actually changed
+        const sendSizeStock = !editing || (form.stockDirty && (form.legacyStock === null || sizeStockValues.some((v) => v !== undefined && v !== "")));
         setSubmitting(true);
         const formData = new FormData();
-        formData.append("name", form.name);
+        formData.append("name", form.name.trim());
         formData.append("category", form.category);
         formData.append("fabric", form.fabric);
         formData.append("style", form.style);
@@ -175,7 +232,6 @@ export default function AdminProducts() {
         }
         formData.append("sizes", JSON.stringify(form.selectedSizes || []));
         formData.append("videoUrl", form.videoUrl || "");
-        // Multiple images upload
         if (form.images && form.images.length > 0) {
             for (let i = 0; i < form.images.length; i++) {
                 formData.append("images", form.images[i]);
@@ -184,42 +240,61 @@ export default function AdminProducts() {
         if (form.videoFile) {
             formData.append("video", form.videoFile);
         }
-        // When editing, always send the kept images so removals are applied
-        if (editing) {
-            formData.append("existingImages", JSON.stringify(form.existingImages || []));
-        }
-        if (form.imageUrl && (!form.images || form.images.length === 0)) {
-            formData.append("imageUrl", form.imageUrl);
-        }
+        formData.append("existingImages", JSON.stringify(combinedExisting));
 
         try {
+            const reqOpts = { headers: { "Content-Type": "multipart/form-data" }, timeout: 120000 };
             if (editing) {
-                await API.put(`/admin/products/${editing}`, formData, { headers: { "Content-Type": "multipart/form-data" } });
+                await API.put(`/admin/products/${editing}`, formData, reqOpts);
             } else {
-                await API.post("/admin/products", formData, { headers: { "Content-Type": "multipart/form-data" } });
+                await API.post("/admin/products", formData, reqOpts);
             }
             setShowForm(false);
             fetchProducts();
         } catch (err) {
             dispatch(showAlert({ title: "Could not save product", message: apiErrorMessage(err, "Failed to save product. Please try again.") }));
-            if (err.response?.status === 409) fetchProducts();
+            if (err.response?.status === 409 && editing) {
+                try {
+                    const { data: latest } = await API.get(`/products/${editing}`);
+                    const perSize = Array.isArray(latest.sizeStock) && latest.sizeStock.length > 0;
+                    setForm((prev) => ({
+                        ...prev,
+                        originalStock: latest.stock || 0,
+                        legacyStock: perSize ? null : (latest.stock || 0),
+                        sizeStock: perSize ? Object.fromEntries(latest.sizeStock.map((s) => [s.size, String(s.stock)])) : prev.sizeStock,
+                        stockDirty: false,
+                    }));
+                } catch { /* fall back to list refresh */ }
+                fetchProducts();
+            }
+        } finally {
+            setSubmitting(false);
         }
-        setSubmitting(false);
     };
 
     const handleDelete = async (id) => {
+        if (deletingIds.has(id)) return;
         if (!(await confirm("Delete this product?"))) return;
+        setDeletingIds((prev) => new Set(prev).add(id));
         try {
             await API.delete(`/admin/products/${id}`);
             setSelectedIds((prev) => prev.filter((x) => x !== id));
             fetchProducts();
         } catch (err) {
             dispatch(showAlert({ title: "Could not delete product", message: apiErrorMessage(err) }));
+        } finally {
+            setDeletingIds((prev) => {
+                const next = new Set(prev);
+                next.delete(id);
+                return next;
+            });
         }
     };
 
     // Add/remove a fabric, style or size for a category
     const saveCategoryOption = async (cat, field, values) => {
+        if (savingOption) return false;
+        setSavingOption(true);
         try {
             await API.put("/admin/category-options", { category: cat, [field]: values });
             await fetchCatOptions();
@@ -227,11 +302,14 @@ export default function AdminProducts() {
         } catch (err) {
             dispatch(showAlert({ title: "Could not save option", message: apiErrorMessage(err) }));
             return false;
+        } finally {
+            setSavingOption(false);
         }
     };
     const addCategoryOption = async (cat, field) => {
         const key = `${cat}:${field}`;
-        const value = (optionInputs[key] || "").trim();
+        const raw = (optionInputs[key] || "").trim();
+        const value = field === "sizes" ? raw.toUpperCase() : raw;
         if (!value) return;
         const current = catOptions[cat]?.[field] || [];
         if (current.some((v) => v.toLowerCase() === value.toLowerCase())) {
@@ -245,41 +323,66 @@ export default function AdminProducts() {
     const removeCategoryOption = (cat, field, value) =>
         saveCategoryOption(cat, field, (catOptions[cat]?.[field] || []).filter((v) => v !== value));
 
+    const visibleIds = filtered.map((p) => p._id);
+    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+
     const toggleSelect = (id) => {
         setSelectedIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
     };
     const toggleSelectAll = () => {
-        if (selectedIds.length === filtered.length) setSelectedIds([]);
-        else setSelectedIds(filtered.map((p) => p._id));
+        if (allVisibleSelected) {
+            const visibleSet = new Set(visibleIds);
+            setSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+        } else {
+            setSelectedIds((prev) => [...new Set([...prev, ...visibleIds])]);
+        }
     };
     const handleBulkShipping = async () => {
         if (selectedIds.length === 0 || bulkShipping === "") return;
+        const cost = Number(bulkShipping);
+        if (!Number.isFinite(cost) || cost < 0) return;
+        if (!(await confirm(`Set shipping cost to ₹${cost.toLocaleString("en-IN")} on ${selectedIds.length} selected product${selectedIds.length > 1 ? "s" : ""}?`))) return;
         setBulkUpdating(true);
         try {
-            await API.put("/admin/products/bulk-shipping", { productIds: selectedIds, shippingCost: Number(bulkShipping) });
+            await API.put("/admin/products/bulk-shipping", { productIds: selectedIds, shippingCost: cost });
             setSelectedIds([]);
             setBulkShipping("");
             fetchProducts();
         } catch (err) {
             dispatch(showAlert({ title: "Could not update shipping", message: apiErrorMessage(err) }));
+        } finally {
+            setBulkUpdating(false);
         }
-        setBulkUpdating(false);
     };
 
     const inputClass = "w-full bg-white border border-line px-4 py-3.5 text-[16px] text-slate-900 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-300";
 
     return (
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+        <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3 }}
+            className={selectedIds.length > 0 ? "pb-28" : ""}
+        >
             {/* Header */}
             <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
                 <div>
-                    <h1 className="text-[28px] sm:text-[36px]" style={{ fontWeight: 800, letterSpacing: "-0.025em", color: "#0f172a", marginBottom: "8px" }}>Products</h1>
-                    <p style={{ fontSize: "16px", color: "#4a4a4a" }}>{products.length} product{products.length !== 1 ? "s" : ""} in catalog</p>
+                    <h2 className="text-[24px] sm:text-[30px] font-extrabold tracking-tight text-slate-900 mb-1.5">Product Catalog</h2>
+                    <p style={{ fontSize: "16px", color: "#4a4a4a" }}>{totalProducts} product{totalProducts !== 1 ? "s" : ""} in catalog</p>
                 </div>
-                <button onClick={openAdd} className="flex items-center gap-2 bg-primary text-white text-[15px] font-bold px-5 sm:px-8 py-3 sm:py-4 rounded-xl hover:shadow-lg hover:shadow-primary/25 transition-all shrink-0">
-                    <HiOutlinePlus className="w-5 h-5" /> Add Product
+                <button type="button" onClick={openAdd} className="flex items-center gap-2 min-h-[44px] bg-primary text-white text-[15px] font-bold px-5 sm:px-8 py-3 sm:py-4 rounded-xl hover:shadow-lg hover:shadow-primary/25 transition-all shrink-0">
+                    <HiOutlinePlus className="w-5 h-5" aria-hidden="true" /> Add Product
                 </button>
             </div>
+
+            {loadError && (
+                <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[14px] font-semibold text-rose-700">
+                    <span>{loadError}</span>
+                    <button type="button" onClick={() => fetchProducts()} className="min-h-[44px] px-4 py-2 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold">
+                        Retry
+                    </button>
+                </div>
+            )}
 
             {/* Search & Filter bar */}
             <div className="flex flex-col sm:flex-row gap-4 mb-8">
@@ -292,7 +395,7 @@ export default function AdminProducts() {
                 </div>
                 <div className="flex gap-1.5 bg-white border border-line rounded-xl p-1.5 self-start sm:self-auto">
                     {["all", "shirt", "trouser"].map((cat) => (
-                        <button key={cat} onClick={() => setFilterCat(cat)}
+                        <button key={cat} type="button" onClick={() => { setFilterCat(cat); setPage(1); }}
                             className={`min-h-[44px] px-4 sm:px-5 py-2.5 text-[14px] font-bold rounded-lg capitalize transition-all ${filterCat === cat ? "bg-primary text-white shadow-sm" : "text-slate-500 hover:text-slate-700 hover:bg-slate-50"}`}>
                             {cat === "all" ? "All" : cat + "s"}
                         </button>
@@ -304,11 +407,11 @@ export default function AdminProducts() {
             <AnimatePresence>
                 {showForm && (
                     <motion.div key="product-form" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.25 }} className="overflow-hidden mb-8">
-                        <div className="bg-white rounded-2xl border border-line p-7 sm:p-8">
-                            <div className="flex items-center justify-between mb-7">
-                                <h2 className="text-[22px] font-bold text-slate-900">{editing ? "Edit Product" : "New Product"}</h2>
-                                <button onClick={() => setShowForm(false)} className="text-slate-400 hover:text-slate-700 p-2 rounded-lg hover:bg-slate-100 transition-colors">
-                                    <HiOutlineX className="w-5 h-5" />
+                        <div className="bg-white rounded-2xl border border-line p-4 sm:p-8">
+                            <div className="flex items-center justify-between mb-6 sm:mb-7">
+                                <h2 className="text-[20px] sm:text-[22px] font-bold text-slate-900">{editing ? "Edit Product" : "New Product"}</h2>
+                                <button type="button" aria-label="Close product form" onClick={() => setShowForm(false)} className="w-11 h-11 flex items-center justify-center text-slate-500 hover:text-slate-800 rounded-lg hover:bg-slate-100 transition-colors">
+                                    <HiOutlineX className="w-5 h-5" aria-hidden="true" />
                                 </button>
                             </div>
                             <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -318,7 +421,7 @@ export default function AdminProducts() {
                                 </div>
                                 <div>
                                     <label className="block text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-2">Category</label>
-                                    <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className={inputClass + " bg-white"}>
+                                    <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value, fabric: "", style: "" })} className={inputClass + " bg-white"}>
                                         <option value="shirt">Shirt</option>
                                         <option value="trouser">Trouser</option>
                                     </select>
@@ -381,11 +484,11 @@ export default function AdminProducts() {
                                                         onChange={(e) => {
                                                             const v = e.target.value;
                                                             if (v === "" || (Number(v) >= 0 && Number.isInteger(Number(v)))) {
-                                                                setForm({ ...form, sizeStock: { ...form.sizeStock, [sz]: v } });
+                                                                setForm({ ...form, stockDirty: true, sizeStock: { ...form.sizeStock, [sz]: v } });
                                                             }
                                                         }}
                                                         placeholder="0"
-                                                        className="w-16 border border-line rounded-lg px-2 py-1.5 text-[14px] bg-white dark:bg-slate-900"
+                                                        className="w-20 min-h-[44px] border border-control rounded-lg px-2.5 py-2 text-[16px] sm:text-[14px] bg-white dark:bg-slate-900"
                                                         aria-label={`Stock for size ${sz}`}
                                                     />
                                                 </label>
@@ -422,7 +525,7 @@ export default function AdminProducts() {
                                                         <button
                                                             type="button"
                                                             onClick={() => handleRemoveCustomSize(s)}
-                                                            className="w-4 h-4 rounded-full bg-slate-200 flex items-center justify-center text-[14px] hover:bg-slate-300 font-medium cursor-pointer"
+                                                            className="tap w-7 h-7 rounded-full bg-slate-200 flex items-center justify-center text-[14px] hover:bg-slate-300 font-medium cursor-pointer"
                                                             aria-label={`Remove size ${s}`}
                                                         >
                                                             ×
@@ -436,7 +539,7 @@ export default function AdminProducts() {
                                     </div>
 
                                     {/* Custom size input */}
-                                    <div className="flex gap-2 mb-4">
+                                    <div className="flex flex-col min-[380px]:flex-row gap-2 mb-4">
                                         <input
                                             type="text"
                                             placeholder="Type a size (e.g. S, M, XL, 30, 32...)"
@@ -448,19 +551,19 @@ export default function AdminProducts() {
                                                     handleAddCustomSize();
                                                 }
                                             }}
-                                            className="flex-1 min-w-0 bg-white border border-control px-4 py-2.5 text-[15px] text-slate-900 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-300"
+                                            className="flex-1 min-w-0 min-h-[44px] bg-white border border-control px-4 py-2.5 text-[16px] sm:text-[15px] text-slate-900 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-300"
                                         />
                                         <button
                                             type="button"
                                             onClick={handleAddCustomSize}
-                                            className="shrink-0 whitespace-nowrap bg-slate-900 hover:bg-slate-800 text-white text-[14px] font-bold px-4 sm:px-5 py-2.5 rounded-xl transition-colors cursor-pointer"
+                                            className="min-h-[44px] shrink-0 whitespace-nowrap bg-slate-900 hover:bg-slate-800 text-white text-[14px] font-bold px-4 sm:px-5 py-2.5 rounded-xl transition-colors cursor-pointer"
                                         >
                                             Add Size
                                         </button>
                                     </div>
 
                                     {/* Size suggestions */}
-                                    <div className="flex flex-wrap gap-1.5 items-center">
+                                    <div className="flex flex-wrap gap-2 items-center">
                                         <span className="text-[14px] font-bold text-slate-400 uppercase mr-1">Suggestions:</span>
                                         {(catOptions[form.category]?.sizes || []).map((s) => {
                                             const isAdded = (form.selectedSizes || []).includes(s);
@@ -473,10 +576,10 @@ export default function AdminProducts() {
                                                         const current = form.selectedSizes || [];
                                                         setForm({ ...form, selectedSizes: [...current, s] });
                                                     }}
-                                                    className={`text-[14px] font-bold px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
+                                                    className={`min-h-[44px] min-w-[44px] text-[14px] font-bold px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${
                                                         isAdded
                                                             ? "bg-slate-100 text-slate-300 border-line cursor-not-allowed"
-                                                            : "bg-white text-slate-600 border-line  hover:text-primary"
+                                                            : "bg-white text-slate-600 border-line hover:text-primary"
                                                     }`}
                                                 >
                                                     {s}
@@ -493,10 +596,15 @@ export default function AdminProducts() {
                                             {form.existingImages.map((url, idx) => (
                                                 <div key={idx} className="relative w-20 h-20 rounded-xl overflow-hidden border border-line group">
                                                     <img src={url} alt={`Existing ${idx + 1}`} className="w-full h-full object-cover" />
-                                                    <button type="button" onClick={() => {
-                                                        const updated = form.existingImages.filter((_, i) => i !== idx);
-                                                        setForm({ ...form, existingImages: updated });
-                                                    }} className="absolute top-0.5 right-0.5 w-5 h-5 bg-rose-500 text-white rounded-full text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">×</button>
+                                                    <button
+                                                        type="button"
+                                                        aria-label={`Remove image ${idx + 1}`}
+                                                        onClick={() => {
+                                                            const updated = form.existingImages.filter((_, i) => i !== idx);
+                                                            setForm({ ...form, existingImages: updated });
+                                                        }}
+                                                        className="absolute top-0.5 right-0.5 w-8 h-8 bg-rose-500 text-white rounded-full text-[14px] font-bold flex items-center justify-center opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity shadow"
+                                                    >×</button>
                                                 </div>
                                             ))}
                                         </div>
@@ -507,58 +615,83 @@ export default function AdminProducts() {
                                             {objectUrls.map((url, idx) => (
                                                 <div key={idx} className="relative w-20 h-20 rounded-xl overflow-hidden border border-line group">
                                                     <img src={url} alt={`New ${idx + 1}`} className="w-full h-full object-cover" />
-                                                    <button type="button" onClick={() => {
-                                                        const updated = Array.from(form.images).filter((_, i) => i !== idx);
-                                                        setForm({ ...form, images: updated });
-                                                    }} className="absolute top-0.5 right-0.5 w-5 h-5 bg-rose-500 text-white rounded-full text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">×</button>
+                                                    <button
+                                                        type="button"
+                                                        aria-label={`Remove selected file ${idx + 1}`}
+                                                        onClick={() => {
+                                                            const updated = Array.from(form.images).filter((_, i) => i !== idx);
+                                                            setForm({ ...form, images: updated });
+                                                        }}
+                                                        className="absolute top-0.5 right-0.5 w-8 h-8 bg-rose-500 text-white rounded-full text-[14px] font-bold flex items-center justify-center opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity shadow"
+                                                    >×</button>
                                                 </div>
                                             ))}
                                         </div>
                                     )}
                                     <div className="flex gap-3">
-                                        <label className="flex items-center gap-3 border border-dashed border-line rounded-xl px-4 py-3.5 cursor-pointer hover:bg-primary/5 transition-all flex-1">
-                                            <HiOutlinePhotograph className="w-6 h-6 text-slate-400" />
-                                            <span className="text-[15px] text-slate-500 font-medium">{form.images && form.images.length > 0 ? `${form.images.length} file(s) selected` : "Choose files..."}</span>
+                                        <label className="flex items-center gap-3 min-w-0 min-h-[48px] border border-dashed border-line rounded-xl px-4 py-3 cursor-pointer hover:bg-primary/5 transition-all flex-1 focus-within:ring-2 focus-within:ring-primary/30">
+                                            <HiOutlinePhotograph className="w-6 h-6 shrink-0 text-slate-400" aria-hidden="true" />
+                                            <span className="truncate text-[15px] text-slate-500 font-medium">{form.images && form.images.length > 0 ? `${form.images.length} file(s) selected` : "Choose files..."}</span>
                                             <input type="file" accept="image/*" multiple onChange={(e) => {
                                                 const currentFiles = Array.from(form.images || []);
-                                                const newFiles = Array.from(e.target.files);
-                                                const combined = [...currentFiles, ...newFiles].slice(0, 10);
+                                                const newFiles = Array.from(e.target.files || []);
+                                                const slotsLeft = Math.max(0, 10 - (form.existingImages?.length || 0));
+                                                const combined = [...currentFiles, ...newFiles].slice(0, slotsLeft);
                                                 setForm({ ...form, images: combined });
-                                            }} className="hidden" />
+                                                e.target.value = "";
+                                            }} className="sr-only" />
                                         </label>
                                     </div>
                                     <p className="text-[14px] text-slate-400 mt-2">Or enter image URL below and click Add</p>
-                                    <div className="flex gap-2 mt-2">
+                                    <div className="flex flex-col min-[380px]:flex-row gap-2 mt-2">
                                         <input type="url" value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} placeholder="https://... image URL" className={inputClass + " flex-1 min-w-0"} />
                                         <button type="button" onClick={() => {
-                                            if (form.imageUrl && form.imageUrl.trim() !== "") {
-                                                setForm({ ...form, existingImages: [...(form.existingImages || []), form.imageUrl.trim()], imageUrl: "" });
+                                            const trimmed = form.imageUrl.trim();
+                                            if (!trimmed) return;
+                                            if (!isValidImageUrl(trimmed)) {
+                                                dispatch(showAlert({ title: "Invalid Image URL", message: "Image URL must start with https://, http://, or /." }));
+                                                return;
                                             }
-                                        }} className="bg-slate-900 text-white px-5 py-2.5 rounded-xl font-bold hover:bg-slate-800 transition-colors shrink-0">Add URL</button>
+                                            if ((form.existingImages?.length || 0) + (form.images?.length || 0) >= 10) {
+                                                dispatch(showAlert({ title: "Image Limit Reached", message: "A product can have at most 10 images." }));
+                                                return;
+                                            }
+                                            if (!(form.existingImages || []).includes(trimmed)) {
+                                                setForm({ ...form, existingImages: [...(form.existingImages || []), trimmed], imageUrl: "" });
+                                            } else {
+                                                setForm({ ...form, imageUrl: "" });
+                                            }
+                                        }} className="min-h-[44px] bg-slate-900 text-white px-5 py-2.5 rounded-xl font-bold hover:bg-slate-800 transition-colors shrink-0">Add URL</button>
                                     </div>
                                 </div>
                                 <div className="md:col-span-2">
                                     <label className="block text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-2">Product Video (optional)</label>
-                                    <div className="flex gap-3 mb-2">
-                                        <label className="flex items-center gap-3 border border-dashed border-line rounded-xl px-4 py-3.5 cursor-pointer hover:bg-primary/5 transition-all flex-1">
-                                            <svg className="w-6 h-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
-                                            <span className="text-[15px] text-slate-500 font-medium">{form.videoFile ? form.videoFile.name : "Choose video file..."}</span>
+                                    <div className="flex flex-col min-[380px]:flex-row gap-2 sm:gap-3 mb-2">
+                                        <label className="flex items-center gap-3 min-w-0 min-h-[48px] border border-dashed border-line rounded-xl px-4 py-3 cursor-pointer hover:bg-primary/5 transition-all flex-1 focus-within:ring-2 focus-within:ring-primary/30">
+                                            <svg className="w-6 h-6 shrink-0 text-slate-400" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+                                            <span className="truncate text-[15px] text-slate-500 font-medium">{form.videoFile ? form.videoFile.name : "Choose video file..."}</span>
                                             <input type="file" accept="video/*" onChange={(e) => {
                                                 if (e.target.files && e.target.files[0]) {
                                                     setForm({ ...form, videoFile: e.target.files[0], videoUrl: "" });
                                                 }
-                                            }} className="hidden" />
+                                                e.target.value = "";
+                                            }} className="sr-only" />
                                         </label>
+                                        {form.videoFile && (
+                                            <button type="button" onClick={() => setForm({ ...form, videoFile: null })} className="min-h-[44px] px-4 py-2 rounded-xl border border-line text-[13px] font-bold text-rose-600 hover:bg-rose-50 shrink-0">
+                                                Remove
+                                            </button>
+                                        )}
                                     </div>
                                     <p className="text-[14px] text-slate-400 mt-2">Or enter video URL below</p>
                                     <input type="url" value={form.videoUrl} onChange={(e) => setForm({ ...form, videoUrl: e.target.value, videoFile: null })} placeholder="https://youtube.com/... or direct video URL" className={inputClass} />
                                 </div>
-                                <div className="md:col-span-2 flex items-center gap-3 pt-3">
+                                <div className="md:col-span-2 flex flex-col sm:flex-row sm:items-center gap-3 pt-3">
                                     <button type="submit" disabled={submitting}
-                                        className="bg-primary text-white text-[16px] font-bold px-8 sm:px-12 py-4 rounded-xl whitespace-nowrap hover:shadow-lg hover:shadow-primary/25 transition-all disabled:opacity-50">
+                                        className="w-full sm:w-auto min-h-[48px] bg-primary text-white text-[16px] font-bold px-8 sm:px-12 py-3.5 rounded-xl whitespace-nowrap hover:shadow-lg hover:shadow-primary/25 transition-all disabled:opacity-50">
                                         {submitting ? "Saving..." : editing ? "Update Product" : "Add Product"}
                                     </button>
-                                    <button type="button" onClick={() => setShowForm(false)} className="text-[16px] font-semibold text-slate-500 px-8 py-4.5 rounded-xl hover:bg-slate-100 transition-colors">
+                                    <button type="button" onClick={() => setShowForm(false)} className="w-full sm:w-auto min-h-[48px] text-[16px] font-semibold text-slate-500 px-8 py-3.5 rounded-xl hover:bg-slate-100 transition-colors">
                                         Cancel
                                     </button>
                                 </div>
@@ -589,21 +722,20 @@ export default function AdminProducts() {
                                                     {(catOptions[cat]?.[field] || []).map((v) => (
                                                         <span key={v} style={{ display: "inline-flex", alignItems: "center", gap: "8px", background: "#f1f5f9", color: "#334155", fontSize: "14px", fontWeight: 500, padding: "8px 16px", borderRadius: "12px" }}>
                                                             {v}
-                                                            <button type="button" onClick={() => removeCategoryOption(cat, field, v)} aria-label={`Remove ${v}`} style={{ background: "none", border: "none", color: "#4a4a4a", cursor: "pointer", fontSize: "16px", padding: "0 2px", lineHeight: 1 }}>×</button>
+                                                            <button type="button" disabled={savingOption} onClick={() => removeCategoryOption(cat, field, v)} aria-label={`Remove ${v}`} style={{ background: "none", border: "none", color: "#4a4a4a", cursor: "pointer", fontSize: "16px", padding: "0 2px", lineHeight: 1 }}>×</button>
                                                         </span>
                                                     ))}
                                                 </div>
-                                                <div style={{ display: "flex", gap: "12px", marginTop: "4px" }}>
+                                                <div className="flex flex-col min-[380px]:flex-row gap-2.5 mt-1">
                                                     <input
                                                         type="text"
                                                         placeholder={placeholder}
                                                         value={optionInputs[`${cat}:${field}`] || ""}
                                                         onChange={(e) => setOptionInputs((prev) => ({ ...prev, [`${cat}:${field}`]: e.target.value }))}
                                                         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCategoryOption(cat, field); } }}
-                                                        className="min-w-0"
-                                                        style={{ flex: 1, background: "#f8fafc", border: "1px solid #e2e8f0", padding: "12px 16px", fontSize: "15px", borderRadius: "12px", outline: "none" }}
+                                                        className="min-w-0 flex-1 bg-slate-50 border border-control px-4 py-3 text-[16px] sm:text-[15px] rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary"
                                                     />
-                                                    <button type="button" onClick={() => addCategoryOption(cat, field)} style={{ background: "#0f172a", color: "#fff", fontSize: "15px", fontWeight: 700, padding: "12px 24px", borderRadius: "12px", border: "none", cursor: "pointer", flexShrink: 0 }}>Add</button>
+                                                    <button type="button" disabled={savingOption} onClick={() => addCategoryOption(cat, field)} className="min-h-[44px] bg-slate-900 text-white text-[15px] font-bold px-6 py-2.5 rounded-xl shrink-0 disabled:opacity-50">Add</button>
                                                 </div>
                                             </div>
                                         ))}
@@ -617,36 +749,36 @@ export default function AdminProducts() {
 
             {/* Products table */}
             <div className="bg-white rounded-2xl border border-line overflow-hidden overflow-x-auto">
-                <table className="w-full text-[16px] md:min-w-[950px]">
+                <table className="w-full text-[15px]">
                     <thead>
                         <tr className="border-b border-line">
-                            <th className="px-4 py-4 w-10">
-                                <input type="checkbox" checked={filtered.length > 0 && selectedIds.length === filtered.length} onChange={toggleSelectAll}
+                            <th className="px-3 sm:px-4 py-4 w-10">
+                                <input type="checkbox" aria-label="Select all visible products" checked={allVisibleSelected} onChange={toggleSelectAll}
                                     className="w-4 h-4 rounded border-line text-primary focus:ring-primary/30 cursor-pointer" />
                             </th>
-                            <th className="text-left px-6 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider">Product</th>
-                            <th className="text-left px-6 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden md:table-cell">Category</th>
-                            <th className="text-left px-6 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden lg:table-cell">Fabric</th>
-                            <th className="text-left px-6 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden lg:table-cell">Stock</th>
-                            <th className="text-right px-6 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden md:table-cell">Price</th>
-                            <th className="text-right px-6 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden md:table-cell" style={{ width: 110 }}>Actions</th>
+                            <th className="text-left px-3 md:px-5 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider">Product</th>
+                            <th className="text-left px-4 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden xl:table-cell">Category</th>
+                            <th className="text-left px-4 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden lg:table-cell">Fabric</th>
+                            <th className="text-left px-4 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden lg:table-cell">Stock</th>
+                            <th className="text-right px-4 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden md:table-cell">Price</th>
+                            <th className="text-right px-4 py-4 text-[14px] font-bold text-slate-400 uppercase tracking-wider hidden md:table-cell" style={{ width: 108 }}>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         {filtered.map((p) => (
                             <tr key={p._id} className={`border-b border-line last:border-0 hover:bg-slate-50/60 transition-colors ${selectedIds.includes(p._id) ? "bg-primary/5" : ""}`}>
-                                <td className="px-4 py-4">
-                                    <input type="checkbox" checked={selectedIds.includes(p._id)} onChange={() => toggleSelect(p._id)}
+                                <td className="px-3 sm:px-4 py-4">
+                                    <input type="checkbox" aria-label={`Select ${p.name}`} checked={selectedIds.includes(p._id)} onChange={() => toggleSelect(p._id)}
                                         className="w-4 h-4 rounded border-control text-primary focus:ring-primary/30 cursor-pointer" />
                                 </td>
-                                <td className="px-3 md:px-6 py-4 max-w-0 w-full">
+                                <td className="px-3 md:px-5 py-4 max-w-0 w-full">
                                     <div className="flex items-center gap-3 md:gap-4">
                                         <div className="w-11 h-14 bg-slate-100 rounded-lg overflow-hidden shrink-0 border border-line">
                                             <img src={p.images && p.images.length > 0 ? p.images[0] : p.imageUrl} alt={p.name} className="w-full h-full object-cover" />
                                         </div>
                                         <div className="min-w-0 flex-1">
                                             <p className="font-semibold text-slate-900 text-[16px] truncate">{p.name}</p>
-                                            <p className="text-[14px] text-slate-400 md:hidden capitalize">{p.category}</p>
+                                            <p className="text-[14px] text-slate-400 xl:hidden capitalize">{p.category}</p>
                                             {/* Phone layout: price, stock and actions */}
                                             <div className="md:hidden mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                                                 <div className="flex items-center gap-2 min-w-0">
@@ -656,10 +788,10 @@ export default function AdminProducts() {
                                                     </span>
                                                 </div>
                                                 <div className="flex items-center shrink-0">
-                                                    <button onClick={() => openEdit(p)} className="p-3.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-primary cursor-pointer" aria-label={`Edit ${p.name}`}>
+                                                    <button type="button" onClick={() => openEdit(p)} className="p-3 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-primary cursor-pointer" aria-label={`Edit ${p.name}`}>
                                                         <HiOutlinePencil className="w-5 h-5" />
                                                     </button>
-                                                    <button onClick={() => handleDelete(p._id)} className="p-3.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-500 cursor-pointer" aria-label={`Delete ${p.name}`}>
+                                                    <button type="button" disabled={deletingIds.has(p._id)} onClick={() => handleDelete(p._id)} className="p-3 rounded-lg hover:bg-rose-50 text-slate-500 hover:text-rose-500 cursor-pointer disabled:opacity-40" aria-label={`Delete ${p.name}`}>
                                                         <HiOutlineTrash className="w-5 h-5" />
                                                     </button>
                                                 </div>
@@ -667,45 +799,78 @@ export default function AdminProducts() {
                                         </div>
                                     </div>
                                 </td>
-                                <td className="px-6 py-4 hidden md:table-cell">
+                                <td className="px-4 py-4 hidden xl:table-cell">
                                     <span className="text-[14px] font-bold text-slate-500 bg-slate-100 px-3 py-1.5 rounded-lg capitalize">{p.category}</span>
                                 </td>
-                                <td className="px-6 py-4 text-slate-500 hidden lg:table-cell text-[15px]">{p.fabric || "Not set"}</td>
-                                <td className="px-6 py-4 hidden lg:table-cell">
-                                    <span className={`text-[14px] font-bold px-2.5 py-1 rounded-lg ${(p.stock || 0) > 10 ? "text-emerald-700 bg-emerald-50" : (p.stock || 0) > 0 ? "text-amber-700 bg-amber-50" : "text-rose-700 bg-rose-50"
+                                <td className="px-4 py-4 text-slate-500 hidden lg:table-cell text-[14px] whitespace-nowrap">{p.fabric || "Not set"}</td>
+                                <td className="px-4 py-4 hidden lg:table-cell">
+                                    <span className={`text-[14px] font-bold px-2.5 py-1 rounded-lg whitespace-nowrap ${(p.stock || 0) > 10 ? "text-emerald-700 bg-emerald-50" : (p.stock || 0) > 0 ? "text-amber-700 bg-amber-50" : "text-rose-700 bg-rose-50"
                                         }`}>
                                         {(p.stock || 0) > 0 ? p.stock : "Out"}
                                     </span>
                                 </td>
-                                <td className="px-6 py-4 text-right hidden md:table-cell">
-                                    <span className="font-bold text-slate-900 text-[17px]">₹{(p.price || 0).toLocaleString("en-IN")}</span>
-                                    {p.discount > 0 && <span className="ml-2 text-[14px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-lg">{p.discount}% OFF</span>}
-                                    {p.shippingCost > 0 ? <p className="text-[14px] font-bold text-slate-400 mt-1">+₹{p.shippingCost} Ship</p> : <p className="text-[14px] font-bold text-emerald-700 mt-1">Free Ship</p>}
+                                <td className="px-4 py-4 text-right hidden md:table-cell whitespace-nowrap">
+                                    <span className="font-bold text-slate-900 text-[16px] tabular-nums">₹{(p.price || 0).toLocaleString("en-IN")}</span>
+                                    {p.discount > 0 && <span className="ml-1.5 text-[12px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-lg">{p.discount}% OFF</span>}
+                                    {p.shippingCost > 0 ? <p className="text-[13px] font-bold text-slate-400 mt-0.5">+₹{p.shippingCost} Ship</p> : <p className="text-[13px] font-bold text-emerald-700 mt-0.5">Free Ship</p>}
                                 </td>
-                                <td className="px-6 py-4 text-right hidden md:table-cell">
-                                    <div className="flex items-center justify-end gap-1.5">
-                                        <button onClick={() => openEdit(p)} className="p-3.5 rounded-lg hover:bg-slate-100 transition-colors text-slate-400 hover:text-primary cursor-pointer" aria-label={`Edit ${p.name}`}>
+                                <td className="px-4 py-4 text-right hidden md:table-cell">
+                                    <div className="flex items-center justify-end gap-1">
+                                        <button type="button" onClick={() => openEdit(p)} className="p-3 rounded-lg hover:bg-slate-100 transition-colors text-slate-500 hover:text-primary cursor-pointer" aria-label={`Edit ${p.name}`}>
                                             <HiOutlinePencil className="w-5 h-5" />
                                         </button>
-                                        <button onClick={() => handleDelete(p._id)} className="p-3.5 rounded-lg hover:bg-rose-50 transition-colors text-slate-400 hover:text-rose-500 cursor-pointer" aria-label={`Delete ${p.name}`}>
+                                        <button type="button" disabled={deletingIds.has(p._id)} onClick={() => handleDelete(p._id)} className="p-3 rounded-lg hover:bg-rose-50 transition-colors text-slate-500 hover:text-rose-500 cursor-pointer disabled:opacity-40" aria-label={`Delete ${p.name}`}>
                                             <HiOutlineTrash className="w-5 h-5" />
                                         </button>
                                     </div>
                                 </td>
                             </tr>
                         ))}
-                        {filtered.length === 0 && (
+                        {loadingProducts && filtered.length === 0 && (
+                            <tr>
+                                <td colSpan={7} className="px-6 py-16 text-center text-slate-400">
+                                    Loading products...
+                                </td>
+                            </tr>
+                        )}
+                        {!loadingProducts && filtered.length === 0 && (
                             <tr>
                                 <td colSpan={7} className="px-6 py-24 text-center">
-                                    <HiOutlineCollection className="w-12 h-12 text-slate-200 mx-auto mb-4" />
-                                    <p className="text-[18px] font-semibold text-slate-900 mb-2">{search ? "No matching products" : "No products yet"}</p>
-                                    <p className="text-[15px] text-slate-400">{search ? "Try a different search term." : "Click \"Add Product\" to get started."}</p>
+                                    <HiOutlineCollection className="w-12 h-12 text-slate-200 mx-auto mb-4" aria-hidden="true" />
+                                    <p className="text-[18px] font-semibold text-slate-900 mb-2">{search || filterCat !== "all" ? "No matching products" : "No products yet"}</p>
+                                    <p className="text-[15px] text-slate-400">{search || filterCat !== "all" ? "Try clearing your search or category filter." : "Click \"Add Product\" to get started."}</p>
                                 </td>
                             </tr>
                         )}
                     </tbody>
                 </table>
             </div>
+
+            {totalPages > 1 && (
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+                    <p className="text-[14px] font-semibold text-slate-500">
+                        Page {page} of {totalPages} ({totalProducts} total)
+                    </p>
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            disabled={page <= 1 || loadingProducts}
+                            onClick={() => setPage((p) => Math.max(1, p - 1))}
+                            className="min-h-[44px] px-4 py-2 rounded-xl border border-line bg-white text-[14px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                        >
+                            Previous
+                        </button>
+                        <button
+                            type="button"
+                            disabled={page >= totalPages || loadingProducts}
+                            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                            className="min-h-[44px] px-4 py-2 rounded-xl border border-line bg-white text-[14px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                        >
+                            Next
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {/* Bulk Action Bar */}
             <AnimatePresence>
@@ -716,34 +881,38 @@ export default function AdminProducts() {
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: 40 }}
                         transition={{ duration: 0.25 }}
-                        className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white rounded-2xl shadow-2xl shadow-slate-900/30 px-6 py-4 flex items-center gap-5 min-w-[360px] max-w-[95vw]"
+                        className="fixed inset-x-3 sm:inset-x-auto sm:left-1/2 lg:left-[calc(50%+120px)] sm:-translate-x-1/2 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 bg-slate-900 text-white rounded-[16px] shadow-2xl shadow-slate-900/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3 max-w-[calc(100vw-1.5rem)]"
                     >
                         <div className="flex items-center gap-2 shrink-0">
-                            <span className="bg-primary text-white text-[14px] font-medium px-2.5 py-1 rounded-lg">{selectedIds.length}</span>
-                            <span className="text-[14px] font-semibold text-slate-300">selected</span>
+                            <span className="bg-white/15 text-white text-[14px] font-bold px-2.5 py-1 rounded-[8px] tabular-nums">{selectedIds.length}</span>
+                            <span className="text-[14px] font-semibold text-slate-200">selected</span>
                         </div>
-                        <div className="h-8 w-px bg-slate-700" />
-                        <div className="flex items-center gap-2 flex-1">
-                            <HiOutlineTruck className="w-5 h-5 text-slate-400 shrink-0" />
+                        <div className="hidden sm:block h-7 w-px bg-slate-700" />
+                        <div className="flex items-center gap-2 flex-1 min-w-[140px]">
+                            <HiOutlineTruck className="w-5 h-5 text-slate-300 shrink-0" aria-hidden="true" />
                             <input
                                 type="number"
                                 min="0"
                                 value={bulkShipping}
                                 onChange={(e) => { const v = e.target.value; if (v === '' || Number(v) >= 0) setBulkShipping(v); }}
                                 placeholder="₹ shipping"
-                                className="bg-slate-800 border border-line text-white text-[15px] font-bold px-3 py-2 rounded-xl w-28 focus:ring-2 focus:ring-primary/40 placeholder:text-slate-500"
+                                aria-label="Bulk shipping cost in rupees"
+                                className="min-h-[44px] bg-slate-800 border border-slate-600 text-white text-[16px] sm:text-[15px] font-bold px-3 py-2 rounded-[10px] w-full sm:w-32 focus:ring-2 focus:ring-white/30 placeholder:text-slate-400"
                             />
                         </div>
-                        <button
-                            onClick={handleBulkShipping}
-                            disabled={bulkUpdating || bulkShipping === ""}
-                            className="bg-primary hover:bg-primary-dark text-white text-[14px] font-bold px-6 py-2.5 rounded-xl transition-colors disabled:opacity-50 shrink-0"
-                        >
-                            {bulkUpdating ? "Applying..." : `Apply to ${selectedIds.length} item${selectedIds.length > 1 ? "s" : ""}`}
-                        </button>
-                        <button onClick={() => { setSelectedIds([]); setBulkShipping(""); }} className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors shrink-0" aria-label="Clear selection">
-                            <HiOutlineX className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center gap-2 ml-auto">
+                            <button
+                                type="button"
+                                onClick={handleBulkShipping}
+                                disabled={bulkUpdating || bulkShipping === ""}
+                                className="min-h-[44px] bg-white text-slate-900 hover:bg-slate-100 text-[14px] font-bold px-4 sm:px-5 py-2 rounded-[10px] transition-colors disabled:opacity-50 shrink-0 whitespace-nowrap"
+                            >
+                                {bulkUpdating ? "Applying..." : `Apply (${selectedIds.length})`}
+                            </button>
+                            <button type="button" onClick={() => { setSelectedIds([]); setBulkShipping(""); }} className="w-11 h-11 flex items-center justify-center text-slate-300 hover:text-white rounded-[10px] hover:bg-slate-800 transition-colors shrink-0" aria-label="Clear selection">
+                                <HiOutlineX className="w-5 h-5" aria-hidden="true" />
+                            </button>
+                        </div>
                     </motion.div>
                 )}
             </AnimatePresence>

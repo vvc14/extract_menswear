@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import API from "../services/api";
+import { logout } from "./authSlice";
 
 // ─── Async thunks for DB sync ───
 
@@ -56,6 +57,10 @@ const wishlistSlice = createSlice({
         },
     },
     extraReducers: (builder) => {
+        builder.addCase(logout, (state) => {
+            state.items = [];
+            state.synced = false;
+        });
         builder.addCase(fetchWishlist.fulfilled, (state, action) => {
             state.items = (action.payload || []).map((i) => ({
                 _id: i.productId?._id || i.productId,
@@ -69,7 +74,7 @@ const wishlistSlice = createSlice({
                 discount: i.discount || 0,
                 originalPrice: i.originalPrice || 0,
                 sizes: i.productId?.sizes || [],
-                stock: i.productId?.stock !== undefined ? i.productId.stock : (i.stock !== undefined ? i.stock : 99999),
+                stock: i.productId?.stock !== undefined ? i.productId.stock : (i.stock !== undefined ? i.stock : 0),
             }));
             state.synced = true;
         });

@@ -1,106 +1,194 @@
 import { escapeHtml as e } from "./httpError.js";
 
-const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
+const STORE = {
+    name: process.env.STORE_NAME || "EXTRACT",
+    legalName: process.env.STORE_LEGAL_NAME || "EXTRACT Premium Wear",
+    address: process.env.STORE_ADDRESS || "Hyderabad, Telangana",
+    gstin: process.env.STORE_GSTIN || "36AN2PL8138D1ZP",
+    email: process.env.STORE_EMAIL || "support@extractmenswear.com",
+    phones: process.env.STORE_PHONES || "+91 63030 87021 / 78422 44095",
+};
 
+const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
+const rs = (n) => `Rs. ${Number(n || 0).toLocaleString("en-IN")}`;
+
+const formatDateIST = (value) => {
+    if (!value) return "—";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return "—";
+    return new Intl.DateTimeFormat("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        timeZone: "Asia/Kolkata",
+    }).format(d);
+};
+
+const formatAddressOneLine = (addr) => {
+    if (!addr) return "";
+    const parts = [
+        addr.street,
+        [addr.city, addr.state].filter(Boolean).join(", "),
+        addr.pincode,
+    ].filter(Boolean);
+    return parts.join(" · ");
+};
+
+// Tailored warm-ivory and ink shell matching EXTRACT's storefront and tax invoice PDF.
 const shell = (inner) => `
-    <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0">
-        <div style="background:#0f172a;padding:28px 32px;text-align:center">
-            <h1 style="margin:0;color:#ffffff;font-size:22px;font-weight:800;letter-spacing:-0.02em">EXTRACT</h1>
-            <p style="margin:4px 0 0;color:#64748b;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.15em">Premium Wear</p>
+    <div style="background:#f7f5f0;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#1c1a17">
+        <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6e1d7;border-top:3px solid #1c1a17">
+            <div style="background:#f7f5f0;padding:26px 28px 22px;text-align:center;border-bottom:1px solid #e6e1d7">
+                <h1 style="margin:0;color:#1c1a17;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:400;letter-spacing:0.28em;padding-left:0.28em">${e(STORE.name)}</h1>
+                <p style="margin:6px 0 0;color:#4d4943;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.22em">Premium Wear &middot; Hyderabad</p>
+                <p style="margin:4px 0 0;color:#787268;font-size:11px;letter-spacing:0.06em">GSTIN ${e(STORE.gstin)}</p>
+            </div>
+            <div style="padding:28px">${inner}</div>
+            <div style="background:#f7f5f0;border-top:1px solid #e6e1d7;padding:18px 28px;text-align:center">
+                <p style="margin:0;font-size:12px;color:#4d4943">7-day returns from delivery &middot; All prices are inclusive of applicable GST.</p>
+                <p style="margin:6px 0 0;font-size:11px;color:#787268">${e(STORE.legalName)} &middot; ${e(STORE.address)} &middot; ${e(STORE.email)} &middot; ${e(STORE.phones)}</p>
+            </div>
         </div>
-        <div style="padding:32px">${inner}</div>
     </div>`;
 
 export const buildOrderConfirmationHtml = (order) => {
-    const itemRows = order.items
+    const items = order.items || [];
+    const itemRows = items
         .map(
             (i) => `<tr>
-                    <td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;font-size:14px;color:#334155">${e(i.name)}${i.size ? ` <span style="color:#94a3b8">(${e(i.size)})</span>` : ""}</td>
-                    <td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;font-size:14px;color:#334155;text-align:center">${e(i.quantity)}</td>
-                    <td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;font-size:14px;color:#334155;text-align:right">${inr(i.price * i.quantity)}</td>
+                    <td style="padding:11px 12px;border-bottom:1px solid #e6e1d7;font-size:14px;color:#1c1a17;vertical-align:top">
+                        <div style="font-weight:600;line-height:1.35">${e(i.name)}</div>
+                        <div style="font-size:12px;color:#787268;margin-top:2px">${i.size ? `Size ${e(i.size)} &middot; ` : ""}${inr(i.price)} each</div>
+                    </td>
+                    <td style="padding:11px 12px;border-bottom:1px solid #e6e1d7;font-size:14px;color:#4d4943;text-align:center;vertical-align:top">${e(i.quantity)}</td>
+                    <td style="padding:11px 12px;border-bottom:1px solid #e6e1d7;font-size:14px;font-weight:600;color:#1c1a17;text-align:right;vertical-align:top;white-space:nowrap">${inr(i.price * i.quantity)}</td>
                 </tr>`
         )
         .join("");
 
-    const shipping = order.shipping || 0;
-    const discount = order.discountAmount || 0;
+    const shipping = Number(order.shipping || 0);
+    const discount = Number(order.discountAmount || 0);
+    const totalAmount = Number(order.totalAmount || 0);
+    const subtotal = totalAmount + discount;
+    const grandTotal = totalAmount + shipping;
+    const addressLine = formatAddressOneLine(order.shippingAddress);
+
     return shell(`
-            <div style="text-align:center;margin-bottom:28px">
-                <div style="width:56px;height:56px;background:#ecfdf5;border-radius:50%;display:inline-block;text-align:center;line-height:56px;margin-bottom:12px">
-                    <span style="font-size:28px;color:#10b981">✓</span>
-                </div>
-                <h2 style="margin:0;font-size:22px;font-weight:700;color:#0f172a">Payment Successful!</h2>
-                <p style="margin:6px 0 0;font-size:14px;color:#64748b">Thank you for your purchase, ${e(order.userName || "Customer")}</p>
+            <div style="margin-bottom:24px">
+                <p style="margin:0 0 6px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.18em;color:#787268">Order confirmed</p>
+                <h2 style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:26px;font-weight:400;color:#1c1a17;line-height:1.2">Thank you, ${e(order.userName || "Customer")}.</h2>
+                <p style="margin:8px 0 0;font-size:14px;line-height:1.6;color:#4d4943">We have received your payment and are packing your order. Your tax invoice PDF is attached to this email.</p>
             </div>
-            <div style="background:#f8fafc;border-radius:10px;padding:18px 20px;margin-bottom:24px">
+            <div style="background:#f7f5f0;border:1px solid #e6e1d7;padding:14px 16px;margin-bottom:24px">
                 <table style="width:100%;border-collapse:collapse">
-                    <tr><td style="font-size:13px;color:#64748b;padding:4px 0">Invoice No.</td><td style="font-size:13px;font-weight:700;color:#0f172a;text-align:right;padding:4px 0">${e(order.invoiceNumber || "—")}</td></tr>
-                    <tr><td style="font-size:13px;color:#64748b;padding:4px 0">Order Date</td><td style="font-size:13px;font-weight:600;color:#0f172a;text-align:right;padding:4px 0">${new Date(order.paidAt || order.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</td></tr>
-                    <tr><td style="font-size:13px;color:#64748b;padding:4px 0">Payment ID</td><td style="font-size:13px;font-weight:600;color:#0f172a;text-align:right;padding:4px 0">${e(order.razorpayPaymentId || "—")}</td></tr>
+                    <tr>
+                        <td style="font-size:12px;color:#787268;padding:4px 0;text-transform:uppercase;letter-spacing:0.08em">Invoice No.</td>
+                        <td style="font-size:13px;font-weight:700;color:#1c1a17;text-align:right;padding:4px 0">${e(order.invoiceNumber || "—")}</td>
+                    </tr>
+                    <tr>
+                        <td style="font-size:12px;color:#787268;padding:4px 0;text-transform:uppercase;letter-spacing:0.08em">Date (IST)</td>
+                        <td style="font-size:13px;font-weight:600;color:#1c1a17;text-align:right;padding:4px 0">${e(formatDateIST(order.paidAt || order.createdAt))}</td>
+                    </tr>
+                    <tr>
+                        <td style="font-size:12px;color:#787268;padding:4px 0;text-transform:uppercase;letter-spacing:0.08em">Payment ID</td>
+                        <td style="font-size:13px;font-weight:600;color:#1c1a17;text-align:right;padding:4px 0">${e(order.razorpayPaymentId || "—")}</td>
+                    </tr>
+                    ${addressLine ? `<tr>
+                        <td style="font-size:12px;color:#787268;padding:4px 12px 4px 0;text-transform:uppercase;letter-spacing:0.08em;vertical-align:top;white-space:nowrap">Deliver to</td>
+                        <td style="font-size:13px;color:#1c1a17;text-align:right;padding:4px 0;line-height:1.45">${e(addressLine)}</td>
+                    </tr>` : ""}
                 </table>
             </div>
             <table style="width:100%;border-collapse:collapse;margin-bottom:20px">
                 <thead>
-                    <tr style="background:#f1f5f9">
-                        <th style="padding:10px 14px;text-align:left;font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.05em">Item</th>
-                        <th style="padding:10px 14px;text-align:center;font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.05em">Qty</th>
-                        <th style="padding:10px 14px;text-align:right;font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.05em">Amount</th>
+                    <tr style="background:#f7f5f0;border-top:1px solid #1c1a17;border-bottom:1px solid #1c1a17">
+                        <th style="padding:10px 12px;text-align:left;font-size:11px;font-weight:700;color:#1c1a17;text-transform:uppercase;letter-spacing:0.1em">Item</th>
+                        <th style="padding:10px 12px;text-align:center;font-size:11px;font-weight:700;color:#1c1a17;text-transform:uppercase;letter-spacing:0.1em">Qty</th>
+                        <th style="padding:10px 12px;text-align:right;font-size:11px;font-weight:700;color:#1c1a17;text-transform:uppercase;letter-spacing:0.1em">Amount</th>
                     </tr>
                 </thead>
                 <tbody>${itemRows}</tbody>
             </table>
-            <div style="text-align:right;border-top:2px solid #e2e8f0;padding-top:16px;margin-bottom:28px">
-                <p style="margin:0 0 6px;font-size:14px;color:#64748b">Subtotal: <span style="display:inline-block;width:90px;color:#0f172a;font-weight:600">${inr(order.totalAmount + discount)}</span></p>
-                ${discount ? `<p style="margin:0 0 6px;font-size:14px;color:#64748b">Discount (${e(order.couponCode)}): <span style="display:inline-block;width:90px;color:#10b981;font-weight:600">-${inr(discount)}</span></p>` : ""}
-                <p style="margin:0 0 12px;font-size:14px;color:#64748b">Shipping: <span style="display:inline-block;width:90px;color:${shipping === 0 ? "#10b981" : "#0f172a"};font-weight:600">${shipping === 0 ? "FREE" : inr(shipping)}</span></p>
-                <p style="margin:0;font-size:18px;font-weight:800;color:#0f172a">Grand Total: <span style="display:inline-block;width:90px">${inr(order.totalAmount + shipping)}</span></p>
-            </div>
-            <div style="background:#f1f5f9;border-radius:10px;padding:20px;text-align:center">
-                <p style="margin:0;font-size:13px;color:#94a3b8">Returns available within 7 days of delivery.</p>
-                <p style="margin:6px 0 0;font-size:12px;color:#cbd5e1">EXTRACT Premium Wear</p>
-            </div>`);
+            <table style="width:100%;max-width:290px;margin-left:auto;border-collapse:collapse">
+                <tr>
+                    <td style="padding:4px 0;font-size:14px;color:#4d4943">Items subtotal</td>
+                    <td style="padding:4px 0;font-size:14px;font-weight:600;color:#1c1a17;text-align:right;white-space:nowrap">${inr(subtotal)}</td>
+                </tr>
+                ${discount ? `<tr>
+                    <td style="padding:4px 0;font-size:14px;color:#4d4943">Discount${order.couponCode ? ` (${e(order.couponCode)})` : ""}</td>
+                    <td style="padding:4px 0;font-size:14px;font-weight:600;color:#9c2a21;text-align:right;white-space:nowrap">-${inr(discount)}</td>
+                </tr>` : ""}
+                <tr>
+                    <td style="padding:4px 0 10px;font-size:14px;color:#4d4943">Delivery</td>
+                    <td style="padding:4px 0 10px;font-size:14px;font-weight:600;color:#1c1a17;text-align:right;white-space:nowrap">${shipping === 0 ? "Free" : inr(shipping)}</td>
+                </tr>
+                <tr style="background:#f7f5f0;border-top:1px solid #1c1a17;border-bottom:2px solid #1c1a17">
+                    <td style="padding:10px 10px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:#1c1a17">Total paid</td>
+                    <td style="padding:10px 10px;font-size:17px;font-weight:700;color:#1c1a17;text-align:right;white-space:nowrap">${inr(grandTotal)}</td>
+                </tr>
+            </table>
+            <p style="margin:8px 0 0;text-align:right;font-size:11px;color:#787268">Inclusive of applicable GST</p>`);
 };
 
 // `paragraphs` are plain strings; they are escaped here, so callers must not pass HTML.
 export const buildStatusEmailHtml = (order, title, paragraphs) => {
     const body = paragraphs
         .filter(Boolean)
-        .map((p) => `<p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155">${e(p).replace(/\n/g, "<br/>")}</p>`)
+        .map((p) => `<p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#34312c">${e(p).replace(/\n/g, "<br/>")}</p>`)
         .join("");
+    const grandTotal = Number(order.totalAmount || 0) + Number(order.shipping || 0);
     return shell(`
-            <h2 style="margin:0 0 18px;font-size:22px;font-weight:700;color:#0f172a">${e(title)}</h2>
+            <h2 style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:400;color:#1c1a17;line-height:1.25">${e(title)}</h2>
             ${body}
-            <div style="background:#f8fafc;border-radius:10px;padding:14px 18px;margin-top:10px">
-                <p style="margin:0;font-size:13px;color:#64748b">Invoice: <strong style="color:#0f172a">${e(order.invoiceNumber || "—")}</strong></p>
-                <p style="margin:4px 0 0;font-size:13px;color:#64748b">Order total: <strong style="color:#0f172a">${inr((order.totalAmount || 0) + (order.shipping || 0))}</strong></p>
+            <div style="background:#f7f5f0;border:1px solid #e6e1d7;padding:14px 16px;margin-top:18px">
+                <table style="width:100%;border-collapse:collapse">
+                    <tr>
+                        <td style="font-size:12px;color:#787268;padding:3px 0;text-transform:uppercase;letter-spacing:0.08em">Invoice</td>
+                        <td style="font-size:13px;font-weight:700;color:#1c1a17;text-align:right;padding:3px 0">${e(order.invoiceNumber || "—")}</td>
+                    </tr>
+                    <tr>
+                        <td style="font-size:12px;color:#787268;padding:3px 0;text-transform:uppercase;letter-spacing:0.08em">Order total</td>
+                        <td style="font-size:13px;font-weight:700;color:#1c1a17;text-align:right;padding:3px 0">${inr(grandTotal)}</td>
+                    </tr>
+                    ${order.trackingNumber ? `<tr>
+                        <td style="font-size:12px;color:#787268;padding:3px 0;text-transform:uppercase;letter-spacing:0.08em">Tracking</td>
+                        <td style="font-size:13px;font-weight:600;color:#1c1a17;text-align:right;padding:3px 0">${e([order.carrierName, order.trackingNumber].filter(Boolean).join(" · "))}</td>
+                    </tr>` : ""}
+                </table>
             </div>`);
 };
 
 // ─── Plain-text versions (sent alongside the HTML; improves deliverability and accessibility) ───
-const rs = (n) => `Rs. ${Number(n || 0).toLocaleString("en-IN")}`;
-
 export const buildOrderConfirmationText = (order) => {
-    const shipping = order.shipping || 0;
-    const discount = order.discountAmount || 0;
-    const lines = order.items.map((i) => `- ${i.name}${i.size ? ` (${i.size})` : ""} x${i.quantity}: ${rs(i.price * i.quantity)}`);
+    const items = order.items || [];
+    const shipping = Number(order.shipping || 0);
+    const discount = Number(order.discountAmount || 0);
+    const totalAmount = Number(order.totalAmount || 0);
+    const addressLine = formatAddressOneLine(order.shippingAddress);
+    const lines = items.map((i) => `- ${i.name}${i.size ? ` (Size ${i.size})` : ""} x${i.quantity}: ${rs(i.price * i.quantity)}`);
+
     return [
+        `${STORE.legalName} — Tax Invoice Confirmation`,
+        `GSTIN: ${STORE.gstin}`,
+        "",
         `Hi ${order.userName || "there"},`,
         "",
-        "Thank you for your order. Your payment was successful.",
+        "Thank you for your order. Your payment was received and your tax invoice PDF is attached.",
         "",
-        `Invoice: ${order.invoiceNumber || "-"}`,
+        `Invoice No.: ${order.invoiceNumber || "-"}`,
+        `Date (IST): ${formatDateIST(order.paidAt || order.createdAt)}`,
         `Payment ID: ${order.razorpayPaymentId || "-"}`,
+        addressLine ? `Deliver to: ${addressLine}` : null,
         "",
         ...lines,
         "",
-        `Subtotal: ${rs(order.totalAmount + discount)}`,
-        discount ? `Discount (${order.couponCode}): -${rs(discount)}` : null,
-        `Shipping: ${shipping === 0 ? "FREE" : rs(shipping)}`,
-        `Total paid: ${rs(order.totalAmount + shipping)}`,
+        `Items subtotal: ${rs(totalAmount + discount)}`,
+        discount ? `Discount${order.couponCode ? ` (${order.couponCode})` : ""}: -${rs(discount)}` : null,
+        `Delivery: ${shipping === 0 ? "Free" : rs(shipping)}`,
+        `Total paid: ${rs(totalAmount + shipping)} (inclusive of applicable GST)`,
         "",
-        "Your invoice is attached. Returns are available within 7 days of delivery.",
-        "",
-        "EXTRACT Premium Wear",
+        "Returns are available within 7 days of delivery.",
+        `${STORE.legalName}, ${STORE.address} | ${STORE.email} | ${STORE.phones}`,
     ].filter((l) => l !== null).join("\n");
 };
 
@@ -111,8 +199,9 @@ export const buildStatusEmailText = (order, title, paragraphs) =>
         ...paragraphs.filter(Boolean),
         "",
         `Invoice: ${order.invoiceNumber || "-"}`,
-        `Order total: ${rs((order.totalAmount || 0) + (order.shipping || 0))}`,
+        `Order total: ${rs(Number(order.totalAmount || 0) + Number(order.shipping || 0))}`,
+        order.trackingNumber ? `Tracking: ${[order.carrierName, order.trackingNumber].filter(Boolean).join(" · ")}` : null,
         "",
-        "EXTRACT Premium Wear",
-    ].join("\n");
-
+        `${STORE.legalName} · GSTIN ${STORE.gstin}`,
+        `${STORE.email} | ${STORE.phones}`,
+    ].filter((l) => l !== null).join("\n");

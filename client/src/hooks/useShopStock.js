@@ -13,16 +13,20 @@ function load(force = false) {
     if (!force && inflight) return inflight;
     // Every page, not just the first 100: the delivery line promises something about *all* stock.
     // shortcut: whole catalogue in memory, fine to ~2,000 products; past that move these numbers to /products/facets
-    const page = (n) => API.get(`/products?limit=100&sort=newest&page=${n}`).then(({ data }) => data);
-    inflight = page(1)
+    const bust = force ? `&_t=${Date.now()}` : "";
+    const page = (n) => API.get(`/products?limit=100&sort=newest&page=${n}${bust}`).then(({ data }) => data);
+    const promise = page(1)
         .then(async (first) => {
             const rest = await Promise.all(Array.from({ length: Math.max(0, (first.pages || 1) - 1) }, (_, i) => page(i + 2)));
             const products = [first, ...rest].flatMap((d) => d.products || []);
             cache = { at: Date.now(), products };
             return products;
         })
-        .finally(() => { inflight = null; });
-    return inflight;
+        .finally(() => {
+            if (inflight === promise) inflight = null;
+        });
+    inflight = promise;
+    return promise;
 }
 
 /** status: "loading" | "ready" | "error" */
@@ -31,14 +35,25 @@ export default function useShopStock() {
         cache ? { status: "ready", products: cache.products } : { status: "loading", products: [] }
     );
 
-    const run = useCallback((force) => {
+    const run = useCallback((force, isActive = () => true) => {
         if (force) setState({ status: "loading", products: [] });
         load(force)
-            .then((products) => setState({ status: "ready", products }))
-            .catch(() => setState({ status: "error", products: [] }));
+            .then((products) => {
+                if (isActive()) setState({ status: "ready", products });
+            })
+            .catch(() => {
+                if (!isActive()) return;
+                // Keep showing stale cached stock on a background TTL refresh error
+                if (!force && cache) setState({ status: "ready", products: cache.products });
+                else setState({ status: "error", products: [] });
+            });
     }, []);
 
-    useEffect(() => { run(false); }, [run]);
+    useEffect(() => {
+        let active = true;
+        run(false, () => active);
+        return () => { active = false; };
+    }, [run]);
 
     return { ...state, retry: () => run(true) };
 }

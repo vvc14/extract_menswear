@@ -35,6 +35,7 @@ let _transporter = null;
 function getTransporter() {
     if (_transporter) return _transporter;
     const p = provider();
+    const timeouts = { connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 };
     if (p === "smtp") {
         const port = Number(process.env.SMTP_PORT || 587);
         _transporter = nodemailer.createTransport({
@@ -44,6 +45,7 @@ function getTransporter() {
             auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
             pool: true,
             maxConnections: 3,
+            ...timeouts,
         });
     } else {
         _transporter = nodemailer.createTransport({
@@ -51,9 +53,17 @@ function getTransporter() {
             auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
             pool: true,
             maxConnections: 3,
+            ...timeouts,
         });
     }
     return _transporter;
+}
+
+export function closeEmailTransporter() {
+    if (_transporter) {
+        try { _transporter.close(); } catch { /* ignore */ }
+        _transporter = null;
+    }
 }
 
 /** Strip HTML tags to produce a plain-text version of the email. */

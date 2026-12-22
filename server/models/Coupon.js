@@ -56,4 +56,7 @@ const couponSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
+couponSchema.index({ isActive: 1, isPublic: 1, createdAt: -1 });
+couponSchema.index({ createdAt: -1 });
+
 export default mongoose.model("Coupon", couponSchema);

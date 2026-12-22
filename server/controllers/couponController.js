@@ -121,7 +121,7 @@ export const validateCoupon = async (req, res) => {
             return res.status(400).json({ message: "Coupon code and subtotal are required." });
         }
 
-        const coupon = await Coupon.findOne({ code: code.trim().toUpperCase() }).lean();
+        const coupon = await Coupon.findOne({ code: code.trim().toUpperCase() }).select("-usedBy").lean();
         if (!coupon) return res.status(404).json({ message: "Invalid coupon code." });
         if (!coupon.isActive) return res.status(400).json({ message: "This coupon is no longer active." });
         if (coupon.expiryDate && new Date(coupon.expiryDate) < new Date()) return res.status(400).json({ message: "This coupon has expired." });
@@ -129,7 +129,7 @@ export const validateCoupon = async (req, res) => {
 
         if (coupon.oncePerUser) {
             if (!req.user) return res.status(401).json({ message: "Please sign in to use this coupon." });
-            if ((coupon.usedBy || []).some((uid) => String(uid) === String(req.user.id))) {
+            if (await Coupon.exists({ _id: coupon._id, usedBy: req.user.id })) {
                 return res.status(400).json({ message: "You have already used this coupon." });
             }
         }
@@ -170,6 +170,9 @@ export const getActiveCoupons = async (req, res) => {
             .select("code discountType discountValue minOrderValue oncePerUser")
             .sort({ createdAt: -1 })
             .lean();
+        if (process.env.NODE_ENV !== "test") {
+            res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+        }
         res.json(coupons);
     } catch (error) {
         handleError(res, error, "Get active coupons");

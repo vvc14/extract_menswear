@@ -11,7 +11,10 @@ const SWATCHES = {
     purple: "#6a3d8f", lavender: "#b9a3d6", violet: "#7b4fa8",
 };
 
-export const swatchFor = (name) => SWATCHES[String(name || "").trim().toLowerCase()] || null;
+export const swatchFor = (name) => {
+    const key = String(name || "").trim().toLowerCase();
+    return Object.hasOwn(SWATCHES, key) ? SWATCHES[key] : null;
+};
 
 // Dark swatches need a white tick, light ones an ink tick
 export const isDarkSwatch = (hex) =>

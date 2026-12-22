@@ -19,9 +19,9 @@ export default function NotFound() {
         <main id="main-content" className="bg-slate-50 dark:bg-[#121212]">
             <div className="page-wrap py-10 sm:py-14">
                 {/* sign above the shutter */}
-                <div className="bolted board border border-line px-5 pt-7 pb-4 sm:px-10 flex items-center justify-center gap-4">
-                    <Eagle className="w-12 sm:w-16 h-auto text-white" />
-                    <p className="logo-word text-[38px] sm:text-[64px]">EXTRACT</p>
+                <div className="bolted board border border-line px-4 pt-7 pb-4 sm:px-10 flex items-center justify-center gap-3 sm:gap-4">
+                    <Eagle className="w-10 sm:w-16 h-auto text-white shrink-0" />
+                    <p className="logo-word text-[clamp(24px,7.5vw,64px)]">EXTRACT</p>
                 </div>
 
                 {/* the shutter rolls down once on arrival (reduced motion: it is simply down) */}
@@ -34,7 +34,7 @@ export default function NotFound() {
                         className="shutter absolute inset-0"
                         aria-hidden="true"
                     />
-                    <div className="relative flex justify-center px-4 pt-2 pb-14 sm:pb-20 min-h-[66vh]">
+                    <div className="relative flex justify-center px-4 pt-2 pb-14 sm:pb-20 min-h-[66dvh]">
                         <motion.div
                             initial={{ y: -40, opacity: 0 }}
                             animate={{ y: 0, opacity: 1 }}
@@ -48,8 +48,8 @@ export default function NotFound() {
                                     It does not exist or it has moved. The link may be old, or the piece sold out and came off the rack.
                                 </p>
                                 <div className="mt-7 flex flex-wrap justify-center gap-3">
-                                    <Link to="/" className="btn-buy text-[16px]">Back to the shop</Link>
-                                    <button type="button" onClick={() => window.history.back()} className="inline-flex items-center min-h-[44px] px-6 text-[16px] font-medium text-primary border border-primary hover:bg-primary hover:text-white transition-colors">
+                                    <Link to="/" className="btn-buy !bg-primary !text-white !border-primary hover:!bg-primary-dark text-[16px]">Back to the shop</Link>
+                                    <button type="button" onClick={() => window.history.back()} className="inline-flex items-center min-h-[48px] px-6 text-[16px] font-medium text-primary border border-primary hover:bg-primary hover:text-white transition-colors">
                                         Go back
                                     </button>
                                 </div>

@@ -1,6 +1,7 @@
 import fs from "fs";
 import multer from "multer";
 import streamifier from "streamifier";
+import { httpError } from "../utils/httpError.js";
 
 const storage = multer.memoryStorage();
 // Admin media can be ~200 MB per request: write it to temp files instead of holding it in RAM
@@ -31,7 +32,10 @@ const adminUpload = multer({
     },
 });
 
-// Wrap a multer middleware so its errors become clean 400 responses
+const IMAGE_FORMATS = ["jpg", "jpeg", "png", "webp", "gif", "avif"];
+const VIDEO_FORMATS = ["mp4", "webm", "mov"];
+
+// Wrap a multer middleware so its errors become clean 400 responses and always release temp files
 const withUploadErrors = (middleware) => (req, res, next) => {
     middleware(req, res, (err) => {
         if (!err) {
@@ -42,6 +46,7 @@ const withUploadErrors = (middleware) => (req, res, next) => {
             }
             return next();
         }
+        removeTemp(filesOf(req));
         if (err instanceof multer.MulterError) {
             const message = err.code === "LIMIT_FILE_SIZE" ? "File is too large" : err.code === "LIMIT_FILE_COUNT" ? "Too many files" : "Upload failed";
             return res.status(400).json({ message });
@@ -68,13 +73,38 @@ const cloudinaryReady = (async () => {
 
 const uploadOne = (file) =>
     new Promise((resolve, reject) => {
+        const isVideo = file.fieldname === "video";
         const stream = cloudinary.uploader.upload_stream(
-            { folder: "extract-menswear", resource_type: file.fieldname === "video" ? "video" : "image" },
-            (error, result) => (error ? reject(error) : resolve(result.secure_url))
+            {
+                folder: "extract-menswear",
+                resource_type: isVideo ? "video" : "image",
+                allowed_formats: isVideo ? VIDEO_FORMATS : IMAGE_FORMATS,
+            },
+            (error, result) => (error ? reject(error) : resolve({ secure_url: result.secure_url, public_id: result.public_id, resource_type: isVideo ? "video" : "image" }))
         );
         const source = file.path ? fs.createReadStream(file.path) : streamifier.createReadStream(file.buffer);
         source.on("error", reject).pipe(stream);
     });
+
+export const destroyCloudinaryAsset = async (publicId, resourceType = "image") => {
+    if (!publicId || !cloudinaryConfigured) return;
+    try {
+        await cloudinaryReady;
+        await cloudinary?.uploader.destroy(publicId, { resource_type: resourceType });
+    } catch {
+        // best-effort cleanup
+    }
+};
+
+// On-demand single-file upload (e.g. customer review photo uploaded ONLY after validation & purchase check)
+export const uploadSingleFile = async (file) => {
+    if (!file) return null;
+    await cloudinaryReady;
+    if (!cloudinaryConfigured || !cloudinary) {
+        throw httpError(400, "Image uploads are not configured on the server.");
+    }
+    return uploadOne(file);
+};
 
 export const uploadToCloudinary = async (req, res, next) => {
     const files = filesOf(req);
@@ -86,8 +116,21 @@ export const uploadToCloudinary = async (req, res, next) => {
             return res.status(400).json({ message: "Image uploads are not configured on the server. Paste an image URL instead." });
         }
 
-        const urls = await Promise.all(files.map(uploadOne));
-        files.forEach((f, i) => { f.secure_url = urls[i]; });
+        const settled = await Promise.allSettled(files.map(uploadOne));
+        const failed = settled.find((r) => r.status === "rejected");
+        if (failed) {
+            // Roll back any files that succeeded before failing the request
+            await Promise.all(
+                settled
+                    .filter((r) => r.status === "fulfilled")
+                    .map((r) => destroyCloudinaryAsset(r.value.public_id, r.value.resource_type))
+            );
+            throw failed.reason;
+        }
+
+        const uploaded = settled.map((r) => r.value);
+        files.forEach((f, i) => { f.secure_url = uploaded[i].secure_url; });
+        req.uploadedAssets = uploaded;
 
         const imageFiles = files.filter((f) => f.fieldname === "images" || f.fieldname === "image");
         if (imageFiles.length > 0) {

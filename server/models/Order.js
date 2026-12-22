@@ -9,6 +9,8 @@ const orderSchema = new mongoose.Schema({
     razorpayOrderId: { type: String, required: true },
     razorpayPaymentId: { type: String },
     invoiceNumber: { type: String },
+    invoiceLockAt: { type: Date },
+    paymentLockAt: { type: Date },
     items: [
         {
             productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product" },
@@ -85,9 +87,13 @@ const orderSchema = new mongoose.Schema({
 });
 
 orderSchema.index({ userId: 1, createdAt: -1 });
+orderSchema.index({ userId: 1, status: 1, createdAt: -1 });
+orderSchema.index({ userId: 1, status: 1, "items.productId": 1 });
 orderSchema.index({ razorpayOrderId: 1 }, { unique: true });
+orderSchema.index({ razorpayPaymentId: 1 }, { unique: true, sparse: true });
 orderSchema.index({ invoiceNumber: 1 }, { unique: true, sparse: true });
 orderSchema.index({ status: 1, createdAt: -1 });
 orderSchema.index({ status: 1, reservedUntil: 1 });
+orderSchema.index({ createdAt: -1 });
 
 export default mongoose.model("Order", orderSchema);
