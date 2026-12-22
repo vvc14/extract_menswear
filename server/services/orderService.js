@@ -232,7 +232,10 @@ export const notifyCustomer = (order, status, extra = {}) => {
         ]],
         "return-approved": [`Return Update: Order ${inv}`, "Return Approved", [
             `Hi ${name}, your return request for order ${inv} has been approved.`,
-            "Please send the items back. We start your refund once they reach us and have been checked.",
+            "Our courier partner will arrange a pickup from your door, usually within 3 to 5 working days. Once the items reach us and are checked, your refund will be started.",
+        ]],
+        "return-closed": [`Return Update: Order ${inv}`, "Return Request Closed", [
+            `Hi ${name}, your return request for order ${inv} has been closed as the items were not returned. Please contact us if you still need help.`,
         ]],
         "return-received": [`Return Update: Order ${inv}`, "Return Received", [
             `Hi ${name}, the items from order ${inv} have reached us. Your refund will be started shortly.`,

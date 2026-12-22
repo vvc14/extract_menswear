@@ -10,9 +10,10 @@ import FilterSidebar, { EMPTY_FILTERS } from "./FilterSidebar";
 import CategoryHeroShowcase from "./CategoryHeroShowcase";
 import { Eagle } from "./brand/Logo";
 import Hanger from "./brand/Hanger";
-import usePageTitle from "../hooks/usePageTitle";
+import usePageTitle, { breadcrumbLd, resolveSiteUrl } from "../hooks/usePageTitle";
 import useDialog from "../hooks/useDialog";
 import { lockBodyScroll } from "../utils/scrollLock";
+import { isOffline } from "../utils/network";
 
 const PER_PAGE = 12;
 
@@ -38,13 +39,16 @@ const mergeFacetList = (prev = [], next = []) => {
 
 function SkeletonCard() {
     return (
-        <div className="animate-pulse bg-white dark:bg-slate-900" aria-hidden="true">
+        <div className="animate-pulse bg-white dark:bg-transparent" aria-hidden="true">
             <div className="aspect-[3/4] bg-slate-100 dark:bg-slate-800" />
-            <div className="p-4 space-y-3">
+            <div className="pt-3 space-y-2.5">
                 <div className="h-3 bg-slate-100 dark:bg-slate-800 w-1/3" />
-                <div className="h-4 bg-slate-100 dark:bg-slate-800 w-3/4" />
-                <div className="h-7 bg-slate-100 dark:bg-slate-800 w-1/3" />
-                <div className="h-11 bg-slate-100 dark:bg-slate-800 w-full" />
+                <div className="h-4 bg-slate-100 dark:bg-slate-800 w-4/5" />
+                <div className="h-4 bg-slate-100 dark:bg-slate-800 w-1/2" />
+                <div className="flex items-center gap-2 pt-0.5">
+                    <div className="size-4 rounded-full bg-slate-100 dark:bg-slate-800" />
+                    <div className="h-3 bg-slate-100 dark:bg-slate-800 w-16" />
+                </div>
             </div>
         </div>
     );
@@ -84,7 +88,8 @@ const apiQuery = (category, { filters, sort, text }) => {
     const band = bandById(filters.price);
     if (band) {
         if (band.min) q.set("minPrice", band.min);
-        if (band.max != null) q.set("maxPrice", band.max);
+        // Use .99 upper bound so decimal prices (e.g. ₹499.50) align with MongoDB $bucket `< 500`
+        if (band.max != null) q.set("maxPrice", band.max + 0.99);
     }
     if (filters.sale) q.set("onSale", "true");
     if (filters.stock) q.set("inStock", "true");
@@ -100,8 +105,26 @@ const apiQuery = (category, { filters, sort, text }) => {
  * the back button undoes a filter. Options and counts come from /products/facets (live stock).
  */
 export default function CategoryListing({ config }) {
-    usePageTitle(config.title);
     const { category, path, title, plural, blurb, heroImage, other } = config;
+    const categoryJsonLd = useMemo(
+        () => [
+            breadcrumbLd([{ name: "Home", path: "/" }, { name: title, path }]),
+            {
+                "@context": "https://schema.org",
+                "@type": "CollectionPage",
+                name: `${title} — EXTRACT Premium Wear`,
+                description: blurb,
+                url: resolveSiteUrl(path),
+            },
+        ],
+        [title, path, blurb],
+    );
+    usePageTitle(title, {
+        canonical: path,
+        description: `${blurb} Shop men's ${plural} online from EXTRACT Premium Wear, Hyderabad — delivered across India.`,
+        ogImage: heroImage,
+        jsonLd: categoryJsonLd,
+    });
     const navigate = useNavigate();
     const dispatch = useDispatch();
     const location = useLocation();
@@ -129,6 +152,18 @@ export default function CategoryListing({ config }) {
 
     const state = useMemo(() => readUrl(location.search), [location.search]);
     const { filters, sort } = state;
+
+    // Group sibling products that share the same garment name so each card can display interactive color swatches
+    const colorVariantsByName = useMemo(() => {
+        const map = new Map();
+        for (const p of products) {
+            const key = (p.name || "").trim().toLowerCase();
+            if (!key) continue;
+            if (!map.has(key)) map.set(key, []);
+            map.get(key).push(p);
+        }
+        return map;
+    }, [products]);
     const [searchDraft, setSearchDraft] = useState(state.text);
     useEffect(() => setSearchDraft((d) => (d.trim() === state.text ? d : state.text)), [state.text]);
 
@@ -274,7 +309,11 @@ export default function CategoryListing({ config }) {
                 navigate(path, { replace: true });
                 return;
             }
-            setProducts((prev) => (append ? [...prev, ...data.products] : data.products));
+            setProducts((prev) => {
+                if (!append) return data.products;
+                const seen = new Set(prev.map((p) => p._id));
+                return [...prev, ...data.products.filter((p) => !seen.has(p._id))];
+            });
             setHasMore(data.hasMore);
             setTotal(data.total);
             setPage(data.page);
@@ -313,6 +352,14 @@ export default function CategoryListing({ config }) {
         fetchPage(1);
         return () => page1AbortRef.current?.abort();
     }, [fetchPage]);
+
+    // Automatically reload the rack if the visitor was offline and reconnects
+    useEffect(() => {
+        if (status !== "error") return;
+        const onOnline = () => fetchPage(1);
+        window.addEventListener("online", onOnline);
+        return () => window.removeEventListener("online", onOnline);
+    }, [status, fetchPage]);
 
     const loadMore = useCallback(() => {
         if (loadingMore || refreshing || !hasMore) return;
@@ -508,8 +555,14 @@ export default function CategoryListing({ config }) {
                             </div>
                         ) : status === "error" ? (
                             <div className="bg-slate-50 dark:bg-white/5 p-8 sm:p-12 max-w-xl">
-                                <p className="display text-[32px] text-slate-900 dark:text-white mb-3">Rack did not load</p>
-                                <p className="text-[16px] text-slate-600 dark:text-slate-400 mb-6">We could not reach the store. Check your connection and try again.</p>
+                                <p className="display text-[32px] text-slate-900 dark:text-white mb-3">
+                                    {isOffline() ? "You're offline" : "Rack did not load"}
+                                </p>
+                                <p className="text-[16px] text-slate-600 dark:text-slate-400 mb-6">
+                                    {isOffline()
+                                        ? "Reconnect to browse live stock and filters — we'll reload this rack automatically as soon as you're back online."
+                                        : "We could not reach the store. Check your connection and try again."}
+                                </p>
                                 <button type="button" onClick={() => fetchPage(1)} className="btn-primary">Try again</button>
                             </div>
                         ) : products.length === 0 ? (
@@ -531,9 +584,15 @@ export default function CategoryListing({ config }) {
                         ) : (
                             <>
                                 <h2 className="sr-only">{title}</h2>
-                                <ul className={`grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5 transition-opacity ${refreshing ? "opacity-40 pointer-events-none" : ""}`}>
+                                <ul className={`grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5 gap-y-7 sm:gap-y-9 transition-opacity ${refreshing ? "opacity-40 pointer-events-none" : ""}`}>
                                     {products.map((p, i) => (
-                                        <li key={p._id}><ProductCard product={p} eager={i < 4} /></li>
+                                        <li key={p._id}>
+                                            <ProductCard
+                                                product={p}
+                                                colorVariants={colorVariantsByName.get((p.name || "").trim().toLowerCase())}
+                                                eager={i < 4}
+                                            />
+                                        </li>
                                     ))}
                                 </ul>
 

@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { HiOutlinePlus } from "react-icons/hi";
 import PageHero from "../components/PageHero";
-import usePageTitle from "../hooks/usePageTitle";
+import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
 
 // Answers match how the store actually works (per-piece delivery charge, Razorpay only,
 // 7-day window enforced on the Orders page). Update here if a policy changes.
@@ -10,9 +10,9 @@ const FAQS = [
         id: "orders",
         category: "Orders & delivery",
         items: [
-            { q: "How much is delivery?", a: <>Each piece has its own delivery charge, set by the shop. You see it on the product page and the bag adds it up before you pay. Details on the <Link to="/shipping">shipping page</Link>.</> },
+            { q: "How much is delivery?", plain: "Each piece has its own delivery charge, set by the shop. You see it on the product page and the bag adds it up before you pay.", a: <>Each piece has its own delivery charge, set by the shop. You see it on the product page and the bag adds it up before you pay. Details on the <Link to="/shipping">shipping page</Link>.</> },
             { q: "How long does delivery take?", a: "It depends on your pin code and the courier. When your order ships you get an email with the courier name and tracking number, so you can follow it the whole way." },
-            { q: "How do I track my order?", a: <>Open <Link to="/orders">My orders</Link>. Once it ships, the courier and tracking number appear there and in the shipping email.</> },
+            { q: "How do I track my order?", plain: "Open My orders. Once it ships, the courier and tracking number appear there and in the shipping email.", a: <>Open <Link to="/orders">My orders</Link>. Once it ships, the courier and tracking number appear there and in the shipping email.</> },
             { q: "Can I change or cancel my order?", a: "You can cancel from My orders while it says Paid, and the full amount is refunded. To change a size or address, write to us straight away. Once it has shipped it cannot be changed." },
             { q: "Do you ship outside India?", a: "Not yet. Checkout takes Indian addresses with a 6-digit pin code." },
         ],
@@ -21,7 +21,7 @@ const FAQS = [
         id: "returns",
         category: "Returns",
         items: [
-            { q: "What is your return policy?", a: <>7 days from delivery. Pieces must be unworn, unwashed and still tagged. Full details on the <Link to="/returns">returns page</Link>.</> },
+            { q: "What is your return policy?", plain: "7 days from delivery. Pieces must be unworn, unwashed and still tagged.", a: <>7 days from delivery. Pieces must be unworn, unwashed and still tagged. Full details on the <Link to="/returns">returns page</Link>.</> },
             { q: "How do I start a return?", a: "In My orders, find the delivered order and press Request return. Give a reason and we arrange a pickup from your door." },
             { q: "How long does a refund take?", a: "Once the piece is back at the shop and checked, the refund is sent within 5 to 7 working days, to the UPI, card or wallet you paid with." },
         ],
@@ -30,7 +30,7 @@ const FAQS = [
         id: "sizing",
         category: "Sizing & fit",
         items: [
-            { q: "How do I find my size?", a: <>Use the <Link to="/size-guide">size guide</Link>. It has shirt and trouser charts in inches and how to measure yourself.</> },
+            { q: "How do I find my size?", plain: "Use the size guide. It has shirt and trouser charts in inches and how to measure yourself.", a: <>Use the <Link to="/size-guide">size guide</Link>. It has shirt and trouser charts in inches and how to measure yourself.</> },
             { q: "What if it doesn't fit?", a: "Request a return from My orders within 7 days of delivery, then order the size you need." },
             { q: "Do your sizes run true?", a: "They follow standard Indian sizing. Between two sizes? Go one up for a relaxed fit, one down for a slim fit." },
         ],
@@ -59,8 +59,30 @@ const FAQS = [
 let counter = 0;
 const NUMBERED = FAQS.map((cat) => ({ ...cat, items: cat.items.map((item) => ({ ...item, n: ++counter })) }));
 
+const FAQ_LD = [
+    breadcrumbLd([{ name: "Home", path: "/" }, { name: "FAQ", path: "/faq" }]),
+    {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: FAQS.flatMap((cat) =>
+            cat.items.map((item) => ({
+                "@type": "Question",
+                name: item.q,
+                acceptedAnswer: {
+                    "@type": "Answer",
+                    text: item.plain || (typeof item.a === "string" ? item.a : ""),
+                },
+            })),
+        ),
+    },
+];
+
 export default function FAQ() {
-    usePageTitle("Questions");
+    usePageTitle("Questions & FAQ", {
+        canonical: "/faq",
+        description: "Frequently asked questions about EXTRACT Premium Wear orders, delivery across India, 7-day returns, shirt & trouser sizing, fabrics, and Razorpay payments.",
+        jsonLd: FAQ_LD,
+    });
     return (
         <main id="main-content">
             <PageHero title="Questions, answered" crumb="FAQ" kicker="Asked at the counter">

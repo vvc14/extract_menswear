@@ -74,15 +74,15 @@ const lineKey = (i) => `${i._id}::${i.size || ""}`;
 // On login: load the saved cart and merge any items added while signed out
 export const fetchCart = createAsyncThunk("cart/fetchCart", async (_, { getState }) => {
     const { auth } = getState();
-    if (!auth.user) return [];
+    if (!auth.user) return { items: [], syncedVersion: getState().cart.mutationVersion };
     const { data: dbItems } = await API.get("/cart");
 
     // Re-read state after the async fetch so logout or guest additions mid-flight are respected
     const { auth: latestAuth, cart: latestCart } = getState();
-    if (!latestAuth.user) return [];
+    if (!latestAuth.user) return { items: [], syncedVersion: latestCart.mutationVersion };
 
     const guest = latestCart.synced ? [] : latestCart.items;
-    if (guest.length === 0) return dbItems;
+    if (guest.length === 0) return { items: dbItems, syncedVersion: latestCart.mutationVersion };
 
     const merged = new Map(toServer(dbItems.map(fromServer)).map((l) => [`${l.productId}::${l.size}`, l]));
     for (const g of toServer(guest)) {
@@ -91,10 +91,11 @@ export const fetchCart = createAsyncThunk("cart/fetchCart", async (_, { getState
         if (existing) existing.quantity += g.quantity;
         else merged.set(key, g);
     }
+    const postVersion = latestCart.mutationVersion;
     // The server validates, re-prices and clamps each line to available stock
     const { data } = await API.post("/cart/sync", { items: [...merged.values()] });
     clearGuestCart();
-    return data;
+    return { items: data, syncedVersion: postVersion };
 });
 
 export const syncCartToDB = createAsyncThunk("cart/syncToDB", async (_, { getState }) => {
@@ -108,7 +109,7 @@ export const syncCartToDB = createAsyncThunk("cart/syncToDB", async (_, { getSta
 
 const cartSlice = createSlice({
     name: "cart",
-    initialState: { items: loadGuestCart(), synced: false },
+    initialState: { items: loadGuestCart(), synced: false, mutationVersion: 0 },
     reducers: {
         // payload: product fields + size + qtyToAdd + stock (available units for that size)
         addToCart: (state, action) => {
@@ -119,6 +120,7 @@ const cartSlice = createSlice({
             const maxStock = Math.min(Number.isFinite(Number(stock)) ? Math.floor(Number(stock)) : 0, MAX_QTY_PER_LINE);
             const amountToAdd = Math.floor(Number(qtyToAdd ?? 1));
             if (maxStock <= 0 || !Number.isFinite(amountToAdd) || amountToAdd < 1) return;
+            state.mutationVersion += 1;
             if (existing) {
                 existing.stock = maxStock;
                 existing.quantity = Math.min(maxStock, existing.quantity + amountToAdd);
@@ -142,6 +144,7 @@ const cartSlice = createSlice({
         },
         removeFromCart: (state, action) => {
             const { id, size } = action.payload;
+            state.mutationVersion += 1;
             state.items = state.items.filter((i) => !(i._id === id && (i.size || "") === (size || "")));
         },
         updateQuantity: (state, action) => {
@@ -150,16 +153,19 @@ const cartSlice = createSlice({
             if (!Number.isFinite(qty) || qty < 1) return;
             const item = state.items.find((i) => i._id === id && (i.size || "") === (size || ""));
             if (item) {
+                state.mutationVersion += 1;
                 const maxStock = Math.min(Number.isFinite(item.stock) ? item.stock : 1, MAX_QTY_PER_LINE);
                 item.quantity = Math.max(1, Math.min(maxStock || 1, qty));
             }
         },
         clearCart: (state) => {
+            state.mutationVersion += 1;
             state.items = [];
         },
         resetCart: (state) => {
             state.items = [];
             state.synced = false;
+            state.mutationVersion = 0;
         },
         // payload: array of { id, size, stock, price, shippingCost, name, sizes } from fresh product data
         updateCartStocks: (state, action) => {
@@ -182,10 +188,18 @@ const cartSlice = createSlice({
         builder.addCase(logout, (state) => {
             state.items = [];
             state.synced = false;
+            state.mutationVersion = 0;
             clearGuestCart();
         });
         builder.addCase(fetchCart.fulfilled, (state, action) => {
-            state.items = (action.payload || []).map(fromServer);
+            const payload = action.payload;
+            const serverItems = Array.isArray(payload) ? payload : (payload?.items || []);
+            const syncedVersion = Array.isArray(payload) ? state.mutationVersion : payload?.syncedVersion;
+            // Only replace local items if the user didn't mutate the cart mid-flight;
+            // otherwise keep the newer local items so useCartSync flushes them to DB.
+            if (state.mutationVersion === syncedVersion) {
+                state.items = serverItems.map(fromServer);
+            }
             state.synced = true;
         });
         // On fetchCart failure we stay unsynced on purpose: syncing now could overwrite

@@ -35,7 +35,7 @@ import useStorefrontSettings from "../hooks/useStorefrontSettings";
 import useDialog from "../hooks/useDialog";
 import useHoverPill from "../hooks/useHoverPill";
 import { PRICE_BANDS, inr } from "../utils/priceBands";
-import { srcSetFor } from "../utils/imageSrcSet";
+import { optimizeImageUrl, srcSetFor } from "../utils/imageSrcSet";
 import { lockBodyScroll } from "../utils/scrollLock";
 
 const PLAIN_LINKS = [
@@ -73,9 +73,9 @@ function MegaMenuContent({ category, onNavigate }) {
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#4d4943] dark:text-[#b8b2a8]">
               {category.eyebrow}
             </p>
-            <h3 className="display mt-0.5 text-[28px] text-[#1c1a17] dark:text-[#ece8e1]">
+            <h2 className="display mt-0.5 text-[28px] text-[#1c1a17] dark:text-[#ece8e1]">
               {category.heading}
-            </h3>
+            </h2>
           </div>
           <Link
             to={category.href}
@@ -110,11 +110,14 @@ function MegaMenuContent({ category, onNavigate }) {
                     className={`relative block aspect-[3/4] w-full overflow-hidden rounded-[12px] border border-line ${WELL}`}
                   >
                     <img
-                      src={img}
+                      src={optimizeImageUrl(img, 360)}
                       srcSet={srcSetFor(img)}
                       sizes="220px"
                       alt=""
+                      width={220}
+                      height={293}
                       loading="lazy"
+                      decoding="async"
                       className={`size-full object-cover object-top transition-transform duration-500 group-hover/card:scale-105 ${EASE}`}
                     />
                     {pct > 0 && (
@@ -180,7 +183,10 @@ function MegaMenuContent({ category, onNavigate }) {
           <img
             src={category.promo.image}
             alt=""
+            width={240}
+            height={300}
             loading="lazy"
+            decoding="async"
             className={`size-full object-cover transition-transform duration-700 group-hover:scale-105 ${EASE}`}
           />
           <span className="absolute left-2.5 top-2.5 rounded-full bg-[#1c1a17] px-2.5 py-1 text-[10px] font-semibold text-[#f7f5f0] dark:bg-[#ece8e1] dark:text-[#12110f]">
@@ -250,6 +256,7 @@ export default function Navbar() {
   const [searchResults, setSearchResults] = useState([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState(false);
+  const [searchRetryTick, setSearchRetryTick] = useState(0);
 
   const closeTimer = useRef(null);
   const panelRef = useRef(null);
@@ -496,7 +503,7 @@ export default function Navbar() {
       controller.abort();
       clearTimeout(delayDebounce);
     };
-  }, [searchQuery]);
+  }, [searchQuery, searchRetryTick]);
 
   useEffect(() => {
     hideSearchPill();
@@ -1134,7 +1141,7 @@ export default function Navbar() {
         )}
       </header>
 
-      {/* ── Slide-in Mobile Drawer ── */}
+      {/* ── Slide-in Mobile Drawer (phones & tablets: fast, text-only editorial menu, zero product photos) ── */}
       <AnimatePresence>
         {mobileOpen && (
           <motion.div
@@ -1142,7 +1149,7 @@ export default function Navbar() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-[90] lg:hidden bg-[#12110f]/55 backdrop-blur-xs flex"
+            className="fixed inset-0 z-[90] lg:hidden bg-[#181715]/55 backdrop-blur-xs flex"
             onClick={() => setMobileOpen(false)}
           >
             <motion.aside
@@ -1154,15 +1161,15 @@ export default function Navbar() {
               initial={{ x: "-100%" }}
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="flex h-dvh max-h-dvh w-[min(22rem,88vw)] flex-col bg-[#f7f5f0] dark:bg-[#252421] text-[#1c1a17] dark:text-[#dcd6cc] shadow-2xl"
+              className="flex h-dvh max-h-dvh w-[min(21rem,86vw)] flex-col bg-[#f7f5f0] dark:bg-[#252421] text-[#1c1a17] dark:text-[#dcd6cc] shadow-2xl"
             >
-              <div className="flex items-center justify-between px-4 py-3.5 border-b border-line pt-[max(0.875rem,env(safe-area-inset-top))]">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-line pt-[max(0.75rem,env(safe-area-inset-top))]">
                 <Link
                   to="/"
                   onClick={() => setMobileOpen(false)}
-                  className="[&_svg]:text-[#1c1a17] dark:[&_svg]:text-[#ece8e1]"
+                  className="[&_svg]:text-[#1c1a17] dark:[&_svg]:text-[#dcd6cc]"
                 >
                   <Logo size="sm" />
                 </Link>
@@ -1170,27 +1177,27 @@ export default function Navbar() {
                   type="button"
                   onClick={() => setMobileOpen(false)}
                   aria-label="Close menu"
-                  className="grid size-10 place-items-center rounded-full hover:bg-[#1c1a17]/[0.07] dark:hover:bg-[#ece8e1]/[0.1]"
+                  className="grid size-10 place-items-center rounded-full hover:bg-[#1c1a17]/[0.07] dark:hover:bg-[#dcd6cc]/[0.1]"
                 >
                   <HiOutlineX className="size-5" aria-hidden="true" />
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-3 filter-scroll">
-                {/* Prominent Account / Sign in card at the top of the mobile menu so it is always visible without scrolling */}
-                <div className={`mb-3 rounded-[16px] border border-line/80 p-3 ${WELL}`}>
+              <div className="flex-1 overflow-y-auto overscroll-contain px-3.5 py-3.5 filter-scroll">
+                {/* Compact Account / Sign-in section (always visible at top of mobile menu) */}
+                <div className={`mb-3 rounded-[14px] border border-line/80 p-3 ${WELL}`}>
                   {isLoggedIn ? (
                     <div className="flex flex-col gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
-                          className="grid size-8 shrink-0 place-items-center rounded-full bg-[#1c1a17] text-[#f7f5f0] dark:bg-[#ece8e1] dark:text-[#12110f] text-[12px] font-bold"
+                          className="grid size-8 shrink-0 place-items-center rounded-full bg-[#1c1a17] text-[#f7f5f0] dark:bg-[#dcd6cc] dark:text-[#22211f] text-[12px] font-bold"
                           aria-hidden="true"
                         >
                           {displayName.charAt(0).toUpperCase()}
                         </span>
                         <div className="min-w-0">
                           <p className="text-[13px] font-semibold truncate">{displayName}</p>
-                          <p className="text-[11px] text-[#4d4943] dark:text-[#b8b2a8] truncate">{user?.email}</p>
+                          <p className="text-[11px] text-[#4d4943] dark:text-[#aea89e] truncate">{user?.email}</p>
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-1.5 pt-1">
@@ -1198,7 +1205,7 @@ export default function Navbar() {
                           <Link
                             to={`/${ADMIN_PATH}/dashboard`}
                             onClick={() => setMobileOpen(false)}
-                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#1c1a17] text-[#f7f5f0] dark:bg-[#ece8e1] dark:text-[#12110f] px-3.5 text-[12px] font-semibold"
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#1c1a17] text-[#f7f5f0] dark:bg-[#dcd6cc] dark:text-[#22211f] px-3.5 text-[12px] font-semibold"
                           >
                             <HiOutlineShieldCheck className="size-3.5" aria-hidden="true" /> Admin
                           </Link>
@@ -1206,21 +1213,21 @@ export default function Navbar() {
                         <Link
                           to="/profile"
                           onClick={() => setMobileOpen(false)}
-                          className="inline-flex min-h-[44px] items-center rounded-full border border-line bg-[#ffffff]/80 dark:bg-[#1a1916] px-3.5 text-[12px] font-semibold"
+                          className="inline-flex min-h-[40px] items-center rounded-full border border-line bg-[#ffffff]/85 dark:bg-[#292724] px-3.5 text-[12px] font-semibold"
                         >
                           Profile
                         </Link>
                         <Link
                           to="/orders"
                           onClick={() => setMobileOpen(false)}
-                          className="inline-flex min-h-[44px] items-center rounded-full border border-line bg-[#ffffff]/80 dark:bg-[#1a1916] px-3.5 text-[12px] font-semibold"
+                          className="inline-flex min-h-[40px] items-center rounded-full border border-line bg-[#ffffff]/85 dark:bg-[#292724] px-3.5 text-[12px] font-semibold"
                         >
                           Orders
                         </Link>
                         <button
                           type="button"
                           onClick={handleLogout}
-                          className="inline-flex min-h-[44px] items-center rounded-full border border-rose-500/30 bg-rose-500/10 px-3.5 text-[12px] font-semibold text-rose-600 dark:text-rose-400"
+                          className="inline-flex min-h-[40px] items-center rounded-full border border-rose-500/30 bg-rose-500/10 px-3.5 text-[12px] font-semibold text-rose-600 dark:text-rose-400"
                         >
                           Sign out
                         </button>
@@ -1230,7 +1237,7 @@ export default function Navbar() {
                     <Link
                       to="/login"
                       onClick={() => setMobileOpen(false)}
-                      className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#1c1a17] dark:bg-[#ece8e1] px-4 text-[13px] font-semibold text-[#f7f5f0] dark:text-[#12110f]"
+                      className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#1c1a17] dark:bg-[#dcd6cc] px-4 text-[13px] font-semibold text-[#f7f5f0] dark:text-[#22211f]"
                     >
                       <HiOutlineUser className="size-4 shrink-0" aria-hidden="true" />
                       Sign in / Create account
@@ -1238,45 +1245,53 @@ export default function Navbar() {
                   )}
                 </div>
 
+                {/* Quick search trigger */}
                 <button
                   type="button"
                   onClick={openSearch}
-                  className={`mb-2 flex h-11 w-full items-center gap-3 rounded-full border border-line/80 px-4 text-left text-[13px] text-[#4d4943] dark:text-[#b8b2a8] ${WELL}`}
+                  className={`mb-3 flex h-11 w-full items-center gap-2.5 rounded-full border border-line/80 px-3.5 text-left text-[13px] text-[#4d4943] dark:text-[#aea89e] ${WELL}`}
                 >
-                  <HiOutlineSearch className="size-4 text-[#1c1a17] dark:text-[#ece8e1]" aria-hidden="true" />
-                  Search shirts, trousers, fabrics...
+                  <HiOutlineSearch className="size-4 shrink-0 text-[#1c1a17] dark:text-[#dcd6cc]" aria-hidden="true" />
+                  <span className="truncate">Search shirts, trousers, fabrics...</span>
                 </button>
+
+                {/* Primary Shop Links (clean text-only hierarchy — no thumbnail clutter) */}
+                <p className="px-2 pb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#4d4943] dark:text-[#a29c92]">
+                  Shop
+                </p>
 
                 <Link
                   to="/shirts?sale=1"
                   onClick={() => setMobileOpen(false)}
-                  className="flex items-center justify-between rounded-[14px] px-3 py-3 text-[15px] font-semibold"
+                  className="flex min-h-[46px] items-center justify-between rounded-[12px] px-2.5 py-2.5 text-[15px] font-semibold hover:bg-[#1c1a17]/[0.05] dark:hover:bg-[#dcd6cc]/[0.07] transition-colors"
                 >
                   <span className="flex items-center gap-2">
-                    <HiOutlineTag className="size-4 text-hot" aria-hidden="true" />
-                    Deals
+                    <HiOutlineTag className="size-4 text-hot dark:text-rose-400" aria-hidden="true" />
+                    Deals &amp; Offers
                   </span>
-                  <HiOutlineArrowRight className="size-4 opacity-60" aria-hidden="true" />
+                  <HiOutlineArrowRight className="size-4 opacity-55" aria-hidden="true" />
                 </Link>
 
                 {categories.map((cat) => {
                   const on = expandedMobile === cat.id;
+                  const isRoute = pathname === cat.href || pathname.startsWith(cat.href + "/");
                   return (
                     <div key={cat.id} className="border-t border-line/60">
                       <div className="flex items-center">
                         <Link
                           to={cat.href}
+                          aria-current={isRoute ? "page" : undefined}
                           onClick={() => setMobileOpen(false)}
-                          className="flex-1 px-3 py-3.5 text-[15px] font-semibold"
+                          className="flex-1 min-h-[48px] flex items-center px-2.5 py-3 text-[15px] font-semibold"
                         >
                           {cat.name}
                         </Link>
                         <button
                           type="button"
                           aria-expanded={on}
-                          aria-label={`Toggle ${cat.name} options`}
+                          aria-label={`Browse ${cat.name} filters`}
                           onClick={() => setExpandedMobile(on ? null : cat.id)}
-                          className="grid size-11 place-items-center rounded-full"
+                          className="grid size-11 place-items-center rounded-full hover:bg-[#1c1a17]/[0.05] dark:hover:bg-[#dcd6cc]/[0.08] transition-colors"
                         >
                           <HiOutlineChevronDown
                             className={`size-4 opacity-70 transition-transform duration-300 ${EASE} ${
@@ -1288,50 +1303,24 @@ export default function Navbar() {
                       </div>
 
                       <div
-                        className={`grid transition-[grid-template-rows] duration-300 ${EASE} ${
+                        className={`grid transition-[grid-template-rows] duration-250 ${EASE} ${
                           on ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
                         }`}
                       >
                         <div className="min-h-0 overflow-hidden" inert={!on}>
-                          <div className="flex flex-col gap-3 px-2 pb-4">
-                            {cat.products.length > 0 && (
-                              <div className="grid grid-cols-2 gap-2.5">
-                                {cat.products.slice(0, 4).map((p) => {
-                                  const img = imageOf(p);
-                                  return (
-                                    <Link
-                                      key={p._id}
-                                      to={`/product/${p._id}`}
-                                      onClick={() => setMobileOpen(false)}
-                                      className="flex min-w-0 flex-col gap-1"
-                                    >
-                                      <span
-                                        className={`block aspect-[3/4] overflow-hidden rounded-[10px] border border-line ${WELL}`}
-                                      >
-                                        <img
-                                          src={img}
-                                          srcSet={srcSetFor(img)}
-                                          sizes="140px"
-                                          alt=""
-                                          loading="lazy"
-                                          className="size-full object-cover object-top"
-                                        />
-                                      </span>
-                                      <span className="truncate text-[12px] font-semibold">
-                                        {p.name}
-                                      </span>
-                                      <span className="text-[12px] font-bold tabular-nums">
-                                        {inr(p.price)}
-                                      </span>
-                                    </Link>
-                                  );
-                                })}
-                              </div>
-                            )}
+                          <div className="flex flex-col gap-3 px-2.5 pb-4 pt-0.5">
+                            <Link
+                              to={cat.href}
+                              onClick={() => setMobileOpen(false)}
+                              className="inline-flex items-center gap-1.5 text-[13px] font-semibold underline underline-offset-4 text-[#1c1a17] dark:text-[#e0dbd2]"
+                            >
+                              Shop all {cat.name.toLowerCase()}
+                              <HiOutlineArrowRight className="size-3.5" aria-hidden="true" />
+                            </Link>
 
                             {cat.groups.map((g) => (
                               <div key={g.title} className="flex flex-col gap-1.5">
-                                <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#4d4943] dark:text-[#b8b2a8]">
+                                <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#4d4943] dark:text-[#a29c92]">
                                   {g.title}
                                 </span>
                                 <div className="flex flex-wrap gap-1.5">
@@ -1340,7 +1329,7 @@ export default function Navbar() {
                                       key={l.name}
                                       to={l.href}
                                       onClick={() => setMobileOpen(false)}
-                                      className={`rounded-full px-3 py-1.5 text-[12px] font-medium ${WELL}`}
+                                      className={`inline-flex min-h-[36px] items-center rounded-full border border-line/70 px-3 py-1 text-[12.5px] font-medium ${WELL}`}
                                     >
                                       {l.name}
                                     </Link>
@@ -1355,24 +1344,41 @@ export default function Navbar() {
                   );
                 })}
 
+                {/* Store & Help links */}
+                <p className="mt-4 px-2 pb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#4d4943] dark:text-[#a29c92]">
+                  Store &amp; Help
+                </p>
+
                 {PLAIN_LINKS.map((l) => (
                   <Link
                     key={l.to}
                     to={l.to}
                     onClick={() => setMobileOpen(false)}
-                    className="flex items-center justify-between border-t border-line/60 px-3 py-3.5 text-[15px] font-medium"
+                    className="flex min-h-[46px] items-center justify-between border-t border-line/60 px-2.5 py-2.5 text-[15px] font-medium"
                   >
                     {l.label}
-                    <HiOutlineArrowRight className="size-4 opacity-60" aria-hidden="true" />
+                    <HiOutlineArrowRight className="size-4 opacity-55" aria-hidden="true" />
                   </Link>
                 ))}
+
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line/60 px-2.5 pt-2.5 text-[13px] font-medium text-[#4d4943] dark:text-[#aea89e]">
+                  <Link to="/size-guide" onClick={() => setMobileOpen(false)} className="inline-flex min-h-[40px] items-center hover:underline underline-offset-4">
+                    Size guide
+                  </Link>
+                  <Link to="/shipping" onClick={() => setMobileOpen(false)} className="inline-flex min-h-[40px] items-center hover:underline underline-offset-4">
+                    Shipping
+                  </Link>
+                  <Link to="/returns" onClick={() => setMobileOpen(false)} className="inline-flex min-h-[40px] items-center hover:underline underline-offset-4">
+                    Returns
+                  </Link>
+                </div>
               </div>
 
               <div className="border-t border-line p-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] flex flex-col gap-2">
                 <Link
                   to="/cart"
                   onClick={() => setMobileOpen(false)}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#1c1a17] dark:bg-[#ece8e1] text-[13px] font-semibold text-[#f7f5f0] dark:text-[#12110f]"
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#1c1a17] dark:bg-[#dcd6cc] text-[13px] font-semibold text-[#f7f5f0] dark:text-[#22211f]"
                 >
                   <HiOutlineShoppingBag className="size-4" aria-hidden="true" />
                   View bag {cartCount > 0 ? `· ${inr(cartSubtotal)}` : ""}
@@ -1443,7 +1449,9 @@ export default function Navbar() {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "ArrowDown") walkSearch(e, -1);
-                      if (e.key === "Enter" && !searchLoading) searchRows()[0]?.click();
+                      if (e.key === "Enter" && !searchLoading && searchQuery.trim()) {
+                        searchRows()[0]?.click();
+                      }
                     }}
                     autoComplete="off"
                     className="min-w-0 flex-1 bg-transparent border-none outline-none text-[16px] sm:text-[15px] font-medium text-[#1c1a17] dark:text-[#ece8e1] placeholder-[#4d4943] dark:placeholder-[#b8b2a8]"
@@ -1496,9 +1504,18 @@ export default function Navbar() {
                 </p>
 
                 {searchError ? (
-                  <p className="px-2 py-5 text-[14px] text-rose-600 dark:text-rose-400">
-                    Search could not reach the store. Check your connection and try again.
-                  </p>
+                  <div className="px-2 py-5 flex flex-col items-start gap-2.5">
+                    <p className="text-[14px] text-rose-600 dark:text-rose-400">
+                      Search could not reach the store. Check your connection and try again.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setSearchRetryTick((t) => t + 1)}
+                      className="min-h-[40px] rounded-full border border-line px-4 text-[13px] font-semibold text-[#1c1a17] dark:text-[#ece8e1] hover:bg-[#efebe3] dark:hover:bg-[#35332f]"
+                    >
+                      Try again
+                    </button>
+                  </div>
                 ) : !searchLoading && searchQuery.trim() && searchResults.length === 0 ? (
                   <p className="px-2 py-5 text-[14px] text-[#4d4943] dark:text-[#b8b2a8]">
                     Nothing matches "{searchQuery.trim()}". Try a colour, a fabric like Cotton, or{" "}
@@ -1531,10 +1548,12 @@ export default function Navbar() {
                         >
                           <span className={`size-12 shrink-0 overflow-hidden rounded-[10px] border border-line ${WELL}`}>
                             <img
-                              src={thumb}
+                              src={optimizeImageUrl(thumb, 120)}
                               srcSet={srcSetFor(thumb)}
                               sizes="48px"
                               alt=""
+                              width={48}
+                              height={48}
                               loading="lazy"
                               decoding="async"
                               className="size-full object-cover object-center"
@@ -1554,6 +1573,26 @@ export default function Navbar() {
                         </Link>
                       );
                     })}
+                    {searchQuery.trim() && !searchLoading && searchResults.length > 0 && (
+                      <div className="mt-2 pt-2 border-t border-line/70 flex flex-wrap items-center gap-2 px-2">
+                        <Link
+                          to={`/shirts?q=${encodeURIComponent(searchQuery.trim())}`}
+                          onClick={closeSearch}
+                          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold text-[#1c1a17] dark:text-[#ece8e1] hover:bg-[#1c1a17] hover:text-[#f7f5f0] dark:hover:bg-[#ece8e1] dark:hover:text-[#12110f] transition-colors ${WELL}`}
+                        >
+                          All shirts for "{searchQuery.trim()}"
+                          <HiOutlineArrowRight className="size-3.5" aria-hidden="true" />
+                        </Link>
+                        <Link
+                          to={`/trousers?q=${encodeURIComponent(searchQuery.trim())}`}
+                          onClick={closeSearch}
+                          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold text-[#1c1a17] dark:text-[#ece8e1] hover:bg-[#1c1a17] hover:text-[#f7f5f0] dark:hover:bg-[#ece8e1] dark:hover:text-[#12110f] transition-colors ${WELL}`}
+                        >
+                          All trousers for "{searchQuery.trim()}"
+                          <HiOutlineArrowRight className="size-3.5" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

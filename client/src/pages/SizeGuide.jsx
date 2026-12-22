@@ -1,7 +1,9 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import PageHero from "../components/PageHero";
-import usePageTitle from "../hooks/usePageTitle";
+import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
+
+const SIZE_GUIDE_LD = breadcrumbLd([{ name: "Home", path: "/" }, { name: "Size guide", path: "/size-guide" }]);
 
 const CHARTS = {
     shirts: {
@@ -39,8 +41,24 @@ const MEASURE_TIPS = [
 ];
 
 export default function SizeGuide() {
-    usePageTitle("Size guide");
-    const [active, setActive] = useState("shirts");
+    usePageTitle("Size Guide — Shirts & Trousers", {
+        canonical: "/size-guide",
+        description: "Indian men's shirt (S–XXL) and trouser (28–38) measurement charts in inches, plus how to measure chest, waist, shoulder, and hip accurately.",
+        jsonLd: SIZE_GUIDE_LD,
+    });
+    const [searchParams, setSearchParams] = useSearchParams();
+    const tabParam = searchParams.get("tab") === "trousers" ? "trousers" : "shirts";
+    const [active, setActive] = useState(tabParam);
+
+    useEffect(() => {
+        setActive(tabParam);
+    }, [tabParam]);
+
+    const selectTab = (key) => {
+        setActive(key);
+        setSearchParams(key === "shirts" ? {} : { tab: key }, { replace: true });
+    };
+
     const chart = CHARTS[active];
 
     return (
@@ -58,7 +76,7 @@ export default function SizeGuide() {
                                 <button
                                     key={key}
                                     type="button"
-                                    onClick={() => setActive(key)}
+                                    onClick={() => selectTab(key)}
                                     aria-pressed={active === key}
                                     className={`min-h-[44px] px-5 text-[15px] font-medium transition-colors ${active === key
                                         ? "bg-primary text-white dark:bg-sign dark:text-ink"

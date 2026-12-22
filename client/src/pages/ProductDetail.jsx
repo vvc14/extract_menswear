@@ -13,8 +13,11 @@ import ImageViewer, { IMAGE_VIEWER_VARIANTS, Lightbox } from "../components/Imag
 import { HiOutlineShoppingCart, HiStar, HiOutlineStar, HiOutlineTruck, HiOutlineRefresh, HiOutlineShieldCheck, HiOutlineHeart, HiHeart, HiOutlineArrowLeft, HiOutlineExclamation, HiOutlineChatAlt2, HiOutlinePhotograph, HiOutlineTrash } from "react-icons/hi";
 import ProductCard from "../components/ProductCard";
 import { swatchFor } from "../utils/colors";
-import usePageTitle from "../hooks/usePageTitle";
-import { srcSetFor } from "../utils/imageSrcSet";
+import { fabricNoteFor, fabricCareFor } from "../utils/fabrics";
+import { getRecentlyViewed, recordRecentlyViewed } from "../utils/recentlyViewed";
+import usePageTitle, { breadcrumbLd, resolveSiteUrl } from "../hooks/usePageTitle";
+import { optimizeImageUrl, srcSetFor } from "../utils/imageSrcSet";
+import { isLowBandwidth, isOffline } from "../utils/network";
 
 const VIEWER_STORAGE_KEY = "extract-product-viewer";
 const VALID_VIEWER_IDS = new Set(IMAGE_VIEWER_VARIANTS.map((v) => v.id));
@@ -41,7 +44,6 @@ export default function ProductDetail() {
     const wishlistItems = useSelector((s) => s.wishlist.items);
     const cartItems = useSelector((s) => s.cart.items);
     const [product, setProduct] = useState(null);
-    usePageTitle(product?.name);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(null); // null | "not-found" | "network"
     const [reloadTick, setReloadTick] = useState(0);
@@ -49,7 +51,9 @@ export default function ProductDetail() {
     const [qty, setQty] = useState(1);
     const [viewerMode, setViewerMode] = useState(readStoredViewer);
     const [selectedSize, setSelectedSize] = useState("");
+    const [colorSiblings, setColorSiblings] = useState([]);
     const [similarProducts, setSimilarProducts] = useState([]);
+    const [recentlyViewed, setRecentlyViewed] = useState([]);
     const [reviewRating, setReviewRating] = useState(5);
     const [reviewComment, setReviewComment] = useState("");
     const [imageFile, setImageFile] = useState(null);
@@ -100,6 +104,81 @@ export default function ProductDetail() {
         return list;
     }, [product]);
 
+    // Dynamic Product + Offer + MerchantReturnPolicy + AggregateRating + BreadcrumbList SEO
+    const productSeo = useMemo(() => {
+        if (!product) {
+            return loadError === "not-found" ? { noindex: true } : {};
+        }
+        const categoryPath = product.category === "shirt" ? "/shirts" : "/trousers";
+        const categoryLabel = product.category === "shirt" ? "Shirts" : "Trousers";
+        const heroImg = (product.images?.length ? product.images[0] : product.imageUrl) || "";
+        const canonicalPath = `/product/${product._id}`;
+        const reviews = Array.isArray(product.reviews) ? product.reviews : [];
+        const ratingAvg = reviews.length
+            ? Number((reviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) / reviews.length).toFixed(1))
+            : null;
+        const descParts = [
+            product.name,
+            [product.fabric, product.style, product.color].filter(Boolean).join(" "),
+            `₹${Number(product.price || 0).toLocaleString("en-IN")}`,
+            Number(product.shippingCost) > 0 ? `Shipping ₹${product.shippingCost}` : "Free delivery",
+            "7-day returns · EXTRACT Premium Wear, Hyderabad.",
+        ].filter(Boolean);
+        const productLd = {
+            "@context": "https://schema.org",
+            "@type": "Product",
+            name: product.name,
+            image: (product.images?.length ? product.images : [product.imageUrl].filter(Boolean)).map((u) => resolveSiteUrl(u)),
+            description: descParts.join(" — "),
+            sku: product._id,
+            category: `Men's ${categoryLabel}`,
+            ...(product.color ? { color: product.color } : {}),
+            ...(product.fabric ? { material: product.fabric } : {}),
+            brand: { "@type": "Brand", name: "EXTRACT Premium Wear" },
+            offers: {
+                "@type": "Offer",
+                url: resolveSiteUrl(canonicalPath),
+                priceCurrency: "INR",
+                price: Number(product.price || 0),
+                availability: product.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+                itemCondition: "https://schema.org/NewCondition",
+                seller: { "@type": "Organization", name: "EXTRACT Premium Wear" },
+                hasMerchantReturnPolicy: {
+                    "@type": "MerchantReturnPolicy",
+                    applicableCountry: "IN",
+                    returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+                    merchantReturnDays: 7,
+                    returnMethod: "https://schema.org/ReturnByMail",
+                },
+            },
+            ...(ratingAvg !== null
+                ? {
+                    aggregateRating: {
+                        "@type": "AggregateRating",
+                        ratingValue: ratingAvg,
+                        reviewCount: reviews.length,
+                    },
+                }
+                : {}),
+        };
+        return {
+            canonical: canonicalPath,
+            description: descParts.join(" · "),
+            ogType: "product",
+            ogImage: heroImg,
+            jsonLd: [
+                breadcrumbLd([
+                    { name: "Home", path: "/" },
+                    { name: categoryLabel, path: categoryPath },
+                    { name: product.name, path: canonicalPath },
+                ]),
+                productLd,
+            ],
+        };
+    }, [product, loadError]);
+
+    usePageTitle(product?.name || (loadError === "not-found" ? "Product not found" : undefined), productSeo);
+
     useEffect(() => {
         const controller = new AbortController();
         setLoading(true);
@@ -108,7 +187,9 @@ export default function ProductDetail() {
         setAdded(false);
         setQty(1);
         setSelectedSize("");
+        setColorSiblings([]);
         setSimilarProducts([]);
+        setRecentlyViewed(getRecentlyViewed(id).slice(0, 4));
         setShowReviewForm(false);
         setReviewComment("");
         setReviewRating(5);
@@ -122,14 +203,30 @@ export default function ProductDetail() {
                 if (controller.signal.aborted) return;
                 setProduct(data);
                 if (data) {
+                    recordRecentlyViewed(data);
+                    setRecentlyViewed(getRecentlyViewed(data._id).slice(0, 4));
                     try {
                         const params = new URLSearchParams();
                         params.set("category", data.category);
-                        params.set("limit", "12");
+                        params.set("limit", "24");
                         const { data: similar } = await API.get(`/products?${params.toString()}`, { signal: controller.signal });
                         if (controller.signal.aborted) return;
+                        const list = Array.isArray(similar) ? similar : [];
+                        const targetName = (data.name || "").trim().toLowerCase();
+                        // Collect sibling color variants sharing the exact same garment name
+                        const seenColors = new Set();
+                        const siblings = [];
+                        for (const item of [data, ...list]) {
+                            if ((item.name || "").trim().toLowerCase() !== targetName) continue;
+                            const cKey = (item.color || "").trim().toLowerCase();
+                            if (!cKey || seenColors.has(cKey)) continue;
+                            seenColors.add(cKey);
+                            siblings.push(item);
+                        }
+                        setColorSiblings(siblings.length > 1 ? siblings : []);
+
                         const seenNames = new Set([data.name]);
-                        const filtered = (Array.isArray(similar) ? similar : []).filter((p) => {
+                        const filtered = list.filter((p) => {
                             if (p._id === id || seenNames.has(p.name)) return false;
                             seenNames.add(p.name);
                             return true;
@@ -137,7 +234,10 @@ export default function ProductDetail() {
                         const inStock = filtered.filter((p) => p.stock > 0);
                         setSimilarProducts((inStock.length >= 4 ? inStock : filtered).slice(0, 4));
                     } catch {
-                        if (!controller.signal.aborted) setSimilarProducts([]);
+                        if (!controller.signal.aborted) {
+                            setColorSiblings([]);
+                            setSimilarProducts([]);
+                        }
                     }
                 }
             } catch (err) {
@@ -152,12 +252,20 @@ export default function ProductDetail() {
         return () => controller.abort();
     }, [id, reloadTick]);
 
-    // Refresh stock periodically so shoppers see sell-outs without reloading
+    // Auto-retry product fetch if the user opened this page offline and reconnects
+    useEffect(() => {
+        if (loadError !== "network") return;
+        const onOnline = () => setReloadTick((t) => t + 1);
+        window.addEventListener("online", onOnline);
+        return () => window.removeEventListener("online", onOnline);
+    }, [loadError]);
+
+    // Refresh stock periodically so shoppers see sell-outs without reloading (paused offline / low-bandwidth / hidden)
     useEffect(() => {
         if (!id) return;
         let controller = null;
         const interval = setInterval(async () => {
-            if (document.hidden) return;
+            if (document.hidden || isOffline() || isLowBandwidth()) return;
             controller?.abort();
             controller = new AbortController();
             try {
@@ -256,6 +364,7 @@ export default function ProductDetail() {
             }
 
             const { data } = await API.post(`/products/${id}/reviews`, formData, {
+                timeout: 45000,
                 headers: {
                     "Content-Type": "multipart/form-data"
                 }
@@ -291,6 +400,21 @@ export default function ProductDetail() {
         setImageFile(null);
         setImagePreview("");
     };
+
+    const originalPrice = product?.originalPrice || 0;
+    const discount = product?.discount || 0;
+    // Ratings shown on this page come only from reviews left on this site
+    const reviewCount = product?.reviews?.length || 0;
+    const reviewAvg = reviewCount ? product.reviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) / reviewCount : null;
+    const isSized = Boolean(product?.sizes?.length);
+    const selectedStock = product ? (isSized ? (selectedSize ? stockForSize(product, selectedSize) : null) : stockForSize(product, "")) : null;
+    const maxQty = Math.max(1, product ? addableFor(isSized ? selectedSize : "") : 1);
+    const cannotBuy = !product || product.stock <= 0 || (isSized && selectedSize && selectedStock <= 0);
+
+    // Clamp qty cleanly whenever live stock drops or items are added to bag
+    useEffect(() => {
+        setQty((q) => Math.min(q, maxQty));
+    }, [maxQty]);
 
     if (loading) {
         return (
@@ -331,15 +455,6 @@ export default function ProductDetail() {
             </main>
         );
     }
-
-    const originalPrice = product.originalPrice || 0;
-    const discount = product.discount || 0;
-    // Ratings shown on this page come only from reviews left on this site
-    const reviewCount = product.reviews?.length || 0;
-    const reviewAvg = reviewCount ? product.reviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) / reviewCount : null;
-    const isSized = product.sizes?.length > 0;
-    const selectedStock = isSized ? (selectedSize ? stockForSize(product, selectedSize) : null) : stockForSize(product, "");
-    const maxQty = Math.max(1, addableFor(isSized ? selectedSize : ""));
 
     return (
         <main id="main-content">
@@ -490,7 +605,7 @@ export default function ProductDetail() {
                         <div className="mb-5">
                             <div className="flex flex-wrap items-center gap-3 mb-2">
                                 <span className="price-tag text-[32px] sm:text-[40px]">₹{product.price.toLocaleString("en-IN")}</span>
-                                {originalPrice > 0 && (
+                                {originalPrice > product.price && (
                                     <span className="text-[20px] text-slate-500 dark:text-slate-400 line-through">₹{originalPrice.toLocaleString("en-IN")}</span>
                                 )}
                                 {discount > 0 && (
@@ -504,6 +619,40 @@ export default function ProductDetail() {
                                 )}
                             </p>
                         </div>
+
+                        {/* Color Variant Switcher (when this garment is stocked in multiple shades) */}
+                        {colorSiblings.length > 1 && (
+                            <div className="mb-5">
+                                <p className="text-[14px] font-medium text-slate-700 dark:text-slate-300 mb-2.5">
+                                    Colour: <span className="font-semibold text-slate-900 dark:text-white">{product.color}</span>
+                                </p>
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                    {colorSiblings.map((variant) => {
+                                        const isCurrent = variant._id === product._id;
+                                        const hex = swatchFor(variant.color);
+                                        return (
+                                            <Link
+                                                key={variant._id}
+                                                to={`/product/${variant._id}`}
+                                                aria-current={isCurrent ? "page" : undefined}
+                                                className={`inline-flex items-center gap-2 min-h-[42px] px-3 border text-[13px] font-medium transition-colors ${
+                                                    isCurrent
+                                                        ? "border-primary dark:border-sign bg-primary/5 dark:bg-sign/10 text-slate-900 dark:text-white ring-1 ring-primary dark:ring-sign"
+                                                        : "border-line bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-slate-500"
+                                                }`}
+                                            >
+                                                <span
+                                                    className="size-4 rounded-full border border-black/15 dark:border-white/25 shrink-0"
+                                                    style={{ backgroundColor: hex || "#b8b2a6" }}
+                                                    aria-hidden="true"
+                                                />
+                                                <span>{variant.color}</span>
+                                            </Link>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
 
                         {/* Stock */}
                         {product.stock <= 0 ? (
@@ -527,7 +676,12 @@ export default function ProductDetail() {
                             <div className="mb-6">
                                 <div className="flex items-center justify-between mb-2.5">
                                     <p className="text-[15px] font-medium text-slate-900 dark:text-white">Pick a size</p>
-                                    <Link to="/size-guide" className="min-h-[44px] inline-flex items-center text-[14px] font-bold text-primary dark:text-sign underline underline-offset-4">Size guide</Link>
+                                    <Link
+                                        to={`/size-guide?tab=${product.category === "trouser" ? "trousers" : "shirts"}`}
+                                        className="min-h-[44px] inline-flex items-center text-[14px] font-bold text-primary dark:text-sign underline underline-offset-4"
+                                    >
+                                        Size guide
+                                    </Link>
                                 </div>
                                 <div className="flex flex-wrap gap-2.5">
                                     {product.sizes.map((s) => (
@@ -579,20 +733,20 @@ export default function ProductDetail() {
                             <button
                                 type="button"
                                 onClick={handleAdd}
-                                disabled={product.stock === 0}
+                                disabled={cannotBuy}
                                 className={`btn-primary flex-1 !px-4 xl:!px-6 text-[15px] sm:text-[16px] py-4 whitespace-nowrap ${added ? "!bg-emerald !text-white dark:!text-ink" : ""}`}
                             >
                                 {added ? "Added to bag" : (
                                     <>
                                         <HiOutlineShoppingCart className="w-5 h-5 shrink-0" aria-hidden="true" />
-                                        Add to bag
+                                        {cannotBuy ? "Out of stock" : "Add to bag"}
                                     </>
                                 )}
                             </button>
                             <button
                                 type="button"
                                 onClick={handleBuyNow}
-                                disabled={product.stock === 0}
+                                disabled={cannotBuy}
                                 className="btn-buy flex-1 !px-4 xl:!px-6 text-[15px] sm:text-[16px] py-4 whitespace-nowrap"
                             >
                                 Buy now
@@ -634,6 +788,40 @@ export default function ProductDetail() {
                                 ))}
                             </dl>
                         </HangTag>
+                        {/* Fabric, Fit & Wash Care details */}
+                        <div className="mt-6 max-w-[440px] border-t border-line divide-y divide-line">
+                            <details open className="group py-3.5">
+                                <summary className="list-none [&::-webkit-details-marker]:hidden flex items-center justify-between cursor-pointer text-[14px] font-semibold uppercase tracking-[0.08em] text-slate-900 dark:text-white">
+                                    <span>Fabric, Fit &amp; Care</span>
+                                    <span className="text-[18px] leading-none text-slate-500 group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
+                                </summary>
+                                <dl className="mt-3 space-y-2 text-[14px] leading-relaxed text-slate-600 dark:text-slate-300">
+                                    {product.fabric && (
+                                        <div>
+                                            <dt className="inline font-semibold text-slate-900 dark:text-white">Fabric: </dt>
+                                            <dd className="inline">
+                                                {product.fabric}
+                                                {fabricNoteFor(product.fabric) ? ` — ${fabricNoteFor(product.fabric)}` : ""}
+                                            </dd>
+                                        </div>
+                                    )}
+                                    {product.style && (
+                                        <div>
+                                            <dt className="inline font-semibold text-slate-900 dark:text-white">Style: </dt>
+                                            <dd className="inline">{product.style} · Standard Indian sizing</dd>
+                                        </div>
+                                    )}
+                                    <div>
+                                        <dt className="inline font-semibold text-slate-900 dark:text-white">Wash care: </dt>
+                                        <dd className="inline">{fabricCareFor(product.fabric)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="inline font-semibold text-slate-900 dark:text-white">Dispatch &amp; payment: </dt>
+                                        <dd className="inline">Packed from our Hyderabad racks and shipped pan-India. Prepaid via Razorpay (UPI, cards, net banking, wallets).</dd>
+                                    </div>
+                                </dl>
+                            </details>
+                        </div>
                     </div>
                 </motion.div>
 
@@ -649,8 +837,22 @@ export default function ProductDetail() {
                         <h2 className="display text-[34px] sm:text-[48px] text-slate-900 dark:text-white mb-8">
                             You Might Also Like
                         </h2>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
                             {similarProducts.map((p) => (
+                                <ProductCard key={p._id} product={p} compact={true} />
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* ════════════════════ RECENTLY VIEWED ════════════════════ */}
+                {recentlyViewed.length > 0 && (
+                    <div className="mt-14 border-t border-line pt-10">
+                        <h2 className="display text-[28px] sm:text-[38px] text-slate-900 dark:text-white mb-6">
+                            Recently Viewed
+                        </h2>
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
+                            {recentlyViewed.map((p) => (
                                 <ProductCard key={p._id} product={p} compact={true} />
                             ))}
                         </div>
@@ -866,8 +1068,10 @@ export default function ProductDetail() {
                                                             className="block rounded-xl overflow-hidden border border-line hover:opacity-90 transition-opacity cursor-pointer"
                                                         >
                                                             <img
-                                                                src={review.imageUrl}
-                                                                alt=""
+                                                                src={optimizeImageUrl(review.imageUrl, 240)}
+                                                                alt={`Customer review photo by ${review.userName}`}
+                                                                width={112}
+                                                                height={112}
                                                                 loading="lazy"
                                                                 decoding="async"
                                                                 className="w-24 h-24 sm:w-28 sm:h-28 object-cover"

@@ -3,7 +3,9 @@ import { HiOutlinePhone } from "react-icons/hi";
 import { Eagle } from "../components/brand/Logo";
 import Receipt, { ReceiptHead, ReceiptLine, ReceiptRule } from "../components/brand/Receipt";
 import useShopStock, { deliveryLine } from "../hooks/useShopStock";
-import usePageTitle from "../hooks/usePageTitle";
+import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
+
+const ABOUT_LD = breadcrumbLd([{ name: "Home", path: "/" }, { name: "About", path: "/about" }]);
 
 const PHONES = ["6303087021", "7842244095"];
 const GSTIN = "36AN2PL8138D1ZP";
@@ -35,7 +37,11 @@ function ShopSign() {
 }
 
 export default function About() {
-    usePageTitle("About us");
+    usePageTitle("About us", {
+        canonical: "/about",
+        description: "EXTRACT Premium Wear is a Hyderabad menswear store selling retail and wholesale shirts and trousers straight off our racks, shipped across India.",
+        jsonLd: ABOUT_LD,
+    });
     const { products } = useShopStock();
     const delivery = deliveryLine(products);
 

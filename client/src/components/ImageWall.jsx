@@ -7,6 +7,8 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { optimizeImageUrl } from "../utils/imageSrcSet";
+import { isLowBandwidth } from "../utils/network";
 
 // ==========================================
 // IMAGE WALL (adapted from avaraui.com/r/image-wall.json)
@@ -291,12 +293,14 @@ const WallCard = React.memo(function WallCard({
         style={{ height: metrics.frameH }}
       >
         <img
-          src={card.image}
+          src={optimizeImageUrl(card.image, 560)}
           srcSet={card.srcSet}
           sizes={`${metrics.frameW}px`}
-          alt=""
+          alt={copy ? "" : (card.title || "")}
           width={metrics.frameW}
           height={metrics.frameH}
+          loading={activeFocus ? "eager" : "lazy"}
+          fetchPriority={activeCenter ? "high" : "low"}
           decoding="async"
           draggable={false}
           className={cn(
@@ -1071,7 +1075,7 @@ const ImageWallInner = forwardRef(function ImageWallInner(
 
   const paused = hover || hidden || !onScreen || scrolling;
   useEffect(() => {
-    if (interval <= 0 || n < 2 || paused || flying || isDragging || isCoasting || drift || prefersReducedMotion()) return;
+    if (interval <= 0 || n < 2 || paused || flying || isDragging || isCoasting || drift || prefersReducedMotion() || isLowBandwidth()) return;
     const t = window.setTimeout(() => flyTo(nextCard()), interval);
     return () => window.clearTimeout(t);
   }, [focus, interval, n, paused, flying, isDragging, isCoasting, flyTo, nextCard, drift]);

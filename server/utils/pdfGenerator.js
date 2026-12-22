@@ -150,10 +150,11 @@ function intToIndianWords(num) {
     return parts.join(" ");
 }
 
-function rupeesInWords(amount) {
+export function rupeesInWords(amount) {
     const safe = Math.max(0, Number(amount) || 0);
-    const whole = Math.floor(safe);
-    const paise = Math.round((safe - whole) * 100);
+    const totalPaise = Math.round(safe * 100);
+    const whole = Math.floor(totalPaise / 100);
+    const paise = totalPaise % 100;
     if (whole > 99999999999) return `${formatRs(safe)} Only`;
     const base = `Rupees ${intToIndianWords(whole)}`;
     if (paise > 0) return `${base} and ${twoDigits(paise)} Paise Only`;

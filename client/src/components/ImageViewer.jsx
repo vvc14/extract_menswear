@@ -18,6 +18,8 @@ import {
     HiOutlineZoomOut,
 } from "react-icons/hi";
 import { lockBodyScroll } from "../utils/scrollLock";
+import { optimizeImageUrl } from "../utils/imageSrcSet";
+import { isLowBandwidth } from "../utils/network";
 
 const REVEAL = "cubic-bezier(0.22, 1, 0.36, 1)";
 const MAX_SCALE = 5;
@@ -115,44 +117,47 @@ function useImageSwap(ref, src) {
 const isVideoItem = (item) => item?.type === "video";
 const altOf = (item, i, n) => item?.alt || `Product photo ${i + 1} of ${n}`;
 
-function embedYoutubeUrl(url) {
-    if (!url) return url;
+const YOUTUBE_HOSTS = new Set(["youtu.be", "youtube.com", "m.youtube.com", "youtube-nocookie.com"]);
+
+function parseYoutubeEmbedUrl(url) {
+    if (!url || typeof url !== "string") return null;
     try {
         const u = new URL(url);
+        if (u.protocol !== "https:" && u.protocol !== "http:") return null;
         const host = u.hostname.replace(/^www\./, "").toLowerCase();
+        if (!YOUTUBE_HOSTS.has(host)) return null;
         if (host === "youtu.be") {
             const id = u.pathname.split("/").filter(Boolean)[0];
-            return id ? `https://www.youtube.com/embed/${encodeURIComponent(id)}` : url;
+            return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` : null;
         }
-        if (host === "youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com") {
-            if (u.pathname.startsWith("/embed/")) {
-                const id = u.pathname.split("/")[2];
-                return id ? `https://www.youtube.com/embed/${encodeURIComponent(id)}` : url;
-            }
-            if (u.pathname === "/watch") {
-                const id = u.searchParams.get("v");
-                return id ? `https://www.youtube.com/embed/${encodeURIComponent(id)}` : url;
-            }
-            if (u.pathname.startsWith("/shorts/")) {
-                const id = u.pathname.split("/")[2];
-                return id ? `https://www.youtube.com/embed/${encodeURIComponent(id)}` : url;
-            }
+        if (u.pathname.startsWith("/embed/")) {
+            const id = u.pathname.split("/")[2];
+            return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` : null;
+        }
+        if (u.pathname === "/watch") {
+            const id = u.searchParams.get("v");
+            return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` : null;
+        }
+        if (u.pathname.startsWith("/shorts/")) {
+            const id = u.pathname.split("/")[2];
+            return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` : null;
         }
     } catch {
-        // fall back to raw URL
+        return null;
     }
-    return url;
+    return null;
 }
 
 function VideoMedia({ item, className }) {
-    const isYoutube = item.src.includes("youtube.com") || item.src.includes("youtu.be");
-    if (isYoutube) {
+    const youtubeEmbed = parseYoutubeEmbedUrl(item.src);
+    if (youtubeEmbed) {
         return (
             <iframe
                 className={cx("size-full bg-[#12110f]", className)}
-                src={embedYoutubeUrl(item.src)}
+                src={youtubeEmbed}
                 title={item.alt || "Product video"}
                 frameBorder="0"
+                loading="lazy"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
             />
@@ -164,9 +169,10 @@ function VideoMedia({ item, className }) {
             src={item.src}
             controls
             muted
-            autoPlay
+            autoPlay={!isLowBandwidth()}
+            preload="metadata"
             playsInline
-            poster={item.poster}
+            poster={optimizeImageUrl(item.poster, 720)}
         />
     );
 }
@@ -397,8 +403,9 @@ function Stage({
             >
                 <img
                     ref={img}
-                    src={src}
+                    src={optimizeImageUrl(src, immersive ? 1400 : 960)}
                     alt={alt}
+                    decoding="async"
                     draggable={false}
                     className="size-full object-contain will-change-transform"
                     style={{
@@ -517,10 +524,12 @@ function Filmstrip({ images, index, onSelect }) {
                         )}
                     >
                         <img
-                            src={thumbSrc}
+                            src={optimizeImageUrl(thumbSrc, 160)}
                             srcSet={video ? undefined : item.srcSet}
                             sizes="64px"
                             alt=""
+                            width={56}
+                            height={56}
                             loading="lazy"
                             decoding="async"
                             draggable={false}
@@ -809,10 +818,11 @@ function GalleryVariant({ images, index, select, open, enableLightbox, badges })
                 ) : (
                     <img
                         ref={img}
-                        src={item.src}
+                        src={optimizeImageUrl(item.src, 960)}
                         srcSet={item.srcSet}
                         sizes="(min-width: 1024px) 540px, 100vw"
                         alt={altOf(item, index, n)}
+                        fetchPriority={index === 0 ? "high" : undefined}
                         decoding="async"
                         draggable={false}
                         className={cx(
@@ -911,10 +921,11 @@ function LensVariant({ images, index, select, open, enableLightbox, zoomLevel, l
                     <>
                         <img
                             ref={photo}
-                            src={item.src}
+                            src={optimizeImageUrl(item.src, 960)}
                             srcSet={item.srcSet}
                             sizes="(min-width: 1024px) 540px, 100vw"
                             alt={altOf(item, index, n)}
+                            fetchPriority={index === 0 ? "high" : undefined}
                             decoding="async"
                             draggable={false}
                             className="pointer-events-none size-full object-contain object-center"
@@ -1047,11 +1058,12 @@ function CarouselVariant({ images, index, select, open, enableLightbox, badges }
                                     className={cx("block size-full cursor-zoom-in", FOCUS)}
                                 >
                                     <img
-                                        src={item.src}
+                                        src={optimizeImageUrl(item.src, 960)}
                                         srcSet={item.srcSet}
                                         sizes="(min-width: 1024px) 540px, 100vw"
                                         alt={altOf(item, i, n)}
                                         loading={i === 0 ? "eager" : "lazy"}
+                                        fetchPriority={i === 0 ? "high" : undefined}
                                         decoding="async"
                                         draggable={false}
                                         className="size-full object-contain object-center"
@@ -1059,11 +1071,12 @@ function CarouselVariant({ images, index, select, open, enableLightbox, badges }
                                 </button>
                             ) : (
                                 <img
-                                    src={item.src}
+                                    src={optimizeImageUrl(item.src, 960)}
                                     srcSet={item.srcSet}
                                     sizes="(min-width: 1024px) 540px, 100vw"
                                     alt={altOf(item, i, n)}
                                     loading={i === 0 ? "eager" : "lazy"}
+                                    fetchPriority={i === 0 ? "high" : undefined}
                                     decoding="async"
                                     draggable={false}
                                     className="size-full object-contain object-center"
@@ -1173,11 +1186,12 @@ function MosaicVariant({ images, open, enableLightbox, badges }) {
                 )}
             >
                 <img
-                    src={thumbSrc}
+                    src={optimizeImageUrl(thumbSrc, i === 0 ? 720 : 400)}
                     srcSet={video ? undefined : item.srcSet}
                     sizes="(min-width: 1024px) 270px, 50vw"
                     alt={altOf(item, i, n)}
                     loading={i === 0 ? "eager" : "lazy"}
+                    fetchPriority={i === 0 ? "high" : undefined}
                     decoding="async"
                     draggable={false}
                     className={cx(

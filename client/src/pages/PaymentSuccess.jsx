@@ -8,15 +8,19 @@ import Receipt, { ReceiptHead, ReceiptLine, ReceiptRule } from "../components/br
 import { inr } from "../utils/priceBands";
 import usePageTitle from "../hooks/usePageTitle";
 
+const VALID_INVOICE_RE = /^EXT-\d{4}-\d+$/;
+
 export default function PaymentSuccess() {
-    usePageTitle("Payment received");
+    usePageTitle("Payment received", { noindex: true });
     const location = useLocation();
     const dispatch = useDispatch();
     // Arrives either from the in-page Checkout (router state) or from the bank redirect (query string)
     const query = new URLSearchParams(location.search);
+    const queryInvoice = (query.get("invoice") || "").trim();
+    const safeQueryInvoice = VALID_INVOICE_RE.test(queryInvoice) ? queryInvoice : "";
     const state = {
         orderId: location.state?.orderId || query.get("orderId"),
-        invoiceNumber: location.state?.invoiceNumber || query.get("invoice"),
+        invoiceNumber: location.state?.invoiceNumber || safeQueryInvoice,
     };
     const [order, setOrder] = useState(null);
     const [orderStatus, setOrderStatus] = useState(state.orderId ? "loading" : "none"); // loading | ready | error | none
@@ -74,7 +78,7 @@ export default function PaymentSuccess() {
         downloadTimerRef.current = setTimeout(() => setDownloading(false), 1000);
     };
 
-    const invoice = state?.invoiceNumber || order?.invoiceNumber;
+    const invoice = order?.invoiceNumber || state?.invoiceNumber;
     const items = order?.items || [];
     const subtotal = items.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.quantity) || 0), 0);
     const paidOn = order ? new Date(order.paidAt || order.createdAt) : null;

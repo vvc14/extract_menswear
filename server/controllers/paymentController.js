@@ -100,6 +100,7 @@ const priceItems = async (items) => {
             productId: product._id,
             name: product.name,
             price: product.price,
+            shippingCost: product.shippingCost || 0,
             quantity: line.quantity,
             size: line.size,
             imageUrl: product.imageUrl,
@@ -200,7 +201,13 @@ export const createOrder = async (req, res) => {
             amount: razorpayOrder.amount,
             currency: razorpayOrder.currency,
             summary: { subtotal, discount: discountAmount, shipping, total: charge },
-            items: verifiedItems.map((i) => ({ productId: i.productId, size: i.size, price: i.price, quantity: i.quantity })),
+            items: verifiedItems.map((i) => ({
+                productId: i.productId,
+                size: i.size,
+                price: i.price,
+                shippingCost: i.shippingCost || 0,
+                quantity: i.quantity,
+            })),
         });
     } catch (error) {
         // Roll back reservations if anything after them failed
@@ -412,6 +419,9 @@ export const razorpayWebhook = async (req, res) => {
             case "refund.failed":
                 if (refund?.payment_id) {
                     const status = event.event === "refund.processed" ? "processed" : "failed";
+                    const refundRupees = Number.isFinite(Number(refund.amount)) && Number(refund.amount) > 0
+                        ? Math.round(Number(refund.amount)) / 100
+                        : null;
                     // Events can arrive out of order: never move a processed refund back to failed
                     await Order.updateOne(
                         { razorpayPaymentId: refund.payment_id, ...(status === "failed" ? { "refund.status": { $ne: "processed" } } : {}) },
@@ -419,6 +429,7 @@ export const razorpayWebhook = async (req, res) => {
                             $set: {
                                 "refund.status": status,
                                 "refund.razorpayRefundId": refund.id,
+                                ...(refundRupees !== null ? { "refund.amount": refundRupees } : {}),
                                 ...(status === "processed" ? { "refund.processedAt": new Date(), "refund.error": null } : { "refund.error": "Refund failed at gateway" }),
                             },
                             $push: { statusHistory: { status: `refund-${status}`, by: "webhook", note: refund.id } },

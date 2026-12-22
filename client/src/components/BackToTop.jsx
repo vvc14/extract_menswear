@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { HiOutlineChevronUp } from "react-icons/hi";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -18,9 +19,10 @@ export function suppressBackToTop() {
     };
 }
 
-const isFormField = (el) => Boolean(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+const isFormField = (el) => Boolean(el && el.isConnected && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
 export default function BackToTop() {
+    const { pathname } = useLocation();
     const [visible, setVisible] = useState(() => (typeof window !== "undefined" ? window.scrollY > 300 : false));
     const [suppressed, setSuppressed] = useState(() => hideCount > 0);
     const [editingField, setEditingField] = useState(false);
@@ -31,25 +33,42 @@ export default function BackToTop() {
         return () => { hideListeners.delete(setSuppressed); };
     }, []);
 
+    // Reconcile focus state on route transitions (unmounted inputs never fire focusout)
     useEffect(() => {
+        setEditingField(isFormField(document.activeElement));
+    }, [pathname]);
+
+    useEffect(() => {
+        const syncEditing = () => {
+            setEditingField(isFormField(document.activeElement));
+        };
         const toggleVisibility = () => {
             setVisible(window.scrollY > 300);
+            syncEditing();
         };
         const onFocusIn = (e) => {
             if (isFormField(e.target)) setEditingField(true);
         };
         const onFocusOut = () => {
-            window.requestAnimationFrame(() => {
-                setEditingField(isFormField(document.activeElement));
-            });
+            window.requestAnimationFrame(syncEditing);
+        };
+        const onPointerDown = (e) => {
+            if (!isFormField(e.target)) window.requestAnimationFrame(syncEditing);
+        };
+        const onKeyDown = (e) => {
+            if (e.key === "Escape" || e.key === "Enter") window.requestAnimationFrame(syncEditing);
         };
         window.addEventListener("scroll", toggleVisibility, { passive: true });
         document.addEventListener("focusin", onFocusIn);
         document.addEventListener("focusout", onFocusOut);
+        document.addEventListener("pointerdown", onPointerDown, { passive: true });
+        document.addEventListener("keydown", onKeyDown);
         return () => {
             window.removeEventListener("scroll", toggleVisibility);
             document.removeEventListener("focusin", onFocusIn);
             document.removeEventListener("focusout", onFocusOut);
+            document.removeEventListener("pointerdown", onPointerDown);
+            document.removeEventListener("keydown", onKeyDown);
         };
     }, []);
 

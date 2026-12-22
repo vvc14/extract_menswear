@@ -14,7 +14,7 @@ const LINKS = [
 
 /** A page that does not exist = a shop with the shutter down. The sign stays lit above it. */
 export default function NotFound() {
-    usePageTitle("Page not found");
+    usePageTitle("Page not found", { noindex: true });
     return (
         <main id="main-content" className="bg-slate-50 dark:bg-[var(--page)]">
             <div className="page-wrap py-10 sm:py-14">

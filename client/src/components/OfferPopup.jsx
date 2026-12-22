@@ -13,6 +13,7 @@ import { Eagle } from "./brand/Logo";
 import useStorefrontSettings from "../hooks/useStorefrontSettings";
 import useDialog from "../hooks/useDialog";
 import { lockBodyScroll } from "../utils/scrollLock";
+import { optimizeImageUrl, srcSetFor } from "../utils/imageSrcSet";
 
 const EASE = [0.22, 1, 0.36, 1];
 const STORAGE_PREFIX = "extractOfferDismissed:";
@@ -267,8 +268,12 @@ export default function OfferPopup({ previewConfig = null, onPreviewClose = null
               {hasImage && (
                 <div className="hidden sm:block size-[68px] shrink-0 overflow-hidden rounded-[14px] border border-current/12 bg-[#d6d3cd]">
                   <img
-                    src={offer.imageUrl}
+                    src={optimizeImageUrl(offer.imageUrl, 240)}
+                    srcSet={srcSetFor(offer.imageUrl)}
+                    sizes="68px"
                     alt=""
+                    width={68}
+                    height={68}
                     loading="lazy"
                     decoding="async"
                     onError={() => setImgError(true)}
@@ -396,9 +401,11 @@ export default function OfferPopup({ previewConfig = null, onPreviewClose = null
               {hasImage && (
                 <div className="relative h-[230px] sm:h-auto sm:min-h-[430px] w-full overflow-hidden bg-[#d5d3ce] dark:bg-[#2d2b27] sm:border-r border-b sm:border-b-0 border-current/10">
                   <img
-                    src={offer.imageUrl}
+                    src={optimizeImageUrl(offer.imageUrl, 640)}
+                    srcSet={srcSetFor(offer.imageUrl)}
+                    sizes="(min-width: 640px) 326px, 100vw"
                     alt=""
-                    loading="eager"
+                    loading="lazy"
                     decoding="async"
                     onError={() => setImgError(true)}
                     className="size-full object-cover object-[50%_54%] transition-transform duration-700 ease-out hover:scale-[1.03]"

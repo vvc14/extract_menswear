@@ -66,7 +66,11 @@ export default function AdminProducts() {
             const params = { page, limit: PAGE_SIZE, sort: "newest" };
             if (debouncedSearch) params.search = debouncedSearch;
             if (filterCat !== "all") params.category = filterCat;
-            const { data } = await API.get("/products", { params, ...(signal ? { signal } : {}) });
+            const { data } = await API.get("/products", {
+                params,
+                headers: { "Cache-Control": "no-cache" },
+                ...(signal ? { signal } : {}),
+            });
             if (signal?.aborted) return;
             if (Array.isArray(data)) {
                 setProducts(data);
@@ -255,7 +259,7 @@ export default function AdminProducts() {
             dispatch(showAlert({ title: "Could not save product", message: apiErrorMessage(err, "Failed to save product. Please try again.") }));
             if (err.response?.status === 409 && editing) {
                 try {
-                    const { data: latest } = await API.get(`/products/${editing}`);
+                    const { data: latest } = await API.get(`/products/${editing}`, { headers: { "Cache-Control": "no-cache" } });
                     const perSize = Array.isArray(latest.sizeStock) && latest.sizeStock.length > 0;
                     setForm((prev) => ({
                         ...prev,

@@ -880,6 +880,48 @@ await test("blocks disallowed origins, direct browser navigation, and unauthoriz
     assert.equal(runGuard({ origin: "https://api.razorpay.com", "sec-fetch-mode": "navigate", "user-agent": "Mozilla/5.0" }, "/payment/razorpay/callback", "POST").nextCalled, true);
 });
 
+console.log("\nSEO sitemap & audit regression checks");
+await test("sitemap.xml serves static pages and live product URLs, rupeesInWords rounds paise cleanly, and refund webhook stores amount", async () => {
+    const p = await makeProduct({ name: "Sitemap Linen Shirt", shippingCost: 75 });
+    const sm = await request(app).get("/sitemap.xml");
+    assert.equal(sm.status, 200);
+    assert.match(sm.headers["content-type"], /xml/);
+    assert.match(sm.text, /\/shirts<\/loc>/);
+    assert.match(sm.text, new RegExp(`/product/${p._id}</loc>`));
+
+    // rupeesInWords handles fractional paise rounding to 100 cleanly
+    const { rupeesInWords } = await imp("utils/pdfGenerator.js");
+    assert.equal(rupeesInWords(123.996), "Rupees One Hundred Twenty Four Only");
+    assert.equal(rupeesInWords(1050.5), "Rupees One Thousand Fifty and Fifty Paise Only");
+    assert.equal(rupeesInWords(0), "Rupees Zero Only");
+
+    // Checkout order creation returns shippingCost in items, refund webhook populates refund.amount,
+    // and return-approved can close back to delivered while legacy exchange approval is blocked
+    const u = await makeUser();
+    const orderRes = await checkout(u.auth, [{ productId: p._id, size: "M", quantity: 1 }]);
+    assert.equal(orderRes.status, 200);
+    assert.equal(orderRes.body.items[0].shippingCost, 75);
+    const verified = await request(app).post("/api/payment/razorpay/verify").send(pay(orderRes.body.orderId));
+    assert.equal(verified.status, 200);
+    const ord = await Order.findById(verified.body.orderId);
+    await Order.updateOne({ _id: ord._id }, { $set: { status: "return-approved" } });
+    const closeRet = await request(app).put(`/api/orders/${ord._id}/status`).set(adminAuth).send({ status: "delivered" });
+    assert.equal(closeRet.status, 200);
+    assert.equal((await Order.findById(ord._id)).returnRejected, true);
+
+    await Order.updateOne({ _id: ord._id }, { $set: { status: "exchange-requested" } });
+    assert.equal((await request(app).put(`/api/orders/${ord._id}/status`).set(adminAuth).send({ status: "exchanged" })).status, 409);
+    assert.equal((await request(app).put(`/api/orders/${ord._id}/status`).set(adminAuth).send({ status: "delivered" })).status, 200);
+
+    // Dashboard-triggered refund webhook sets refund.amount in rupees
+    const wh = await webhook(
+        { event: "refund.processed", payload: { refund: { entity: { id: "rfnd_dash_1", payment_id: ord.razorpayPaymentId, amount: 107500 } } } },
+        "evt_refund_amount_1",
+    );
+    assert.equal(wh.status, 200);
+    assert.equal((await Order.findById(ord._id)).refund.amount, 1075);
+});
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) console.log("Failed:\n - " + failures.join("\n - "));
 await mongoose.disconnect();

@@ -1,9 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { loginSuccess } from "../redux/authSlice";
 import { showAlert } from "../redux/alertSlice";
-import API from "../services/api";
+import API, { apiErrorMessage } from "../services/api";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
     HiOutlineUser, HiOutlineMail, HiOutlinePhone, HiOutlineHome, 
@@ -15,7 +15,7 @@ import { suppressBackToTop } from "../components/BackToTop";
 import usePageTitle from "../hooks/usePageTitle";
 
 export default function Profile() {
-    usePageTitle("My profile");
+    usePageTitle("My profile", { noindex: true });
     const user = useSelector((s) => s.auth.user);
     const token = useSelector((s) => s.auth.token);
     const dispatch = useDispatch();
@@ -23,6 +23,7 @@ export default function Profile() {
     const confirm = useConfirm();
 
     const [name, setName] = useState("");
+    const [savedName, setSavedName] = useState("");
     const [password, setPassword] = useState("");
     const [currentPassword, setCurrentPassword] = useState("");
     // false for Google-created accounts that never set a password
@@ -43,6 +44,7 @@ export default function Profile() {
     });
 
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState({ type: "", text: "" });
 
@@ -51,33 +53,46 @@ export default function Profile() {
         return suppressBackToTop();
     }, [showForm]);
 
+    const fetchProfile = useCallback(async (signal) => {
+        setLoadError("");
+        try {
+            const { data } = await API.get("/auth/profile", signal ? { signal } : undefined);
+            if (signal?.aborted) return;
+            const loadedName = data.name || "";
+            setName(loadedName);
+            setSavedName(loadedName);
+            setAddresses(data.addresses || []);
+            setPasswordSet(data.passwordSet !== false);
+        } catch (err) {
+            if (signal?.aborted || err?.code === "ERR_CANCELED") return;
+            console.error("Failed to load profile:", err);
+            setLoadError(apiErrorMessage(err, "Failed to load your profile. Check your connection and try again."));
+        } finally {
+            if (!signal?.aborted) setLoading(false);
+        }
+    }, []);
+
     useEffect(() => {
         if (!token) {
             navigate("/login?redirect=profile");
             return;
         }
+        const controller = new AbortController();
+        fetchProfile(controller.signal);
+        return () => controller.abort();
+    }, [token, navigate, fetchProfile]);
 
-        const fetchProfile = async () => {
-            try {
-                const { data } = await API.get("/auth/profile");
-                setName(data.name || "");
-                setAddresses(data.addresses || []);
-                setPasswordSet(data.passwordSet !== false);
-            } catch (err) {
-                console.error("Failed to load profile:", err);
-                setMessage({ type: "error", text: "Failed to load profile details." });
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchProfile();
-    }, [token, navigate]);
+    useEffect(() => {
+        if (!loadError || !token) return;
+        const onOnline = () => { setLoading(true); fetchProfile(); };
+        window.addEventListener("online", onOnline);
+        return () => window.removeEventListener("online", onOnline);
+    }, [loadError, token, fetchProfile]);
 
     const handleOpenAddForm = () => {
         setEditIndex(null);
         setAddressForm({
-            name: user?.name || "",
+            name: savedName || user?.name || "",
             phone: "",
             street: "",
             city: "",
@@ -96,6 +111,7 @@ export default function Profile() {
 
     const handleFormSubmit = (e) => {
         e.preventDefault();
+        if (saving) return;
         
         // Strict Client Side Validations
         if (!/^\d{10}$/.test(addressForm.phone)) {
@@ -107,6 +123,7 @@ export default function Profile() {
             return;
         }
 
+        const prevAddresses = addresses;
         let updated = [...addresses];
         if (editIndex !== null) {
             // Edit existing
@@ -120,12 +137,14 @@ export default function Profile() {
 
         setAddresses(updated);
         setShowForm(false);
-        saveProfileChanges(name, updated);
+        saveProfileChanges(savedName || name, "", updated, prevAddresses);
     };
 
     const handleRemoveAddress = async (index) => {
+        if (saving) return;
         if (!(await confirm("Are you sure you want to delete this address?"))) return;
         
+        const prevAddresses = addresses;
         const updated = addresses.filter((_, i) => i !== index);
         // If we deleted the default address, make the first remaining one default (copy, don't mutate state)
         if (addresses[index]?.isDefault && updated.length > 0) {
@@ -133,40 +152,36 @@ export default function Profile() {
         }
 
         setAddresses(updated);
-        saveProfileChanges(name, updated);
+        saveProfileChanges(savedName || name, "", updated, prevAddresses);
     };
 
     const handleSetDefault = (index) => {
+        if (saving) return;
+        const prevAddresses = addresses;
         const updated = addresses.map((addr, i) => ({
             ...addr,
             isDefault: i === index,
         }));
         setAddresses(updated);
-        saveProfileChanges(name, updated);
+        saveProfileChanges(savedName || name, "", updated, prevAddresses);
     };
 
     const handleProfileSubmit = (e) => {
         e.preventDefault();
-        saveProfileChanges(name, password, addresses);
+        if (saving) return;
+        saveProfileChanges(name, password, addresses, addresses);
     };
 
-    const saveProfileChanges = async (updatedName, updatedPassword, updatedAddresses) => {
+    const saveProfileChanges = async (updatedName, updatedPassword, updatedAddresses, rollbackAddresses) => {
         setMessage({ type: "", text: "" });
         setSaving(true);
         try {
-            let finalPassword = updatedPassword;
-            let finalAddresses = updatedAddresses;
-            if (Array.isArray(updatedPassword)) {
-                finalAddresses = updatedPassword;
-                finalPassword = "";
-            }
-
             const payload = {
                 name: updatedName,
-                addresses: finalAddresses,
+                addresses: updatedAddresses,
             };
-            if (finalPassword) {
-                if (finalPassword.length < 6) {
+            if (updatedPassword) {
+                if (updatedPassword.length < 6) {
                     setMessage({ type: "error", text: "Password must be at least 6 characters." });
                     setSaving(false);
                     return;
@@ -176,24 +191,25 @@ export default function Profile() {
                     setSaving(false);
                     return;
                 }
-                payload.password = finalPassword;
+                payload.password = updatedPassword;
                 payload.currentPassword = currentPassword;
             }
 
             const { data } = await API.put("/auth/profile", payload);
             // Show exactly what the server saved
+            setSavedName(data.name || updatedName);
             setAddresses(data.addresses || []);
 
             // A password change signs out other sessions and returns a fresh token for this one
             dispatch(loginSuccess({ token: data.token || token, user: { id: data._id, name: data.name, email: data.email, role: data.role } }));
-            setMessage({ type: "success", text: finalPassword ? "Password changed. Other devices have been signed out." : "Profile updated successfully!" });
-            if (finalPassword) setPasswordSet(true);
+            setMessage({ type: "success", text: updatedPassword ? "Password changed. Other devices have been signed out." : "Profile updated successfully!" });
+            if (updatedPassword) setPasswordSet(true);
             setPassword(""); // Clear password fields after successful update
             setCurrentPassword("");
         } catch (err) {
-            setMessage({ type: "error", text: err.response?.data?.message || "Failed to update profile." });
-            // The change wasn't saved: reload so the page matches the account again
-            API.get("/auth/profile").then(({ data }) => setAddresses(data.addresses || [])).catch(() => {});
+            setMessage({ type: "error", text: apiErrorMessage(err, "Failed to update profile.") });
+            // Roll back immediately from local snapshot so offline failures never leave phantom addresses
+            if (Array.isArray(rollbackAddresses)) setAddresses(rollbackAddresses);
         } finally {
             setSaving(false);
         }
@@ -206,6 +222,22 @@ export default function Profile() {
         return (
             <main id="main-content" className="min-h-[70dvh] flex items-center justify-center">
                 <div className="w-12 h-12 border border-line border-t-primary rounded-full animate-spin" role="status" aria-label="Loading profile"></div>
+            </main>
+        );
+    }
+
+    if (loadError) {
+        return (
+            <main id="main-content" className="page-wrap py-24 text-center max-w-lg min-h-[65dvh] flex flex-col items-center justify-center">
+                <h1 className="display text-[36px] sm:text-[44px] text-slate-900 dark:text-white mb-3">Could not load profile</h1>
+                <p className="text-[16px] text-slate-600 dark:text-slate-400 mb-7 leading-relaxed">{loadError}</p>
+                <button
+                    type="button"
+                    onClick={() => { setLoading(true); fetchProfile(); }}
+                    className="btn-primary"
+                >
+                    Try again
+                </button>
             </main>
         );
     }
@@ -247,7 +279,7 @@ export default function Profile() {
                                         style={{ background: "var(--blue)" }}>
                                         {name?.charAt(0).toUpperCase() || "U"}
                                     </div>
-                                    <h3 className="text-lg font-bold text-slate-900 dark:text-white">{name}</h3>
+                                    <h2 className="text-lg font-bold text-slate-900 dark:text-white">{name}</h2>
                                     <p className="text-sm text-slate-400 truncate max-w-full mb-4">{user?.email}</p>
                                 </div>
 
@@ -457,9 +489,10 @@ export default function Profile() {
                                             </button>
                                             <button 
                                                 type="submit" 
-                                                className="btn-primary min-h-[44px] px-6 py-2.5 rounded-xl text-sm font-bold cursor-pointer"
+                                                disabled={saving}
+                                                className="btn-primary min-h-[44px] px-6 py-2.5 rounded-xl text-sm font-bold cursor-pointer disabled:opacity-50"
                                             >
-                                                Save Address
+                                                {saving ? "Saving..." : "Save Address"}
                                             </button>
                                         </div>
                                     </form>
@@ -525,9 +558,10 @@ export default function Profile() {
                                                     {!addr.isDefault && (
                                                         <button
                                                             type="button"
+                                                            disabled={saving}
                                                             onClick={() => handleSetDefault(idx)}
                                                             aria-label={`Set ${addr.name}'s address as default`}
-                                                            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-slate-500 hover:text-primary dark:hover:text-gold hover:bg-primary/5 rounded-lg transition-all cursor-pointer"
+                                                            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-slate-500 hover:text-primary dark:hover:text-gold hover:bg-primary/5 rounded-lg transition-all cursor-pointer disabled:opacity-40"
                                                             title="Set as Default"
                                                         >
                                                             <HiOutlineCheck className="w-4.5 h-4.5" aria-hidden="true" />
@@ -535,18 +569,20 @@ export default function Profile() {
                                                     )}
                                                     <button
                                                         type="button"
+                                                        disabled={saving}
                                                         onClick={() => handleOpenEditForm(idx)}
                                                         aria-label={`Edit ${addr.name}'s address`}
-                                                        className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-all cursor-pointer"
+                                                        className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-all cursor-pointer disabled:opacity-40"
                                                         title="Edit Address"
                                                     >
                                                         <HiOutlinePencil className="w-4.5 h-4.5" aria-hidden="true" />
                                                     </button>
                                                     <button
                                                         type="button"
+                                                        disabled={saving}
                                                         onClick={() => handleRemoveAddress(idx)}
                                                         aria-label={`Delete ${addr.name}'s address`}
-                                                        className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-slate-500 hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-all cursor-pointer"
+                                                        className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-slate-500 hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-all cursor-pointer disabled:opacity-40"
                                                         title="Delete Address"
                                                     >
                                                         <HiOutlineTrash className="w-4.5 h-4.5" aria-hidden="true" />

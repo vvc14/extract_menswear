@@ -4,11 +4,14 @@ import { useState, useEffect, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { loginSuccess } from "../redux/authSlice";
-import API from "../services/api";
+import API, { apiErrorMessage } from "../services/api";
 import { motion, AnimatePresence } from "framer-motion";
 import { HiOutlineEye, HiOutlineEyeOff, HiOutlineMail, HiOutlineLockClosed, HiOutlineUser, HiOutlineShieldCheck } from "react-icons/hi";
-import { useGoogleLogin } from "@react-oauth/google";
+import { GoogleOAuthProvider, useGoogleLogin } from "@react-oauth/google";
 import usePageTitle from "../hooks/usePageTitle";
+import { isOffline } from "../utils/network";
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 
 function GoogleIcon() {
     return (
@@ -21,6 +24,53 @@ function GoogleIcon() {
     );
 }
 
+function GoogleLoginAction({ disabled, googleLoading, setGoogleLoading, setError, onSignedIn }) {
+    const triggerGoogleLogin = useGoogleLogin({
+        onSuccess: async (tokenResponse) => {
+            setError("");
+            setGoogleLoading(true);
+            try {
+                const { data } = await API.post("/auth/google", { accessToken: tokenResponse.access_token });
+                onSignedIn(data);
+            } catch (err) {
+                setError(apiErrorMessage(err, "Google sign-in failed. Please try again."));
+            } finally {
+                setGoogleLoading(false);
+            }
+        },
+        onError: () => {
+            setGoogleLoading(false);
+            setError("Google sign-in failed. Please try again.");
+        },
+        onNonOAuthError: () => setGoogleLoading(false),
+    });
+
+    return (
+        <AvaraButton
+            variant="social"
+            iconLeft={<GoogleIcon />}
+            loading={googleLoading}
+            disabled={disabled}
+            onClick={() => {
+                if (isOffline()) {
+                    setError("You're offline. Reconnect to sign in with Google.");
+                    return;
+                }
+                setError("");
+                setGoogleLoading(true);
+                try {
+                    triggerGoogleLogin();
+                } catch {
+                    setGoogleLoading(false);
+                    setError("Google sign-in could not open. Check pop-up blockers or continue with email.");
+                }
+            }}
+        >
+            {googleLoading ? "Connecting to Google..." : "Continue with Google"}
+        </AvaraButton>
+    );
+}
+
 const STEP_EMAIL = "email";
 const STEP_PASSWORD = "password";
 const STEP_OTP = "otp";
@@ -29,7 +79,7 @@ const STEP_FORGOT_OTP = "forgot_otp";
 const STEP_RESET_PASSWORD = "reset_password";
 
 export default function Login() {
-    usePageTitle("Sign in");
+    usePageTitle("Sign in", { noindex: true });
     const [step, setStep] = useState(STEP_EMAIL);
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -73,26 +123,10 @@ export default function Login() {
         return () => clearInterval(timer);
     }, [resendCooldown]);
 
-    const triggerGoogleLogin = useGoogleLogin({
-        onSuccess: async (tokenResponse) => {
-            setError("");
-            setGoogleLoading(true);
-            try {
-                const { data } = await API.post("/auth/google", { accessToken: tokenResponse.access_token });
-                dispatch(loginSuccess(data));
-                goTo(redirect);
-            } catch (err) {
-                setError(err.response?.data?.message || (err.message === "Network Error" ? "Network Error: Could not connect to server" : "Google sign-in failed. Please try again."));
-            } finally {
-                setGoogleLoading(false);
-            }
-        },
-        onError: () => {
-            setGoogleLoading(false);
-            setError("Google sign-in failed. Please try again.");
-        },
-        onNonOAuthError: () => setGoogleLoading(false),
-    });
+    const handleSignedIn = (data) => {
+        dispatch(loginSuccess(data));
+        goTo(redirect);
+    };
 
     const handleEmailContinue = async (e) => {
         e.preventDefault();
@@ -108,7 +142,7 @@ export default function Login() {
                 await sendOtpRequest();
             }
         } catch (err) {
-            setError(err.response?.data?.message || "Something went wrong");
+            setError(apiErrorMessage(err, "Something went wrong. Please try again."));
         } finally {
             setLoading(false);
         }
@@ -125,7 +159,7 @@ export default function Login() {
             // Focus first OTP input after transition
             setTimeout(() => otpRefs.current[0]?.focus(), 300);
         } catch (err) {
-            setError(err.response?.data?.message || "Failed to send verification code");
+            setError(apiErrorMessage(err, "Failed to send verification code"));
         } finally {
             setLoading(false);
         }
@@ -141,7 +175,7 @@ export default function Login() {
             setResendCooldown(60);
             setTimeout(() => otpRefs.current[0]?.focus(), 300);
         } catch (err) {
-            setError(err.response?.data?.message || "Failed to send reset code");
+            setError(apiErrorMessage(err, "Failed to send reset code"));
         } finally {
             setLoading(false);
         }
@@ -202,7 +236,7 @@ export default function Login() {
                 setStep(STEP_CREATE);
             }
         } catch (err) {
-            setError(err.response?.data?.message || "Verification failed");
+            setError(apiErrorMessage(err, "Verification failed"));
         } finally {
             setLoading(false);
         }
@@ -226,7 +260,7 @@ export default function Login() {
                 setConfirmPassword("");
             }
         } catch (err) {
-            setError(err.response?.data?.message || "Verification failed");
+            setError(apiErrorMessage(err, "Verification failed"));
         } finally {
             setLoading(false);
         }
@@ -250,7 +284,7 @@ export default function Login() {
             dispatch(loginSuccess(data));
             goTo(redirect);
         } catch (err) {
-            setError(err.response?.data?.message || "Invalid password");
+            setError(apiErrorMessage(err, "Invalid password"));
         } finally {
             setLoading(false);
         }
@@ -266,7 +300,7 @@ export default function Login() {
             dispatch(loginSuccess(data));
             goTo(redirect);
         } catch (err) {
-            setError(err.response?.data?.message || "Registration failed");
+            setError(apiErrorMessage(err, "Registration failed"));
         } finally {
             setLoading(false);
         }
@@ -291,7 +325,7 @@ export default function Login() {
                 newPassword: password,
             });
         } catch (err) {
-            setError(err.response?.data?.message || "Password reset failed");
+            setError(apiErrorMessage(err, "Password reset failed"));
             setLoading(false);
             return;
         }
@@ -358,29 +392,27 @@ export default function Login() {
                                     <p className="text-[16px] text-white/80">Sign in or create your account</p>
                                 </div>
 
-                                {/* AvaraUI Social Login pill button for Google */}
-                                <AvaraButton
-                                    variant="social"
-                                    iconLeft={<GoogleIcon />}
-                                    loading={googleLoading}
-                                    disabled={loading}
-                                    onClick={() => {
-                                        if (!import.meta.env.VITE_GOOGLE_CLIENT_ID) {
-                                            setError("Google sign-in is not configured. Please continue with email.");
-                                            return;
-                                        }
-                                        setError("");
-                                        setGoogleLoading(true);
-                                        try {
-                                            triggerGoogleLogin();
-                                        } catch {
-                                            setGoogleLoading(false);
-                                            setError("Google sign-in could not open. Check pop-up blockers or continue with email.");
-                                        }
-                                    }}
-                                >
-                                    {googleLoading ? "Connecting to Google..." : "Continue with Google"}
-                                </AvaraButton>
+                                {/* AvaraUI Social Login pill button for Google — scoped here so GSI script only loads on /login */}
+                                {GOOGLE_CLIENT_ID ? (
+                                    <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+                                        <GoogleLoginAction
+                                            disabled={loading}
+                                            googleLoading={googleLoading}
+                                            setGoogleLoading={setGoogleLoading}
+                                            setError={setError}
+                                            onSignedIn={handleSignedIn}
+                                        />
+                                    </GoogleOAuthProvider>
+                                ) : (
+                                    <AvaraButton
+                                        variant="social"
+                                        iconLeft={<GoogleIcon />}
+                                        disabled={loading}
+                                        onClick={() => setError("Google sign-in is not configured. Please continue with email.")}
+                                    >
+                                        Continue with Google
+                                    </AvaraButton>
+                                )}
 
                                 {/* Divider */}
                                 <div className="flex items-center gap-4">

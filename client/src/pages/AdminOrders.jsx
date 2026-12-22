@@ -116,14 +116,23 @@ export default function AdminOrders() {
             (o.userName || "").toLowerCase().includes(q) ||
             (o.userEmail || "").toLowerCase().includes(q);
         if (filter === "all") return matchSearch;
-        if (filter === "returns") return matchSearch && ["return-requested", "return-approved", "returned"].includes(o.status);
+        if (filter === "returns") return matchSearch && ["return-requested", "return-approved", "returned", "exchange-requested"].includes(o.status);
         return matchSearch && o.status === filter;
     });
 
-    const handleStatusUpdate = async (orderId, newStatus, label) => {
+    const handleStatusUpdate = async (orderId, newStatus, label, currentStatus) => {
         if (updatingIds.has(orderId)) return;
-        if (newStatus === "returned") {
+        if (newStatus === "cancelled") {
+            const ok = await confirm("Cancel this order? Stock will be restored and a full Razorpay refund will be initiated immediately.");
+            if (!ok) return;
+        } else if (newStatus === "returned" && currentStatus === "shipped") {
+            const ok = await confirm("Mark this shipment as RTO (returned undelivered)? Stock will be restored and a full refund will be initiated.");
+            if (!ok) return;
+        } else if (newStatus === "returned") {
             const ok = await confirm(`${label || newStatus}: the returned items go back into stock. You start the refund in the next step. Continue?`);
+            if (!ok) return;
+        } else if (newStatus === "delivered" && currentStatus === "return-approved") {
+            const ok = await confirm("Close this return approval without refunding? The order will revert to Delivered.");
             if (!ok) return;
         }
         setRowBusy(orderId, true);
@@ -194,9 +203,11 @@ export default function AdminOrders() {
         switch (status) {
             case "paid": return [
                 { label: "Mark Shipped", value: "shipped", icon: HiOutlineTruck },
+                { label: "Cancel Order", value: "cancelled", icon: HiOutlineX, danger: true },
             ];
             case "shipped": return [
                 { label: "Mark Delivered", value: "delivered", icon: HiOutlineCheck },
+                { label: "Mark RTO", value: "returned", icon: HiOutlineReply, danger: true },
             ];
             case "return-requested": return [
                 { label: "Approve Return", value: "return-approved", icon: HiOutlineCheck },
@@ -204,6 +215,7 @@ export default function AdminOrders() {
             ];
             case "return-approved": return [
                 { label: "Mark Items Received", value: "returned", icon: HiOutlineReply },
+                { label: "Close Return", value: "delivered", icon: HiOutlineX, danger: true },
             ];
             case "exchange-requested": return [
                 { label: "Reject", value: "delivered", icon: HiOutlineX, danger: true },
@@ -226,7 +238,7 @@ export default function AdminOrders() {
                         if (a.value === "shipped") {
                             setShippingModal({ orderId: order._id });
                         } else {
-                            handleStatusUpdate(order._id, a.value, a.label);
+                            handleStatusUpdate(order._id, a.value, a.label, order.status);
                         }
                     }}
                     disabled={busy}

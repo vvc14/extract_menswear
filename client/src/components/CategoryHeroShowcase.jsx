@@ -8,7 +8,8 @@ import {
 } from "react-icons/hi";
 import useShopStock from "../hooks/useShopStock";
 import { inr } from "../utils/priceBands";
-import { srcSetFor } from "../utils/imageSrcSet";
+import { optimizeImageUrl, srcSetFor } from "../utils/imageSrcSet";
+import { isLowBandwidth } from "../utils/network";
 
 const REVEAL_EASE = [0.215, 0.61, 0.355, 1];
 const SETTLE = { type: "spring", stiffness: 260, damping: 25, mass: 0.85 };
@@ -49,10 +50,14 @@ function FanCard({ item, slot, isFront, intro, onSelect }) {
     const cardBody = (
         <div className="relative size-full overflow-hidden rounded-[20px] isolate bg-[#f7f5f0]/88 dark:bg-[#292724]/86 backdrop-blur-xl">
             <img
-                src={item.image}
+                src={optimizeImageUrl(item.image, 540)}
                 srcSet={item.srcSet}
                 sizes="220px"
                 alt={item.title}
+                width={192}
+                height={256}
+                loading={isFront ? "eager" : "lazy"}
+                fetchPriority={isFront ? "high" : "low"}
                 decoding="async"
                 draggable={false}
                 className="size-full object-cover object-center mix-blend-multiply dark:mix-blend-normal transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/fancard:scale-[1.04]"
@@ -216,7 +221,7 @@ export default function CategoryHeroShowcase({ category, title, fallbackImage })
     }, [hasItems]);
 
     useEffect(() => {
-        if (paused || !inView || total < 2 || reduceMotion) return;
+        if (paused || !inView || total < 2 || reduceMotion || isLowBandwidth()) return;
         const timer = window.setTimeout(() => {
             setInteracted(true);
             setIndexState({ category, idx: (currentIndex + 1) % total });

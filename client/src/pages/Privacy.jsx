@@ -2,7 +2,9 @@ import { Link } from "react-router-dom";
 import PageHero from "../components/PageHero";
 import HangTag from "../components/brand/HangTag";
 import Receipt, { ReceiptHead, ReceiptLine, ReceiptRule } from "../components/brand/Receipt";
-import usePageTitle from "../hooks/usePageTitle";
+import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
+
+const PRIVACY_LD = breadcrumbLd([{ name: "Home", path: "/" }, { name: "Privacy Policy", path: "/privacy" }]);
 
 const UPDATED_DATE = "December 2026";
 
@@ -93,14 +95,18 @@ const SECTIONS = [
         title: "Updates & Grievance Officer",
         body: [
             "We may update this Privacy Policy periodically to reflect operational or regulatory changes, with the updated date displayed at the top of this page.",
-            "For any privacy concern, correction request, or grievance, please contact our Grievance Officer at EXTRACT Premium Wear, Hyderabad, Telangana, India — email support@extractmenswear.com or call +91 63030 87021 / +91 78422 44095 (Monday to Saturday, 9 AM to 7 PM IST). We reply within one working day and resolve grievances within applicable statutory timelines.",
+            "For any privacy concern, correction request, or grievance, please contact our Grievance Officer at EXTRACT Premium Wear, Hyderabad, Telangana, India — email support@extractmenswear.com (for wholesale enquiries only, +91 63030 87021 / +91 78422 44095, Monday to Saturday, 9 AM to 7 PM IST). We reply within one working day and resolve grievances within applicable statutory timelines.",
         ],
         link: { to: "/contact", label: "Write to our Grievance Officer" },
     },
 ];
 
 export default function Privacy() {
-    usePageTitle("Privacy Policy");
+    usePageTitle("Privacy Policy", {
+        canonical: "/privacy",
+        description: "Privacy Policy for EXTRACT Premium Wear — how we protect your account, orders, Razorpay payment references, and data rights under Indian law.",
+        jsonLd: PRIVACY_LD,
+    });
 
     return (
         <main id="main-content">

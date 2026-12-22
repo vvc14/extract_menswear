@@ -3,7 +3,9 @@ import PageHero from "../components/PageHero";
 import HangTag from "../components/brand/HangTag";
 import { Eagle } from "../components/brand/Logo";
 import useShopStock, { deliveryLine } from "../hooks/useShopStock";
-import usePageTitle from "../hooks/usePageTitle";
+import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
+
+const SHIPPING_LD = breadcrumbLd([{ name: "Home", path: "/" }, { name: "Shipping", path: "/shipping" }]);
 
 // The order states a customer actually sees on their Orders page (server/models/Order.js).
 const JOURNEY = [
@@ -13,7 +15,11 @@ const JOURNEY = [
 ];
 
 export default function ShippingInfo() {
-    usePageTitle("Shipping");
+    usePageTitle("Shipping & Delivery", {
+        canonical: "/shipping",
+        description: "Shipping rates, order dispatch tracking, and pan-India parcel delivery from EXTRACT Premium Wear in Hyderabad.",
+        jsonLd: SHIPPING_LD,
+    });
     const stock = useShopStock();
     const delivery = deliveryLine(stock.products);
 

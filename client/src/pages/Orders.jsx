@@ -9,6 +9,7 @@ import Receipt, { ReceiptHead, ReceiptRule } from "../components/brand/Receipt";
 import usePageTitle from "../hooks/usePageTitle";
 import useDialog from "../hooks/useDialog";
 import { lockBodyScroll } from "../utils/scrollLock";
+import { optimizeImageUrl } from "../utils/imageSrcSet";
 
 // Status stamps: white = paid, mid grey = moving, black = done, light grey = closed, red = cancelled
 const STATUS_STYLES = {
@@ -24,24 +25,11 @@ const STATUS_STYLES = {
 };
 
 export default function Orders() {
-    usePageTitle("My orders");
+    usePageTitle("My orders", { noindex: true });
     const navigate = useNavigate();
     const prompt = usePrompt();
     const location = useLocation();
 
-    // Back from the bank (redirect-mode payment on phones) with something to explain
-    useEffect(() => {
-        const status = new URLSearchParams(location.search).get("payment");
-        if (status === "pending") {
-            setToast("We're confirming your payment. If money was deducted, the order will appear here within a few minutes. Please don't pay again.");
-        } else if (status === "refunded") {
-            setToast("An item sold out while you were paying. The order was cancelled and a full refund has been started.");
-        } else {
-            return;
-        }
-        setTimeout(() => setToast(""), 8000);
-        navigate("/orders", { replace: true });
-    }, [location.search, navigate]);
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
@@ -51,6 +39,26 @@ export default function Orders() {
     const [downloadingId, setDownloadingId] = useState(null);
     const [toast, setToast] = useState("");
     const toastTimerRef = useRef(null);
+    const loadAbortRef = useRef(null);
+
+    const showToast = useCallback((message, durationMs = 5000) => {
+        setToast(message);
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => setToast(""), durationMs);
+    }, []);
+
+    // Back from the bank (redirect-mode payment on phones) with something to explain
+    useEffect(() => {
+        const status = new URLSearchParams(location.search).get("payment");
+        if (status === "pending") {
+            showToast("We're confirming your payment. If money was deducted, the order will appear here within a few minutes. Please don't pay again.", 8000);
+        } else if (status === "refunded") {
+            showToast("An item sold out while you were paying. The order was cancelled and a full refund has been started.", 8000);
+        } else {
+            return;
+        }
+        navigate("/orders", { replace: true });
+    }, [location.search, navigate, showToast]);
 
     const closeReturnModal = useCallback(() => setModal(null), []);
     const returnModalRef = useDialog(!!modal, closeReturnModal);
@@ -62,16 +70,27 @@ export default function Orders() {
 
     useEffect(() => () => {
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        loadAbortRef.current?.abort();
     }, []);
 
     const isSignedIn = useSelector((s) => !!s.auth.token);
 
     const loadOrders = useCallback(() => {
+        loadAbortRef.current?.abort();
+        const controller = new AbortController();
+        loadAbortRef.current = controller;
         setLoadError(false);
-        return API.get("/orders")
-            .then(({ data }) => setOrders(Array.isArray(data) ? data : []))
-            .catch(() => setLoadError(true))
-            .finally(() => setLoading(false));
+        return API.get("/orders", { signal: controller.signal })
+            .then(({ data }) => {
+                if (!controller.signal.aborted) setOrders(Array.isArray(data) ? data : []);
+            })
+            .catch((err) => {
+                if (controller.signal.aborted || err?.code === "ERR_CANCELED") return;
+                setLoadError(true);
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setLoading(false);
+            });
     }, []);
 
     useEffect(() => {
@@ -82,11 +101,12 @@ export default function Orders() {
         loadOrders();
     }, [isSignedIn, navigate, loadOrders]);
 
-    const showToast = (message) => {
-        setToast(message);
-        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = setTimeout(() => setToast(""), 5000);
-    };
+    useEffect(() => {
+        if (!loadError || !isSignedIn) return;
+        const onOnline = () => { setLoading(true); loadOrders(); };
+        window.addEventListener("online", onOnline);
+        return () => window.removeEventListener("online", onOnline);
+    }, [loadError, isSignedIn, loadOrders]);
 
     // Return window: 7 days from delivery (payment date for older orders)
     const canRequestAction = (order) => {
@@ -149,8 +169,8 @@ export default function Orders() {
         setDownloadingId(order._id);
         try {
             await downloadInvoice(order);
-        } catch {
-            showToast("Could not generate the invoice. Please try again.");
+        } catch (err) {
+            showToast(apiErrorMessage(err, "Could not generate the invoice. Please try again."));
         } finally {
             setDownloadingId(null);
         }
@@ -322,7 +342,7 @@ export default function Orders() {
                                             <div key={idx} className="flex items-center gap-3 sm:gap-4 px-4 sm:px-6 py-4">
                                                 <div className="w-[56px] h-[70px] bg-slate-100 dark:bg-slate-900 rounded-lg overflow-hidden border border-line shrink-0">
                                                     {thumb ? (
-                                                        <img src={thumb} alt={item.name} loading="lazy" decoding="async" className="w-full h-full object-cover object-center" />
+                                                        <img src={optimizeImageUrl(thumb, 140)} alt={item.name} width={56} height={70} loading="lazy" decoding="async" className="w-full h-full object-cover object-center" />
                                                     ) : (
                                                         <div className="w-full h-full flex items-center justify-center">
                                                             <HiOutlineShoppingCart className="w-5 h-5 text-slate-400" aria-hidden="true" />
@@ -343,15 +363,17 @@ export default function Orders() {
 
                                 {/* Order actions */}
                                 <div className="flex flex-wrap items-center gap-3 px-5 sm:px-6 py-4 border-t border-line">
-                                    <button
-                                        onClick={() => handleDownload(order)}
-                                        type="button"
-                                        disabled={downloadingId === order._id}
-                                        className="btn-primary text-[14px] px-4 py-2"
-                                    >
-                                        <HiOutlineDownload className="w-4 h-4" aria-hidden="true" />
-                                        {downloadingId === order._id ? "Preparing PDF..." : "Download invoice"}
-                                    </button>
+                                    {order.invoiceNumber && (
+                                        <button
+                                            onClick={() => handleDownload(order)}
+                                            type="button"
+                                            disabled={downloadingId === order._id}
+                                            className="btn-primary text-[14px] px-4 py-2"
+                                        >
+                                            <HiOutlineDownload className="w-4 h-4" aria-hidden="true" />
+                                            {downloadingId === order._id ? "Preparing PDF..." : "Download invoice"}
+                                        </button>
+                                    )}
                                     {canAct && !order.returnRejected && (
                                         <button
                                             onClick={() => openModal("return", order)}
@@ -373,7 +395,7 @@ export default function Orders() {
                                         </button>
                                     )}
                                     {order.status === "return-approved" && (
-                                        <p className="text-[14px] text-slate-600 dark:text-slate-300 font-semibold">Return approved. Please send the items back; your refund starts once they reach us.</p>
+                                        <p className="text-[14px] text-slate-600 dark:text-slate-300 font-semibold">Return approved. Our courier partner will arrange a doorstep pickup; your refund starts once the items reach us and are checked.</p>
                                     )}
                                     {!canAct && ["return-requested", "exchange-requested"].includes(order.status) && (
                                         <p className="text-[14px] text-slate-600 dark:text-slate-300 font-semibold">Your request is being processed</p>
@@ -435,9 +457,9 @@ export default function Orders() {
                             onClick={(e) => e.stopPropagation()}
                         >
                             <div className="flex items-center justify-between mb-5">
-                                <h3 id="return-modal-title" className="text-[20px] font-medium text-slate-900 dark:text-white">
+                                <h2 id="return-modal-title" className="text-[20px] font-medium text-slate-900 dark:text-white">
                                     Request Return
-                                </h3>
+                                </h2>
                                 <button type="button" onClick={closeReturnModal} aria-label="Close return dialog" className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer">
                                     <HiOutlineX className="w-5 h-5 text-slate-500 dark:text-slate-300" aria-hidden="true" />
                                 </button>

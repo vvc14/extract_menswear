@@ -1,10 +1,24 @@
+import { isLowBandwidth } from "../utils/network";
+
 let inflightLoad = null;
+let preconnected = false;
 
-const loadRazorpayScript = () => {
-    if (window.Razorpay) return Promise.resolve(true);
-    if (inflightLoad) return inflightLoad;
+// Lightweight DNS + TLS warmup for Razorpay on /cart (zero JS bytes downloaded until needed)
+export const preconnectRazorpay = () => {
+    if (preconnected || typeof document === "undefined") return;
+    preconnected = true;
+    for (const href of ["https://checkout.razorpay.com", "https://api.razorpay.com"]) {
+        if (document.head.querySelector(`link[rel="preconnect"][href="${href}"]`)) continue;
+        const link = document.createElement("link");
+        link.rel = "preconnect";
+        link.href = href;
+        link.crossOrigin = "";
+        document.head.appendChild(link);
+    }
+};
 
-    inflightLoad = new Promise((resolve) => {
+const loadRazorpayAttempt = (timeoutMs) =>
+    new Promise((resolve) => {
         // Remove any stale script tag that previously failed so retries re-fetch cleanly
         document.getElementById("razorpay-sdk")?.remove();
 
@@ -19,15 +33,30 @@ const loadRazorpayScript = () => {
             settled = true;
             clearTimeout(timeoutId);
             if (!ok) script.remove();
-            inflightLoad = null;
             resolve(ok);
         };
 
-        const timeoutId = setTimeout(() => finish(false), 15000);
+        const timeoutId = setTimeout(() => finish(false), timeoutMs);
         script.onload = () => finish(Boolean(window.Razorpay));
         script.onerror = () => finish(false);
         document.body.appendChild(script);
     });
+
+const loadRazorpayScript = () => {
+    if (window.Razorpay) return Promise.resolve(true);
+    if (inflightLoad) return inflightLoad;
+
+    const timeoutMs = isLowBandwidth() ? 40000 : 30000;
+    inflightLoad = loadRazorpayAttempt(timeoutMs)
+        .then(async (ok) => {
+            if (ok || navigator.onLine === false) return ok;
+            // One automatic retry for transient cellular drops while fetching Razorpay Checkout
+            await new Promise((r) => setTimeout(r, 1000));
+            return loadRazorpayAttempt(timeoutMs);
+        })
+        .finally(() => {
+            inflightLoad = null;
+        });
 
     return inflightLoad;
 };

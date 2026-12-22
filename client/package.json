@@ -38,5 +38,10 @@
     "knip": "^6.24.0",
     "puppeteer-core": "^24.43.1",
     "vite": "^7.3.1"
+  },
+  "knip": {
+    "entry": [
+      "public/sw.js"
+    ]
   }
 }

@@ -9,22 +9,12 @@ import ImageWall from "../components/ImageWall";
 import AvaraButton from "../components/AvaraButton";
 import useShopStock, { deliveryLine } from "../hooks/useShopStock";
 import { PRICE_BANDS, inBand, inr } from "../utils/priceBands";
+import { FABRIC_NOTES } from "../utils/fabrics";
 import usePageTitle from "../hooks/usePageTitle";
 import useDialog from "../hooks/useDialog";
-import { srcSetFor } from "../utils/imageSrcSet";
+import { optimizeImageUrl, srcSetFor } from "../utils/imageSrcSet";
 import { lockBodyScroll } from "../utils/scrollLock";
-
-// What each cloth is like. Only fabrics that are actually in stock get shown (see fabric list below).
-const FABRIC_NOTES = {
-    cotton: "Soft, breathable, easy to wash. The everyday pick for Hyderabad heat.",
-    polyester: "Holds its shape and crease, dries fast, barely wrinkles.",
-    denim: "Heavy twill cotton that takes a beating and looks better for it.",
-    wool: "Warm with a clean drape. For formal days and cool evenings.",
-    linen: "Loose weave that breathes. Made for summer.",
-    oxford: "Basket weave with body. Holds a crisp collar all day.",
-    twill: "Diagonal weave that drapes well and shrugs off creases.",
-    satin: "Smooth with a soft sheen. For weddings and late evenings.",
-};
+import { isLowBandwidth } from "../utils/network";
 
 // The shop only uses these for shirts, so they never point to the trouser rack.
 const SHIRT_ONLY_FABRICS = new Set(["oxford", "twill"]);
@@ -44,25 +34,42 @@ function uniqueByName(list) {
     return list.filter((p) => (seen.has(p.name) ? false : (seen.add(p.name), true)));
 }
 
+/** Strictly alternate shirt -> trouser -> shirt -> trouser for the hero Image Wall. */
+function interleaveRacks(shirts, trousers) {
+    const interleaved = [];
+    if (shirts.length && trousers.length) {
+        const pairs = Math.max(shirts.length, trousers.length);
+        for (let i = 0; i < pairs; i++) {
+            interleaved.push(shirts[i % shirts.length]);
+            interleaved.push(trousers[i % trousers.length]);
+        }
+    } else {
+        interleaved.push(...shirts, ...trousers);
+    }
+    return interleaved;
+}
+
 /* ─────────── Shop window: interactive infinite Image Wall of the newest pieces ─────────── */
 function HeroArrivals({ status, items }) {
     const navigate = useNavigate();
     const [activeIdx, setActiveIdx] = useState(0);
     const [halted, setHalted] = useState(true);
+    const lowBw = isLowBandwidth();
+
+    const displayItems = useMemo(() => (lowBw ? items.slice(0, 6) : items), [items, lowBw]);
 
     const wallItems = useMemo(
         () =>
-            items.map((p) => {
+            displayItems.map((p) => {
                 const img = imageOf(p);
                 return {
                     id: p._id,
                     title: p.name,
-                    subtitle: inr(p.price),
                     image: img,
                     srcSet: srcSetFor(img),
                 };
             }),
-        [items],
+        [displayItems],
     );
 
     const handleItemClick = useCallback(
@@ -92,7 +99,7 @@ function HeroArrivals({ status, items }) {
         );
     }
 
-    const focused = items[activeIdx] || items[0];
+    const focused = displayItems[activeIdx] || displayItems[0];
 
     return (
         <div id="new-arrivals" className="scroll-mt-32">
@@ -105,7 +112,7 @@ function HeroArrivals({ status, items }) {
             </div>
             <ImageWall
                 items={wallItems}
-                columns={4}
+                columns={lowBw ? 2 : 4}
                 gap={18}
                 stagger={64}
                 cardWidth={280}
@@ -140,9 +147,9 @@ function HeroArrivals({ status, items }) {
                         <Link
                             to={`/product/${focused._id}`}
                             tabIndex={halted ? undefined : -1}
-                            className="shrink-0 py-2 text-[14px] font-medium text-white tabular-nums hover:underline underline-offset-4"
+                            className="shrink-0 py-2 text-[14px] font-medium text-white hover:underline underline-offset-4"
                         >
-                            {inr(focused.price)} →
+                            View →
                         </Link>
                     </>
                 )}
@@ -152,7 +159,10 @@ function HeroArrivals({ status, items }) {
 }
 
 export default function Home() {
-    usePageTitle(null);
+    usePageTitle(null, {
+        canonical: "/",
+        description: "Shop tailored men's shirts and trousers directly from EXTRACT Premium Wear in Hyderabad. Cotton, linen, oxford and twill styles delivered across India.",
+    });
     const navigate = useNavigate();
     const stock = useShopStock();
     const [newArrivals, setNewArrivals] = useState([]);
@@ -204,18 +214,7 @@ export default function Home() {
                 shirts = uniqueByName(Array.isArray(sData) ? sData : []);
             }
 
-            // Strictly alternate shirt -> trouser -> shirt -> trouser for the entire cycle
-            const interleaved = [];
-            if (shirts.length && trousers.length) {
-                const pairs = Math.max(shirts.length, trousers.length);
-                for (let i = 0; i < pairs; i++) {
-                    interleaved.push(shirts[i % shirts.length]);
-                    interleaved.push(trousers[i % trousers.length]);
-                }
-            } else {
-                interleaved.push(...shirts, ...trousers);
-            }
-            setNewArrivals(interleaved);
+            setNewArrivals(interleaveRacks(shirts, trousers));
             setArrivalsState("ready");
         } catch {
             setNewArrivals([]);
@@ -224,6 +223,17 @@ export default function Home() {
     }, []);
 
     useEffect(() => { fetchNewArrivals(); }, [fetchNewArrivals]);
+
+    // Offline / flaky-network fallback: populate the hero wall from the cached catalog snapshot
+    const heroItems = useMemo(() => {
+        if (newArrivals.length >= 3) return newArrivals;
+        if (arrivalsState === "loading" || live.length < 3) return newArrivals;
+        return interleaveRacks(
+            live.filter((p) => rackOf(p) === "shirts").slice(0, 8),
+            live.filter((p) => rackOf(p) === "trousers").slice(0, 8),
+        );
+    }, [newArrivals, arrivalsState, live]);
+    const effectiveArrivalsState = heroItems.length >= 3 ? "ready" : arrivalsState;
 
     // Fabrics currently in stock, derived directly from the cached catalogue (avoids 2 extra facet requests).
     const fabrics = useMemo(() => {
@@ -299,18 +309,29 @@ export default function Home() {
                     </div>
 
                     <div className="lg:col-span-7 lg:pl-6">
-                        {arrivalsState === "error" || (arrivalsState === "ready" && newArrivals.length < 3) ? (
+                        {effectiveArrivalsState === "error" || (effectiveArrivalsState === "ready" && heroItems.length < 3) ? (
                             <div className="relative mx-2 sm:mx-10 lg:mx-0 border border-line bg-white p-2 sm:p-3">
                                 <img src="/images/site/home-hero.jpg" alt="Folded shirts and trousers laid out with a tie" width="1920" height="1280" fetchPriority="high" className="w-full aspect-[4/3] object-cover" />
                             </div>
                         ) : (
-                            <HeroArrivals status={arrivalsState} items={newArrivals} />
+                            <HeroArrivals status={effectiveArrivalsState} items={heroItems} />
                         )}
                     </div>
                 </div>
             </section>
 
             {/* ═══════════ PRICE TAGS: shop by what you want to spend (counts are live) ═══════════ */}
+            {stock.status === "error" && live.length === 0 && (
+                <section aria-label="Live catalogue status" className="bg-slate-50 dark:bg-[var(--page-alt)] border-b border-line">
+                    <div className="page-wrap py-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <p className="text-[16px] font-semibold text-slate-900 dark:text-white">Couldn't load today's live rack counts</p>
+                            <p className="mt-1 text-[14px] text-slate-600 dark:text-slate-400">Check your internet connection and tap try again, or browse our shirts and trousers directly.</p>
+                        </div>
+                        <button type="button" onClick={stock.retry} className="btn-primary shrink-0">Try again</button>
+                    </div>
+                </section>
+            )}
             {bands.length > 0 && (
                 <section aria-labelledby="budget-heading" className="relative bg-slate-50 dark:bg-[var(--page-alt)] border-b border-line overflow-hidden">
                     {/* Subtle warm ambient glow so the frosted glass price tag catches light cleanly */}
@@ -394,7 +415,7 @@ export default function Home() {
                                     <img src={rack.image} alt="" width="800" height="1200" loading="lazy" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
                                 </div>
                                 <div className="absolute left-0 bottom-0 board border-t border-r border-line px-5 py-4 sm:px-7 sm:py-5">
-                                    <p className="display sign-type text-[40px] sm:text-[56px]">{rack.name}</p>
+                                    <h3 className="display sign-type text-[40px] sm:text-[56px]">{rack.name}</h3>
                                     <p className="mt-2 text-[14px] sm:text-[15px] font-semibold text-white">{rack.line}</p>
                                 </div>
                             </Link>
@@ -417,7 +438,7 @@ export default function Home() {
                         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
                             <Link to={`/product/${lead._id}`} className="group lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 bg-white text-ink border border-line transition-all">
                                 <div className="relative overflow-hidden border-b sm:border-b-0 sm:border-r border-line bg-slate-100">
-                                    <img src={imageOf(lead)} srcSet={srcSetFor(imageOf(lead))} sizes="(min-width: 640px) 40vw, 100vw" alt="" width="600" height="800" loading="lazy" className="w-full h-full aspect-[3/4] sm:aspect-auto object-cover object-top group-hover:scale-[1.03] transition-transform duration-500" />
+                                    <img src={optimizeImageUrl(imageOf(lead), 720)} srcSet={srcSetFor(imageOf(lead))} sizes="(min-width: 640px) 40vw, 100vw" alt={lead.name} width="600" height="800" loading="lazy" decoding="async" className="w-full h-full aspect-[3/4] sm:aspect-auto object-cover object-top group-hover:scale-[1.03] transition-transform duration-500" />
                                 </div>
                                 <div className="p-6 sm:p-8 flex flex-col @container">
                                     <p className="display text-[min(72px,33cqi)] sm:text-[min(96px,33cqi)] text-hot leading-[0.85]">{lead.discount}%</p>
@@ -436,7 +457,7 @@ export default function Home() {
                                     {restCuts.map((p) => (
                                         <li key={p._id}>
                                             <Link to={`/product/${p._id}`} className="group flex items-center gap-3 sm:gap-4 bg-white text-ink border border-line p-3 sm:pr-4 transition-colors">
-                                                <img src={imageOf(p)} srcSet={srcSetFor(imageOf(p))} sizes="72px" alt="" width="120" height="160" loading="lazy" className="w-16 h-[86px] sm:w-[72px] sm:h-[96px] object-cover object-top border border-line shrink-0" />
+                                                <img src={optimizeImageUrl(imageOf(p), 240)} srcSet={srcSetFor(imageOf(p))} sizes="72px" alt="" width="120" height="160" loading="lazy" decoding="async" className="w-16 h-[86px] sm:w-[72px] sm:h-[96px] object-cover object-top border border-line shrink-0" />
                                                 <div className="min-w-0 flex-1">
                                                     <p className="text-[14px] sm:text-[15px] font-bold leading-snug line-clamp-2">{p.name}</p>
                                                     <div className="mt-2 flex flex-wrap items-center gap-2">

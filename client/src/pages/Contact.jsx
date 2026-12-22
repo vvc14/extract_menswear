@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { HiOutlineMail, HiOutlineClock, HiOutlinePhone, HiOutlineCheck } from "react-icons/hi";
-import API from "../services/api";
+import API, { apiErrorMessage } from "../services/api";
 import { Eagle } from "../components/brand/Logo";
-import usePageTitle from "../hooks/usePageTitle";
+import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
+
+const CONTACT_LD = breadcrumbLd([{ name: "Home", path: "/" }, { name: "Contact", path: "/contact" }]);
 
 const PHONES = ["6303087021", "7842244095"];
 
@@ -11,7 +13,11 @@ const inputCls =
     "w-full px-4 py-3.5 border border-line  text-[16px] text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 bg-white dark:bg-slate-900 outline-none focus:border-primary dark:focus:border-sign   transition-shadow";
 
 export default function Contact() {
-    usePageTitle("Contact");
+    usePageTitle("Contact", {
+        canonical: "/contact",
+        description: "Contact EXTRACT Premium Wear in Hyderabad for order help, returns, sizing questions, or wholesale menswear enquiries.",
+        jsonLd: CONTACT_LD,
+    });
     const [formData, setFormData] = useState({ name: "", email: "", message: "" });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
@@ -47,7 +53,7 @@ export default function Contact() {
             setSuccess(true);
             setFormData({ name: "", email: "", message: "" });
         } catch (err) {
-            setError(err.response?.data?.message || "Your message did not send. Please try again.");
+            setError(apiErrorMessage(err, "Your message did not send. Please try again."));
         } finally {
             setLoading(false);
         }

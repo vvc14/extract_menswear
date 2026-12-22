@@ -1,5 +1,5 @@
-@import "@fontsource-variable/archivo/wdth.css";
-@import "@fontsource-variable/newsreader/opsz.css";
+@import "@fontsource-variable/archivo/wght.css";
+@import "@fontsource-variable/newsreader/wght.css";
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));

@@ -2,7 +2,6 @@ import mongoose from "mongoose";
 import Order from "../models/Order.js";
 import { handleError } from "../utils/httpError.js";
 import { generateInvoicePDFBuffer } from "../utils/pdfGenerator.js";
-import { releaseLine } from "../utils/inventory.js";
 import {
     RETURN_WINDOW_DAYS,
     releaseOrderStock,
@@ -26,8 +25,9 @@ const ADMIN_TRANSITIONS = {
     shipped: ["delivered", "returned"],
     // Returns: approve the request, mark the parcel received (restock), then refund separately
     "return-requested": ["return-approved", "delivered"],
-    "return-approved": ["returned"],
-    "exchange-requested": ["exchanged", "delivered"],
+    "return-approved": ["returned", "delivered"],
+    // Exchanges are discontinued; legacy pending requests can still be rejected back to delivered
+    "exchange-requested": ["delivered"],
 };
 
 const cleanText = (value, max = 500) => (typeof value === "string" ? value.trim().slice(0, max) : "");
@@ -260,6 +260,7 @@ export const updateOrderStatus = async (req, res) => {
         }
         if (status === "delivered" && from === "shipped") set.deliveredAt = now;
         if (status === "delivered" && from === "return-requested") { set.returnRejected = true; emailKey = "return-rejected"; }
+        if (status === "delivered" && from === "return-approved") { set.returnRejected = true; emailKey = "return-closed"; }
         if (status === "delivered" && from === "exchange-requested") { set.exchangeRejected = true; emailKey = "exchange-rejected"; }
         if (status === "cancelled") { set.cancelledAt = now; set.cancelReason = note || "Cancelled by store"; }
         if (status === "returned" && from === "return-approved") emailKey = "return-received";
@@ -281,16 +282,6 @@ export const updateOrderStatus = async (req, res) => {
             await releaseOrderStock(order._id);
             // A customer return is refunded later, by hand, once the parcel has been checked
             if (from === "shipped") refund = await issueRefund(order._id, `Returned to origin${note ? `: ${note}` : ""}`, actor);
-        } else if (status === "exchanged") {
-            // Returned units go back to stock; the reserved replacement units stay deducted
-            for (const ex of order.exchangeItems || []) {
-                try {
-                    await releaseLine(ex.productId, ex.fromSize, ex.quantity);
-                } catch (relErr) {
-                    console.error(`Exchange restock failed for product ${ex.productId}:`, relErr.message);
-                }
-            }
-            await Order.updateOne({ _id: order._id }, { $set: { "exchangeItems.$[].reserved": false } });
         } else if (status === "delivered" && from === "exchange-requested") {
             await releaseExchangeReservations(order);
         }

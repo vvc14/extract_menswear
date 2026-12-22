@@ -2,7 +2,9 @@ import { Link } from "react-router-dom";
 import PageHero from "../components/PageHero";
 import HangTag from "../components/brand/HangTag";
 import Receipt, { ReceiptRule } from "../components/brand/Receipt";
-import usePageTitle from "../hooks/usePageTitle";
+import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
+
+const RETURNS_LD = breadcrumbLd([{ name: "Home", path: "/" }, { name: "Returns", path: "/returns" }]);
 
 // Steps follow what the Orders page actually offers once an order is marked delivered.
 const SLIPS = [
@@ -27,7 +29,11 @@ const RULES = [
 ];
 
 export default function ReturnsExchange() {
-    usePageTitle("Returns");
+    usePageTitle("Returns & Refunds", {
+        canonical: "/returns",
+        description: "7-day return policy with doorstep pickup and 5–7 working day refunds to your original payment method at EXTRACT Premium Wear.",
+        jsonLd: RETURNS_LD,
+    });
     return (
         <main id="main-content">
             <PageHero

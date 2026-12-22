@@ -5,7 +5,6 @@ import LoadingBar from "./components/LoadingBar";
 import RouteLoader from "./components/brand/RouteLoader";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { Provider, useSelector } from "react-redux";
-import { GoogleOAuthProvider } from "@react-oauth/google";
 import store from "./redux/store";
 import { ADMIN_PATH } from "./config/adminPath";
 import useCartSync from "./hooks/useCartSync";
@@ -118,25 +117,21 @@ function AppRoutes() {
   );
 }
 
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
-
 export default function App() {
   return (
-    <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
-      <Provider store={store}>
-        <ThemeProvider>
-          <ConfirmProvider>
-            <MotionConfig reducedMotion="user">
-              <BrowserRouter>
-                <ErrorBoundary>
-                  <AppRoutes />
-                </ErrorBoundary>
-                <ModalAlert />
-              </BrowserRouter>
-            </MotionConfig>
-          </ConfirmProvider>
-        </ThemeProvider>
-      </Provider>
-    </GoogleOAuthProvider>
+    <Provider store={store}>
+      <ThemeProvider>
+        <ConfirmProvider>
+          <MotionConfig reducedMotion="user">
+            <BrowserRouter>
+              <ErrorBoundary>
+                <AppRoutes />
+              </ErrorBoundary>
+              <ModalAlert />
+            </BrowserRouter>
+          </MotionConfig>
+        </ConfirmProvider>
+      </ThemeProvider>
+    </Provider>
   );
 }

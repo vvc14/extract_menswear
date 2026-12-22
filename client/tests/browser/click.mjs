@@ -60,10 +60,10 @@ try {
         await wait(800);
     }
 
-    const firstCard = (await p.$("article button::-p-text(Choose size)")) ?? (await p.$("article button::-p-text(Add to bag)"));
+    const firstCard = await p.$('article a[href^="/product/"]');
     await firstCard.click();
     await wait(1500);
-    ok("Card buy button opens the product page", p.url().includes("/product/"), p.url().replace(base, ""));
+    ok("Product card opens the product page", p.url().includes("/product/"), p.url().replace(base, ""));
 
     // ── Product page: add to bag ──
     const sizes = await p.$$("main button[aria-pressed]:not([aria-label])");

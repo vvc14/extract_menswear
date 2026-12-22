@@ -1,57 +1,77 @@
 import { Component } from "react";
 
-export default class ErrorBoundary extends Component {
-  constructor(props) {
-    super(props);
-    this.state = { hasError: false };
-  }
-
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-
-  componentDidCatch(error, info) {
-    console.error("UI ErrorBoundary caught an error:", error, info?.componentStack || "");
-  }
-
-  componentDidUpdate(prevProps) {
-    if (this.state.hasError && this.props.resetKey !== prevProps.resetKey) {
-      this.setState({ hasError: false });
-    }
-  }
-
-  render() {
-    if (!this.state.hasError) return this.props.children;
+const isNetworkOrChunkError = (error) => {
+    const msg = String(error?.message || error || "");
     return (
-      <main className="min-h-[65dvh] bg-[var(--page)] text-[#1c1a17] dark:text-[#ece8e1] flex items-center justify-center px-6 py-20">
-        <div className="max-w-md w-full text-center border border-line bg-[var(--surface)] p-8 sm:p-10">
-          <p className="text-[11px] uppercase tracking-[0.22em] text-slate-600 dark:text-slate-400 font-semibold">
-            Something went wrong
-          </p>
-          <h1 className="display text-[28px] sm:text-[34px] mt-3">
-            We hit an unexpected snag.
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-3 leading-relaxed">
-            Your bag and account are safe. Reload the page to pick up where you left off.
-          </p>
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="btn-primary !px-6"
-            >
-              Reload page
-            </button>
-            <button
-              type="button"
-              onClick={() => window.location.assign("/")}
-              className="btn-outline !px-6"
-            >
-              Go to home
-            </button>
-          </div>
-        </div>
-      </main>
+        (typeof navigator !== "undefined" && navigator.onLine === false) ||
+        /ChunkLoadError|Loading chunk|Failed to fetch dynamically imported module|Importing a module script failed/i.test(msg)
     );
-  }
+};
+
+export default class ErrorBoundary extends Component {
+    constructor(props) {
+        super(props);
+        this.state = { hasError: false, isOfflineError: false };
+    }
+
+    static getDerivedStateFromError(error) {
+        return { hasError: true, isOfflineError: isNetworkOrChunkError(error) };
+    }
+
+    componentDidUpdate(prevProps) {
+        if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+            this.setState({ hasError: false, isOfflineError: false });
+        }
+    }
+
+    componentDidCatch(error, info) {
+        console.error("Unhandled render error:", error, info?.componentStack);
+    }
+
+    render() {
+        if (this.state.hasError) {
+            const offline = this.state.isOfflineError || (typeof navigator !== "undefined" && navigator.onLine === false);
+            return (
+                <main id="main-content" className="min-h-[70dvh] flex items-center justify-center px-4 py-16">
+                    <div className="max-w-md w-full border border-line bg-white dark:bg-slate-900 p-8 text-center">
+                        <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
+                            {offline ? "Connection interrupted" : "Something went wrong"}
+                        </p>
+                        <h1 className="display mt-2 text-[32px] sm:text-[38px] text-slate-900 dark:text-white">
+                            {offline ? "This page needs a connection" : "We hit an unexpected snag"}
+                        </h1>
+                        <p className="mt-3 text-[15px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                            {offline
+                                ? "Check your internet connection and try again. Your bag and saved session are still safe."
+                                : "Try reloading this view. If the issue keeps happening, return to the home page."}
+                        </p>
+                        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                            <button
+                                type="button"
+                                onClick={() => this.setState({ hasError: false, isOfflineError: false })}
+                                className="btn-primary"
+                            >
+                                Try again
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => window.location.reload()}
+                                className="btn-outline"
+                            >
+                                Reload page
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => window.location.assign("/")}
+                                className="inline-flex items-center min-h-[44px] px-4 text-[14px] font-semibold text-slate-600 dark:text-slate-300 underline underline-offset-4"
+                            >
+                                Go home
+                            </button>
+                        </div>
+                    </div>
+                </main>
+            );
+        }
+        return this.props.children;
+    }
 }

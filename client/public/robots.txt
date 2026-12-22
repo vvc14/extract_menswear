@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /cart
+Disallow: /orders
+Disallow: /profile
+Disallow: /wishlist
+Disallow: /login
+Disallow: /register
+Disallow: /payment-success
+Disallow: /admin
+
+Sitemap: https://www.extractmenswear.com/sitemap.xml

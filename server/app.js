@@ -18,6 +18,7 @@ import couponRoutes from "./routes/couponRoutes.js";
 import { razorpayWebhook } from "./controllers/paymentController.js";
 import { getPublicSettings } from "./controllers/adminController.js";
 import { createApiGuard } from "./middleware/apiGuard.js";
+import Product from "./models/Product.js";
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -54,8 +55,53 @@ app.use(cors({
     credentials: true,
 }));
 
-// Keep search engines from indexing the API host
+// Keep search engines from indexing the API host (while allowing dynamic sitemap fetches)
 app.get("/robots.txt", (_, res) => res.type("text/plain").send("User-agent: *\nDisallow: /\n"));
+
+// Dynamic XML sitemap with static storefront pages + live product detail URLs (cached 5 min)
+const SITEMAP_STATIC = [
+    { path: "/", changefreq: "daily", priority: "1.0" },
+    { path: "/shirts", changefreq: "daily", priority: "0.9" },
+    { path: "/trousers", changefreq: "daily", priority: "0.9" },
+    { path: "/about", changefreq: "monthly", priority: "0.7" },
+    { path: "/size-guide", changefreq: "monthly", priority: "0.7" },
+    { path: "/shipping", changefreq: "monthly", priority: "0.6" },
+    { path: "/returns", changefreq: "monthly", priority: "0.6" },
+    { path: "/faq", changefreq: "monthly", priority: "0.6" },
+    { path: "/contact", changefreq: "monthly", priority: "0.6" },
+    { path: "/terms", changefreq: "yearly", priority: "0.3" },
+    { path: "/privacy", changefreq: "yearly", priority: "0.3" },
+];
+const escapeXml = (s) => String(s).replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[c]));
+let sitemapCache = { xml: "", expiresAt: 0 };
+
+app.get("/sitemap.xml", async (req, res) => {
+    const now = Date.now();
+    if (sitemapCache.xml && now < sitemapCache.expiresAt) {
+        return res.type("application/xml").set("Cache-Control", "public, max-age=300").send(sitemapCache.xml);
+    }
+    const baseUrl = (process.env.CLIENT_URL || "https://www.extractmenswear.com").trim().replace(/\/+$/, "");
+    let products = [];
+    if (mongoose.connection.readyState === 1 && startupGate.ready) {
+        try {
+            products = await Product.find({}, "_id createdAt").sort({ createdAt: -1 }).limit(1000).lean();
+        } catch {
+            products = [];
+        }
+    }
+    const urls = [
+        ...SITEMAP_STATIC.map((u) => `  <url>\n    <loc>${escapeXml(baseUrl + u.path)}</loc>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`),
+        ...products.map((p) => {
+            const lastmod = p.createdAt ? `\n    <lastmod>${new Date(p.createdAt).toISOString().slice(0, 10)}</lastmod>` : "";
+            return `  <url>\n    <loc>${escapeXml(`${baseUrl}/product/${p._id}`)}</loc>${lastmod}\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>`;
+        }),
+    ];
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
+    if (products.length > 0) {
+        sitemapCache = { xml, expiresAt: now + 5 * 60 * 1000 };
+    }
+    return res.type("application/xml").set("Cache-Control", "public, max-age=300").send(xml);
+});
 
 // ─── Startup gate ───
 // server.js starts listening before MongoDB is connected (so the host and the dev proxy never

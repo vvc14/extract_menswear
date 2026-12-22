@@ -3,7 +3,7 @@ import { useSelector, useDispatch } from "react-redux";
 import { removeFromCart, updateQuantity, clearCart, updateCartStocks, MAX_QTY_PER_LINE } from "../redux/cartSlice";
 import { showAlert } from "../redux/alertSlice";
 import { useNavigate, Link, useLocation } from "react-router-dom";
-import { initiateRazorpayPayment, preloadRazorpay } from "../services/razorpay";
+import { initiateRazorpayPayment, preloadRazorpay, preconnectRazorpay } from "../services/razorpay";
 import API, { apiErrorMessage } from "../services/api";
 import { stockForSize } from "../utils/stock";
 import { 
@@ -18,10 +18,13 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useConfirm } from "../context/ConfirmContext";
 import { suppressBackToTop } from "../components/BackToTop";
 import usePageTitle from "../hooks/usePageTitle";
-import { srcSetFor } from "../utils/imageSrcSet";
+import { optimizeImageUrl, srcSetFor } from "../utils/imageSrcSet";
+import { isLowBandwidth, isOffline, useNetworkStatus } from "../utils/network";
 
 export default function Cart() {
-    usePageTitle("Your bag");
+    usePageTitle("Your bag", { noindex: true });
+    const { online } = useNetworkStatus();
+    const offline = !online;
     const items = useSelector((s) => s.cart.items);
     const user = useSelector((s) => s.auth.user);
     const dispatch = useDispatch();
@@ -45,9 +48,11 @@ export default function Cart() {
     const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
     const shipping = items.reduce((sum, i) => sum + (Number(i.shippingCost) || 0) * i.quantity, 0);
 
-    // Preload Razorpay checkout script only when the shopper actually has items in their bag
+    // Warm up Razorpay DNS/TLS on every connection; preload full checkout JS only on fast networks
     useEffect(() => {
-        if (items.length > 0) preloadRazorpay();
+        if (items.length === 0 || isOffline()) return;
+        preconnectRazorpay();
+        if (!isLowBandwidth()) preloadRazorpay();
     }, [items.length]);
 
     const lineKeys = useMemo(
@@ -57,7 +62,7 @@ export default function Cart() {
 
     // Refresh price and per-size stock whenever the bag's set of product lines changes (including post-login hydration)
     useEffect(() => {
-        if (!lineKeys) return;
+        if (!lineKeys || isOffline()) return;
         const controller = new AbortController();
         const lines = lineKeys.split("|").map((k) => {
             const sep = k.indexOf("::");
@@ -104,13 +109,15 @@ export default function Cart() {
         return stock === 0 || item.quantity > stock;
     });
 
-    const [placingOrder, setPlacingOrder] = useState(false);
+    // "" | "creating" | "loading-gateway" | "verifying"
+    const [checkoutStage, setCheckoutStage] = useState("");
+    const placingOrder = Boolean(checkoutStage);
     const [checkoutError, setCheckoutError] = useState("");
 
     // Reset busy state if the user hits browser Back from a mobile redirect-mode bank page (bfcache restore)
     useEffect(() => {
         const onPageShow = (e) => {
-            if (e.persisted) setPlacingOrder(false);
+            if (e.persisted) setCheckoutStage("");
         };
         window.addEventListener("pageshow", onPageShow);
         return () => window.removeEventListener("pageshow", onPageShow);
@@ -118,6 +125,8 @@ export default function Cart() {
 
     const [addresses, setAddresses] = useState([]);
     const [selectedIdx, setSelectedIdx] = useState(null);
+    const [profileError, setProfileError] = useState("");
+    const [profileRetryTick, setProfileRetryTick] = useState(0);
     
     // Inline Add Address Form state
     const [showForm, setShowForm] = useState(false);
@@ -182,10 +191,12 @@ export default function Cart() {
             setSelectedIdx(null);
             setShowForm(false);
             setEditAddressIdx(null);
+            setProfileError("");
             return;
         }
         const controller = new AbortController();
         const fetchProfile = async () => {
+            setProfileError("");
             try {
                 const { data } = await API.get("/auth/profile", { signal: controller.signal });
                 if (controller.signal.aborted) return;
@@ -195,18 +206,27 @@ export default function Cart() {
                 if (userAddresses.length > 0) {
                     const defaultIdx = userAddresses.findIndex(a => a.isDefault);
                     setSelectedIdx(defaultIdx !== -1 ? defaultIdx : 0);
+                    setShowForm(false);
                 } else {
                     setShowForm(true);
                 }
             } catch (err) {
                 if (controller.signal.aborted || err?.code === "ERR_CANCELED") return;
                 console.error("Failed to load user profile for shipping addresses:", err);
-                setShowForm(true);
+                setProfileError(apiErrorMessage(err, "Couldn't load your saved addresses. Check your connection and try again."));
             }
         };
         fetchProfile();
         return () => controller.abort();
-    }, [user]);
+    }, [user, profileRetryTick]);
+
+    // Auto-reload saved addresses when connection returns after an offline error
+    useEffect(() => {
+        if (!profileError || !user) return;
+        const onOnline = () => setProfileRetryTick((t) => t + 1);
+        window.addEventListener("online", onOnline);
+        return () => window.removeEventListener("online", onOnline);
+    }, [profileError, user]);
 
     const handleAddAddress = async (e) => {
         e.preventDefault();
@@ -251,7 +271,7 @@ export default function Cart() {
             });
         } catch (err) {
             console.error("Failed to save shipping address:", err);
-            dispatch(showAlert({ title: "Error Saving Address", message: err.response?.data?.message || "Failed to save address. Please try again." }));
+            dispatch(showAlert({ title: "Error Saving Address", message: apiErrorMessage(err, "Failed to save address. Please try again.") }));
         } finally {
             setSavingAddress(false);
         }
@@ -275,7 +295,7 @@ export default function Cart() {
             }
         } catch (err) {
             console.error("Failed to delete address:", err);
-            dispatch(showAlert({ title: "Delete Failed", message: err.response?.data?.message || "Failed to delete address. Please try again." }));
+            dispatch(showAlert({ title: "Delete Failed", message: apiErrorMessage(err, "Failed to delete address. Please try again.") }));
         }
     };
 
@@ -300,7 +320,7 @@ export default function Cart() {
             setCouponSuccess(`Coupon applied! You saved ₹${data.discountAmount.toLocaleString("en-IN")}`);
             setCouponInput("");
         } catch (err) {
-            setCouponError(err.response?.data?.message || "Invalid coupon code");
+            setCouponError(apiErrorMessage(err, "Invalid coupon code"));
             setAppliedCoupon(null);
         } finally {
             setApplyingCoupon(false);
@@ -359,6 +379,10 @@ export default function Cart() {
     const handleCheckout = async () => {
         if (placingOrder) return;
         setCheckoutError("");
+        if (isOffline()) {
+            setCheckoutError("You're offline. Reconnect to complete your payment.");
+            return;
+        }
         if (!user) {
             navigate("/login?redirect=cart");
             return;
@@ -396,15 +420,19 @@ export default function Cart() {
             return;
         }
 
-        setPlacingOrder(true);
+        setCheckoutStage("creating");
         let razorpayOrderId = null;
         try {
             // The server prices everything from the database; we only send what was chosen
-            const { data } = await API.post("/payment/razorpay/order", {
-                shippingAddress: selectedAddress,
-                couponCode: appliedCoupon ? appliedCoupon.code : undefined,
-                items: items.map((i) => ({ productId: i._id, quantity: i.quantity, size: i.size || "" })),
-            });
+            const { data } = await API.post(
+                "/payment/razorpay/order",
+                {
+                    shippingAddress: selectedAddress,
+                    couponCode: appliedCoupon ? appliedCoupon.code : undefined,
+                    items: items.map((i) => ({ productId: i._id, quantity: i.quantity, size: i.size || "" })),
+                },
+                { timeout: 45000 },
+            );
             razorpayOrderId = data.orderId;
 
             // Prices may have changed since the items were added: confirm the real amount first
@@ -419,21 +447,37 @@ export default function Cart() {
                         id: String(line.productId),
                         size: line.size,
                         price: line.price,
+                        shippingCost: line.shippingCost,
                         stock: items.find((i) => i._id === String(line.productId) && (i.size || "") === line.size)?.stock,
                     }))));
-                    setPlacingOrder(false);
+                    setCheckoutStage("");
                     return;
                 }
             }
 
+            setCheckoutStage("loading-gateway");
             await initiateRazorpayPayment({
                 orderId: data.orderId,
                 amount: data.amount,
                 currency: data.currency,
                 prefill: { name: user.name, email: user.email, contact: selectedAddress.phone },
                 onSuccess: async (response) => {
+                    setCheckoutStage("verifying");
                     try {
-                        const verifyRes = await API.post("/payment/razorpay/verify", response);
+                        // /payment/razorpay/verify is idempotent on the server: retry transient cellular/timeout blips
+                        // so shoppers on 2G/3G get instant confirmation after paying instead of waiting for the webhook.
+                        let verifyRes = null;
+                        for (let attempt = 0; attempt < 3; attempt++) {
+                            try {
+                                verifyRes = await API.post("/payment/razorpay/verify", response, { timeout: 45000 });
+                                break;
+                            } catch (err) {
+                                const status = err?.response?.status;
+                                const isRetryable = !status || status >= 500;
+                                if (!isRetryable || attempt === 2) throw err;
+                                await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
+                            }
+                        }
                         dispatch(clearCart());
                         navigate("/payment-success", { state: { orderId: verifyRes.data.orderId, invoiceNumber: verifyRes.data.invoiceNumber } });
                     } catch (err) {
@@ -449,12 +493,12 @@ export default function Cart() {
                         }
                         navigate("/orders");
                     } finally {
-                        setPlacingOrder(false);
+                        setCheckoutStage("");
                     }
                 },
                 onDismiss: () => {
                     API.post("/payment/razorpay/cancel", { razorpayOrderId }).catch(() => {});
-                    setPlacingOrder(false);
+                    setCheckoutStage("");
                 },
                 onFailure: (message) => setCheckoutError(message),
             });
@@ -463,7 +507,7 @@ export default function Cart() {
                 API.post("/payment/razorpay/cancel", { razorpayOrderId }).catch(() => {});
             }
             setCheckoutError(apiErrorMessage(err, "Could not start checkout. Please try again."));
-            setPlacingOrder(false);
+            setCheckoutStage("");
         }
     };
 
@@ -569,7 +613,7 @@ export default function Cart() {
                             {items.map((item) => (
                                 <li key={`${item._id}-${item.size || ""}`} className="flex gap-3 sm:gap-5 p-3 sm:p-6">
                                     <Link to={`/product/${item._id}`} className="shrink-0" tabIndex={-1} aria-hidden="true">
-                                        <img src={item.images?.[0] || item.imageUrl} srcSet={srcSetFor(item.images?.[0] || item.imageUrl)} sizes="110px" alt="" width="110" height="140" loading="lazy" decoding="async" className="w-[78px] h-[102px] sm:w-[110px] sm:h-[140px] object-cover object-center border border-line bg-slate-50" />
+                                        <img src={optimizeImageUrl(item.images?.[0] || item.imageUrl, 240)} srcSet={srcSetFor(item.images?.[0] || item.imageUrl)} sizes="110px" alt="" width="110" height="140" loading="lazy" decoding="async" className="w-[78px] h-[102px] sm:w-[110px] sm:h-[140px] object-cover object-center border border-line bg-slate-50" />
                                     </Link>
 
                                     <div className="flex-1 flex flex-col justify-between min-w-0 py-0.5">
@@ -643,12 +687,25 @@ export default function Cart() {
                                         <HiOutlineHome className="w-6 h-6 text-primary dark:text-sign" aria-hidden="true" />
                                         {editAddressIdx !== null ? "Edit address" : "Deliver to"}
                                     </h2>
-                                    {!showForm && (
+                                    {!showForm && !profileError && (
                                         <button type="button" onClick={() => setShowForm(true)} className="flex items-center gap-1.5 min-h-[44px] px-3 border border-line text-[14px] font-medium text-slate-900 dark:text-white hover:bg-sign hover:text-ink">
                                             <HiOutlinePlus className="w-4 h-4" aria-hidden="true" /> New address
                                         </button>
                                     )}
                                 </div>
+
+                                {profileError && !showForm && (
+                                    <div role="alert" className="mb-4 p-4 border border-line bg-slate-50 dark:bg-slate-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <p className="text-[14px] font-medium text-slate-700 dark:text-slate-300">{profileError}</p>
+                                        <button
+                                            type="button"
+                                            onClick={() => setProfileRetryTick((t) => t + 1)}
+                                            className="btn-primary shrink-0 text-[14px] px-4 py-2"
+                                        >
+                                            Try again
+                                        </button>
+                                    </div>
+                                )}
 
                                 <AnimatePresence mode="wait">
                                     {showForm ? (
@@ -836,11 +893,26 @@ export default function Cart() {
                                 <button
                                     type="button"
                                     onClick={handleCheckout}
-                                    disabled={hasStockIssues || placingOrder}
+                                    disabled={hasStockIssues || placingOrder || offline}
                                     className="btn-buy w-full mt-6 text-[17px] py-4"
                                 >
-                                    {hasStockIssues ? "Fix the bag to pay" : placingOrder ? "Opening payment..." : `Pay ${inr(total)}`}
+                                    {offline
+                                        ? "Reconnect to pay"
+                                        : hasStockIssues
+                                            ? "Fix the bag to pay"
+                                            : checkoutStage === "creating"
+                                                ? "Reserving your pieces..."
+                                                : checkoutStage === "loading-gateway"
+                                                    ? "Opening Razorpay..."
+                                                    : checkoutStage === "verifying"
+                                                        ? "Confirming your order..."
+                                                        : `Pay ${inr(total)}`}
                                 </button>
+                                {checkoutStage === "verifying" && (
+                                    <p role="status" aria-live="polite" className="mt-3 text-[13px] font-semibold text-slate-600 dark:text-slate-300 text-center">
+                                        Confirming your payment — please don&apos;t close this page.
+                                    </p>
+                                )}
                                 {checkoutError && <p role="alert" className="text-hot dark:text-rose-400 text-[14px] font-bold mt-3 text-center">{checkoutError}</p>}
                                 {hasStockIssues && (
                                     <p className="mt-3 text-[14px] font-bold text-hot dark:text-rose-400 text-center">Some pieces are sold out or over the stock left. Remove or adjust them above.</p>

@@ -8,10 +8,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useState, useRef, useEffect } from "react";
 import { useConfirm } from "../context/ConfirmContext";
 import usePageTitle from "../hooks/usePageTitle";
-import { srcSetFor } from "../utils/imageSrcSet";
+import { optimizeImageUrl, srcSetFor } from "../utils/imageSrcSet";
 
 export default function Wishlist() {
-    usePageTitle("Wishlist");
+    usePageTitle("Wishlist", { noindex: true });
     const navigate = useNavigate();
     const confirm = useConfirm();
     const items = useSelector((s) => s.wishlist.items);
@@ -161,13 +161,14 @@ export default function Wishlist() {
                                     <Link to={`/product/${item._id}`} className="flex flex-col flex-1" aria-label={`${item.name}, ₹${Number(item.price || 0).toLocaleString("en-IN")}`}>
                                         <div className="relative overflow-hidden bg-slate-100 dark:bg-slate-800 border-b border-line" style={{ aspectRatio: "3/4" }}>
                                             <img
-                                                src={item.images?.[0] || item.imageUrl}
+                                                src={optimizeImageUrl(item.images?.[0] || item.imageUrl, 640)}
                                                 srcSet={srcSetFor(item.images?.[0] || item.imageUrl)}
                                                 sizes="(min-width: 1024px) 25vw, 50vw"
-                                                alt=""
+                                                alt={item.name}
                                                 width="600"
                                                 height="800"
                                                 loading="lazy"
+                                                decoding="async"
                                                 className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500 ease-out"
                                             />
                                             {discount > 0 && (
@@ -179,9 +180,9 @@ export default function Wishlist() {
                                             <p className="text-[12px] sm:text-[13px] font-bold uppercase mb-1 text-slate-600 dark:text-slate-400 truncate">
                                                 {item.category === "shirt" ? "Shirt" : "Trouser"}{item.fabric ? ` · ${item.fabric}` : ""}
                                             </p>
-                                            <h3 className="text-[14px] sm:text-[16px] font-bold text-slate-900 dark:text-white leading-snug line-clamp-2 mb-2" style={{ letterSpacing: 0 }}>
+                                            <h2 className="text-[14px] sm:text-[16px] font-bold text-slate-900 dark:text-white leading-snug line-clamp-2 mb-2" style={{ letterSpacing: 0 }}>
                                                 {item.name}
-                                            </h3>
+                                            </h2>
                                             <div className="mt-auto flex flex-wrap items-end gap-x-2 gap-y-1">
                                                 <span className="price-tag text-[15px] sm:text-[19px]">₹{Number(item.price || 0).toLocaleString("en-IN")}</span>
                                                 {originalPrice > item.price && (

@@ -1,25 +1,75 @@
 import { useCallback, useEffect, useState } from "react";
 import API from "../services/api";
+import { isOffline } from "../utils/network";
 
-// The whole catalogue (it is small: a single shop's racks), loaded once and shared by every
-// component that needs to talk about real stock: price bands, biggest markdowns, the delivery line.
-// Cached for the session so the ticker, home page and shipping page do not each refetch.
+// Whole shop catalogue shared across Home, Navbar, About, and Shipping.
+// Persisted lightly in localStorage so offline visits and repeat reloads render immediately.
+const STORAGE_KEY = "extractStockSnapshot";
+const STORAGE_MAX_AGE = 24 * 60 * 60 * 1000;
+const TTL = 5 * 60 * 1000;
+
+function readStoredSnapshot() {
+    try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (raw && Array.isArray(raw.products) && raw.products.length > 0 && Date.now() - raw.at < STORAGE_MAX_AGE) {
+            return raw;
+        }
+    } catch { /* ignore private-mode or corrupt storage */ }
+    return null;
+}
+
+function writeStoredSnapshot(products) {
+    try {
+        // Store compact fields only so localStorage stays small (<120 KB)
+        const slim = products.slice(0, 200).map((p) => ({
+            _id: p._id,
+            name: p.name,
+            category: p.category,
+            fabric: p.fabric,
+            style: p.style,
+            color: p.color,
+            price: p.price,
+            originalPrice: p.originalPrice,
+            discount: p.discount,
+            shippingCost: p.shippingCost,
+            stock: p.stock,
+            imageUrl: p.imageUrl,
+            images: p.images?.slice(0, 1) || [],
+            createdAt: p.createdAt,
+        }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ at: Date.now(), products: slim }));
+    } catch { /* ignore quota errors */ }
+}
+
 let cache = null; // { at, products }
 let inflight = null;
-const TTL = 5 * 60 * 1000;
 
 function load(force = false) {
     if (!force && cache && Date.now() - cache.at < TTL) return Promise.resolve(cache.products);
+    if (isOffline()) {
+        const stored = cache || readStoredSnapshot();
+        if (stored) {
+            cache = stored;
+            return Promise.resolve(stored.products);
+        }
+        return Promise.reject(new Error("Offline"));
+    }
     if (!force && inflight) return inflight;
-    // Every page, not just the first 100: the delivery line promises something about *all* stock.
-    // shortcut: whole catalogue in memory, fine to ~2,000 products; past that move these numbers to /products/facets
+
     const bust = force ? `&_t=${Date.now()}` : "";
     const page = (n) => API.get(`/products?limit=100&sort=newest&page=${n}${bust}`).then(({ data }) => data);
     const promise = page(1)
         .then(async (first) => {
-            const rest = await Promise.all(Array.from({ length: Math.max(0, (first.pages || 1) - 1) }, (_, i) => page(i + 2)));
+            const extraCount = Math.max(0, (first.pages || 1) - 1);
+            const settled = extraCount > 0
+                ? await Promise.allSettled(Array.from({ length: extraCount }, (_, i) => page(i + 2)))
+                : [];
+            const rest = settled
+                .filter((r) => r.status === "fulfilled")
+                .map((r) => r.value);
             const products = [first, ...rest].flatMap((d) => d.products || []);
             cache = { at: Date.now(), products };
+            writeStoredSnapshot(products);
             return products;
         })
         .finally(() => {
@@ -31,20 +81,26 @@ function load(force = false) {
 
 /** status: "loading" | "ready" | "error" */
 export default function useShopStock() {
-    const [state, setState] = useState(() =>
-        cache ? { status: "ready", products: cache.products } : { status: "loading", products: [] }
-    );
+    const [state, setState] = useState(() => {
+        const initial = cache || readStoredSnapshot();
+        return initial
+            ? { status: "ready", products: initial.products }
+            : { status: "loading", products: [] };
+    });
 
     const run = useCallback((force, isActive = () => true) => {
-        if (force) setState({ status: "loading", products: [] });
+        // Keep any existing cached products visible during a retry instead of blanking the UI
+        if (force) {
+            setState((prev) => (prev.products.length ? prev : { status: "loading", products: [] }));
+        }
         load(force)
             .then((products) => {
                 if (isActive()) setState({ status: "ready", products });
             })
             .catch(() => {
                 if (!isActive()) return;
-                // Keep showing stale cached stock on a background TTL refresh error
-                if (!force && cache) setState({ status: "ready", products: cache.products });
+                const fallback = cache || readStoredSnapshot();
+                if (fallback) setState({ status: "ready", products: fallback.products });
                 else setState({ status: "error", products: [] });
             });
     }, []);
@@ -52,7 +108,14 @@ export default function useShopStock() {
     useEffect(() => {
         let active = true;
         run(false, () => active);
-        return () => { active = false; };
+        const onOnline = () => {
+            if (active) run(true, () => active);
+        };
+        window.addEventListener("online", onOnline);
+        return () => {
+            active = false;
+            window.removeEventListener("online", onOnline);
+        };
     }, [run]);
 
     return { ...state, retry: () => run(true) };

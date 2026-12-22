@@ -2,7 +2,9 @@ import { Link } from "react-router-dom";
 import PageHero from "../components/PageHero";
 import HangTag from "../components/brand/HangTag";
 import Receipt, { ReceiptHead, ReceiptLine, ReceiptRule } from "../components/brand/Receipt";
-import usePageTitle from "../hooks/usePageTitle";
+import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
+
+const TERMS_LD = breadcrumbLd([{ name: "Home", path: "/" }, { name: "Terms of Use", path: "/terms" }]);
 
 const EFFECTIVE_DATE = "December 2026";
 const GSTIN = "36AN2PL8138D1ZP";
@@ -86,14 +88,18 @@ const SECTIONS = [
         title: "Changes, governing law & contact",
         body: [
             "We may update these Terms of Use from time to time; the effective date at the top of this page will reflect the latest revision. Continued use of the storefront after updates constitutes acceptance of the revised terms.",
-            "These Terms are governed by the laws of India, and any dispute shall be subject to the exclusive jurisdiction of the courts at Hyderabad, Telangana. For support or legal notices, email support@extractmenswear.com or call +91 63030 87021 / +91 78422 44095 (Monday to Saturday, 9 AM to 7 PM IST).",
+            "These Terms are governed by the laws of India, and any dispute shall be subject to the exclusive jurisdiction of the courts at Hyderabad, Telangana. For retail support or legal notices, email support@extractmenswear.com; for wholesale enquiries, call +91 63030 87021 / +91 78422 44095 (Monday to Saturday, 9 AM to 7 PM IST).",
         ],
         link: { to: "/contact", label: "Contact EXTRACT Premium Wear" },
     },
 ];
 
 export default function Terms() {
-    usePageTitle("Terms of Use");
+    usePageTitle("Terms of Use", {
+        canonical: "/terms",
+        description: "Terms of Use for EXTRACT Premium Wear — prepaid Razorpay orders, GST pricing, pan-India shipping, and 7-day return terms.",
+        jsonLd: TERMS_LD,
+    });
 
     return (
         <main id="main-content">
