@@ -7,7 +7,7 @@ import { Eagle } from "../components/brand/Logo";
 import HangTag from "../components/brand/HangTag";
 import ImageWall from "../components/ImageWall";
 import AvaraButton from "../components/AvaraButton";
-import useShopStock, { deliveryLine } from "../hooks/useShopStock";
+import useShopStock from "../hooks/useShopStock";
 import { buildDynamicPriceBands, inBand, inr } from "../utils/priceBands";
 import { FABRIC_NOTES } from "../utils/fabrics";
 import usePageTitle from "../hooks/usePageTitle";
@@ -177,7 +177,6 @@ export default function Home() {
 
     /* Everything below is computed from the live catalogue, never typed in. */
     const live = useMemo(() => uniqueByName(stock.products.filter((p) => p.stock > 0)), [stock.products]);
-    const delivery = useMemo(() => deliveryLine(stock.products), [stock.products]);
 
 
     const bands = useMemo(() => buildDynamicPriceBands(live).map((band) => {
@@ -290,7 +289,6 @@ export default function Home() {
                             className="mt-5 max-w-md text-[16px] sm:text-[18px] leading-relaxed text-white/90"
                         >
                             Picked off our own racks in Hyderabad and sent anywhere in India.
-                            {delivery?.free && <> <strong className="text-sign font-medium">{delivery.text}.</strong></>}
                         </motion.p>
 
                         <motion.div initial="hidden" animate="visible" variants={rise} custom={4} className="mt-7 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-3 sm:gap-4">
