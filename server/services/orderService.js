@@ -6,7 +6,7 @@ import Counter from "../models/Counter.js";
 import StockAlert from "../models/StockAlert.js";
 import Product from "../models/Product.js";
 import razorpayInstance from "../config/razorpay.js";
-import { reserveItems, releaseItems, releaseLine } from "../utils/inventory.js";
+import { reserveItems, releaseItems, releaseLine, availableStock } from "../utils/inventory.js";
 import { sendEmail, isEmailConfigured } from "../utils/emailTransporter.js";
 import { buildOrderConfirmationHtml, buildOrderConfirmationText, buildStatusEmailHtml, buildStatusEmailText } from "../utils/emailTemplates.js";
 import { generateInvoicePDFBuffer } from "../utils/pdfGenerator.js";
@@ -273,9 +273,11 @@ export const notifyCustomer = (order, status, extra = {}) => {
         ], {}],
         delivered: [`Delivery Confirmation: Order ${inv}`, "Order Delivered!", [
             `Hi ${name}, your order (${inv}) has been marked as delivered. We hope you love your new menswear.`,
-            "How did it fit? Share a quick fit rating and review to help other shoppers pick their size.",
-            `If you have any issues, you can request a return within ${RETURN_WINDOW_DAYS} days from your Orders page.`,
-        ], firstItemId ? { ctaUrl: `${siteBase}/product/${firstItemId}#reviews-section`, ctaLabel: "Rate fit & leave a review" } : {}],
+            order.isGuest ? null : "How did it fit? Share a quick fit rating and review to help other shoppers pick their size.",
+            order.isGuest
+                ? `If you have any issues, reply to this email with your invoice number within ${RETURN_WINDOW_DAYS} days to request a return.`
+                : `If you have any issues, you can request a return within ${RETURN_WINDOW_DAYS} days from your Orders page.`,
+        ], firstItemId && !order.isGuest ? { ctaUrl: `${siteBase}/product/${firstItemId}#reviews-section`, ctaLabel: "Rate fit & leave a review" } : {}],
         "return-approved": [`Return Update: Order ${inv}`, "Return Approved", [
             `Hi ${name}, your return request for order ${inv} has been approved.`,
             "Our courier partner will arrange a pickup from your door, usually within 3 to 5 working days. Once the items reach us and are checked, your refund will be started.",
@@ -335,17 +337,31 @@ export const notifyCustomer = (order, status, extra = {}) => {
 };
 
 // Fire-and-forget back-in-stock notifications when admin restocks a product or specific sizes
+const MAX_ALERT_ATTEMPTS = 5; // so an address that always fails is not retried for ever
+
+// Send alerts that are still waiting although their piece is in stock (a failed or interrupted send)
+export const retryRestockAlerts = async () => {
+    if (!isEmailConfigured()) return;
+    const ids = await StockAlert.distinct("productId", { notified: false, attempts: { $not: { $gte: MAX_ALERT_ATTEMPTS } } });
+    for (const product of await Product.find({ _id: { $in: ids }, stock: { $gt: 0 } }).select("name sizes sizeStock stock").lean()) {
+        await notifyRestockAlerts(product, (product.sizes || []).filter((size) => availableStock(product, size) > 0));
+    }
+};
+
 export const notifyRestockAlerts = (product, restockedSizes = []) => {
     if (!product?._id || !isEmailConfigured()) return;
-    (async () => {
+    return (async () => {
         try {
             const sizeFilter = restockedSizes.length > 0 ? ["", ...restockedSizes] : [""];
             const siteBase = (process.env.CLIENT_URL || "https://www.extractmenswear.com").trim().replace(/\/+$/, "");
             const productUrl = `${siteBase}/product/${product._id}`;
             // 100 at a time until nobody is left: each one is marked notified as it is taken
             let waiting;
+            let after = null; // move past failed sends instead of taking them again
             do {
-                waiting = await StockAlert.find({ productId: product._id, notified: false, size: { $in: sizeFilter } }).limit(100).lean();
+                waiting = await StockAlert.find({ productId: product._id, notified: false, attempts: { $not: { $gte: MAX_ALERT_ATTEMPTS } }, size: { $in: sizeFilter }, ...(after ? { _id: { $gt: after } } : {}) })
+                    .sort({ _id: 1 }).limit(100).lean();
+                after = waiting.at(-1)?._id;
                 for (const alert of waiting) {
                     const claimed = await StockAlert.updateOne(
                         { _id: alert._id, notified: false },
@@ -359,7 +375,10 @@ export const notifyRestockAlerts = (product, restockedSizes = []) => {
                         subject: safeSubject,
                         html: `<div style="font-family:Helvetica,Arial,sans-serif;color:#1c1a17;max-width:540px;margin:0 auto;padding:24px;border:1px solid #e6e1d7"><p style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#787268;margin:0 0 8px">Back on the rack</p><h2 style="font-family:Georgia,serif;font-weight:400;margin:0 0 12px">${escapeHtml(product.name)}${escapeHtml(sizeText)} is back in stock</h2><p style="font-size:14px;line-height:1.6;color:#4d4943;margin:0 0 20px">You asked us to let you know when this piece returned. Grab it before it sells out again.</p><a href="${escapeHtml(productUrl)}" style="display:inline-block;background:#1c1a17;color:#f7f5f0;text-decoration:none;padding:12px 24px;font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase">View piece</a></div>`,
                         text: `${product.name}${sizeText} is back in stock at EXTRACT Premium Wear.\n\nShop now: ${productUrl}`,
-                    }).catch((err) => console.error("Restock alert email error:", err.message));
+                    }).catch(async (err) => {
+                        console.error("Restock alert email error:", err.message);
+                        await StockAlert.updateOne({ _id: alert._id }, { $set: { notified: false }, $inc: { attempts: 1 } });
+                    });
                 }
             } while (waiting.length === 100);
         } catch (err) {
@@ -606,7 +625,7 @@ export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source
 
 // Everything that follows "paid": coupon use, invoice number, cart, confirmation email.
 // Safe to run again: markOrderPaid calls it for a paid order that never got its invoice number.
-const finishPaidOrder = async (paid, razorpayOrderId, razorpayPaymentId, source) => {
+export const finishPaidOrder = async (paid, razorpayOrderId, razorpayPaymentId, source) => {
     // Atomically claim coupon booking before incrementing usedCount so parallel verify + webhook never double-count
     if (paid.couponCode && !paid.couponReserved) {
         const claimedCoupon = await Order.updateOne(
@@ -739,6 +758,19 @@ const runExpirySweep = async () => {
             console.error(`Failed to release leaked coupon for order ${_id}:`, err.message);
         }
     }
+
+    // Finish COD orders whose invoice step failed after the order was saved
+    const unfinished = await Order.find({ paymentMethod: "cod", status: "paid", invoiceNumber: null, createdAt: { $lt: new Date(Date.now() - LOCK_STALE_MS) } }).limit(100);
+    for (const order of unfinished) {
+        try {
+            await finishPaidOrder(order, order.razorpayOrderId, undefined, "sweep");
+        } catch (err) {
+            console.error(`Failed to finish COD order ${order._id}:`, err.message);
+        }
+    }
+
+    // Not awaited: checkout runs this sweep and must not wait for email
+    retryRestockAlerts().catch((err) => console.error("Restock alert retry error:", err.message));
 
     lastExpiryRunAt = Date.now();
 };

@@ -5,6 +5,7 @@ const stockAlertSchema = new mongoose.Schema({
     size: { type: String, trim: true, uppercase: true, default: "" },
     email: { type: String, required: true, trim: true, lowercase: true },
     notified: { type: Boolean, default: false },
+    attempts: { type: Number, default: 0 }, // failed sends
     createdAt: { type: Date, default: Date.now },
 });
 

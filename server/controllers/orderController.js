@@ -28,6 +28,8 @@ const ADMIN_TRANSITIONS = {
     paid: ["shipped", "cancelled"],
     // "returned" from shipped = parcel came back to us undelivered (RTO): restock and refund
     shipped: ["delivered", "returned"],
+    // The admin records returns for guests, who write in instead of using the Orders page
+    delivered: ["return-requested"],
     // Returns: approve the request, mark the parcel received (restock), then refund separately
     "return-requested": ["return-approved", "delivered"],
     "return-approved": ["returned", "delivered"],
@@ -50,6 +52,8 @@ const withinReturnWindow = (order) => {
     return Date.now() - new Date(from).getTime() <= RETURN_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 };
 
+const withTrackingUrl = (order) => ({ ...order, trackingUrl: trackingUrlFor(order.carrierName, order.trackingNumber) });
+
 // GET /api/orders — orders for the logged-in user
 export const getUserOrders = async (req, res) => {
     try {
@@ -58,7 +62,7 @@ export const getUserOrders = async (req, res) => {
             .sort({ createdAt: -1 })
             .limit(200)
             .lean();
-        res.json(orders);
+        res.json(orders.map(withTrackingUrl));
     } catch (error) {
         handleError(res, error, "Get user orders");
     }
@@ -137,7 +141,7 @@ export const trackGuestOrder = async (req, res) => {
                     pincode: shippingAddress.pincode || "",
                 }
                 : null,
-            trackingUrl: order.trackingNumber ? trackingUrlFor(order.carrierName, order.trackingNumber) : "",
+            trackingUrl: trackingUrlFor(order.carrierName, order.trackingNumber),
         });
     } catch (error) {
         handleError(res, error, "Track order");
@@ -253,11 +257,11 @@ export const getAllOrders = async (req, res) => {
                 base().skip((page - 1) * limit).limit(limit).lean(),
                 Order.countDocuments(filter),
             ]);
-            return res.json({ orders: orders.map(withAddress), total, page, pages: Math.ceil(total / limit) });
+            return res.json({ orders: orders.map(withAddress).map(withTrackingUrl), total, page, pages: Math.ceil(total / limit) });
         }
 
         const orders = await base().limit(2000).lean();
-        res.json(orders.map(withAddress));
+        res.json(orders.map(withAddress).map(withTrackingUrl));
     } catch (error) {
         handleError(res, error, "Get all orders");
     }

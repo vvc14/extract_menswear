@@ -4,7 +4,6 @@ import { ipKeyGenerator } from "express-rate-limit";
 import { gstForLine } from "../utils/gst.js";
 import razorpayInstance from "../config/razorpay.js";
 import Order from "../models/Order.js";
-import Cart from "../models/Cart.js";
 import Product from "../models/Product.js";
 import Coupon from "../models/Coupon.js";
 import WebhookEvent from "../models/WebhookEvent.js";
@@ -15,12 +14,11 @@ import { handleError, httpError } from "../utils/httpError.js";
 import {
     RESERVATION_MINUTES,
     toPaise,
-    nextInvoiceNumber,
+    finishPaidOrder,
     reserveCouponUse,
     markOrderPaid,
     failUnpaidOrder,
     expireStaleOrdersIfDue,
-    sendOrderConfirmation,
     generateGuestToken,
     hashGuestToken,
     verifyGuestToken,
@@ -382,13 +380,11 @@ export const createCodOrder = async (req, res) => {
 
         hold = await holdStockAndCoupon(checkout);
 
-        const invoiceNumber = await nextInvoiceNumber();
         const guestToken = buyer.isGuest ? generateGuestToken() : null;
-        const order = await Order.create({
+        const created = await Order.create({
             ...orderFields(checkout, guestToken, hold.couponReserved),
             razorpayOrderId: `cod_${crypto.randomBytes(10).toString("hex")}`,
             paymentMethod: "cod",
-            invoiceNumber,
             codFee,
             status: "paid",
             paidAt: new Date(),
@@ -396,28 +392,19 @@ export const createCodOrder = async (req, res) => {
         });
         hold = null;
 
-        if (buyer.userId) {
-            await Cart.updateOne({ userId: buyer.userId }, { $set: { items: [] } }).catch(() => {});
-        }
+        // Invoice number (taken only now the order is saved), cart and email, as for online payments.
+        // The order exists, so a failure here must not fail the request: the sweep finishes it.
+        const order = await finishPaidOrder(created, created.razorpayOrderId, undefined, "cod").catch((err) => {
+            console.error(`Could not finish COD order ${created._id}:`, err.message);
+            return created;
+        });
 
-        console.log(JSON.stringify({ ts: new Date().toISOString(), event: "order.cod_created", orderId: String(order._id), invoiceNumber, userId: buyer.userId || "guest", amount: grandTotal }));
-
-        const emailTask = sendOrderConfirmation(order);
-        if (emailTask && process.env.K_SERVICE) {
-            let timer;
-            await Promise.race([
-                emailTask,
-                new Promise((resolve) => {
-                    timer = setTimeout(resolve, 3500);
-                    timer.unref?.();
-                }),
-            ]).finally(() => clearTimeout(timer));
-        }
+        console.log(JSON.stringify({ ts: new Date().toISOString(), event: "order.cod_created", orderId: String(order._id), invoiceNumber: order.invoiceNumber, userId: buyer.userId || "guest", amount: grandTotal }));
 
         res.status(201).json({
             message: "Cash on Delivery order confirmed",
             orderId: order._id,
-            invoiceNumber,
+            invoiceNumber: order.invoiceNumber,
             paymentMethod: "cod",
             ...(guestToken ? { guestToken } : {}),
             summary,

@@ -1432,6 +1432,74 @@ await test("admin can list newsletter signups; customers can't", async () => {
     assert.equal((await request(app).get("/api/admin/subscribers").set((await makeUser()).auth)).status, 403);
 });
 
+console.log("\nGuest returns, restock retries, COD invoices, courier links");
+{
+    const { default: Alert } = await imp("models/StockAlert.js");
+    const { retryRestockAlerts } = await imp("services/orderService.js");
+    const codOrder = async (auth, productId) => {
+        const res = await request(app).post("/api/payment/cod/order").set(auth).send({ shippingAddress: address, items: [{ productId, size: "M", quantity: 1 }] });
+        assert.equal(res.status, 201, JSON.stringify(res.body));
+        return res.body.orderId;
+    };
+    const setStatus = async (id, body) => {
+        const res = await request(app).put(`/api/orders/${id}/status`).set(adminAuth).send(body);
+        assert.equal(res.status, 200, JSON.stringify(res.body));
+    };
+
+    await test("admin can record a return for a delivered guest order and refund it", async () => {
+        const p = await makeProduct();
+        const res = await request(app).post("/api/payment/razorpay/order").send({ guestEmail: "ret@guest.dev", shippingAddress: address, items: [{ productId: p._id, size: "M", quantity: 1 }] });
+        const { body } = await request(app).post("/api/payment/razorpay/verify").send(pay(res.body.orderId));
+        for (const status of ["shipped", "delivered", "return-requested", "return-approved", "returned"]) await setStatus(body.orderId, { status });
+        assert.equal((await request(app).post(`/api/orders/${body.orderId}/refund`).set(adminAuth)).status, 200);
+        assert.equal(await stockOf(p._id, "M"), 5);
+    });
+
+    await test("a failed restock email is kept and retried, at most five times", async () => {
+        const realFetch = globalThis.fetch;
+        let failing = true;
+        process.env.BREVO_API_KEY = "test";
+        process.env.EMAIL_FROM = "shop@test.dev";
+        globalThis.fetch = async () => ({ ok: !failing, status: failing ? 500 : 201, json: async () => ({}) });
+        try {
+            const p = await makeProduct();
+            const { _id } = await Alert.create({ productId: p._id, size: "M", email: "retry@test.dev" });
+            const saved = () => Alert.findById(_id).lean();
+            for (let i = 0; i < 7; i++) await retryRestockAlerts();
+            assert.equal((await saved()).attempts, 5);
+            assert.equal((await saved()).notified, false);
+            await Alert.updateOne({ _id }, { $set: { attempts: 0 } });
+            failing = false;
+            await retryRestockAlerts();
+            assert.equal((await saved()).notified, true);
+        } finally {
+            globalThis.fetch = realFetch;
+            delete process.env.BREVO_API_KEY;
+            delete process.env.EMAIL_FROM;
+        }
+    });
+
+    await test("the sweep finishes a COD order left without an invoice number", async () => {
+        const u = await makeUser();
+        const p = await makeProduct();
+        const id = await codOrder(u.auth, p._id);
+        await Order.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $unset: { invoiceNumber: 1 }, $set: { createdAt: new Date(Date.now() - 10 * 60 * 1000) } });
+        await expireStaleOrders();
+        assert.match((await Order.findById(id).lean()).invoiceNumber, /^EXT-\d{4}-\d{6}$/);
+    });
+
+    await test("order lists carry the courier link", async () => {
+        const u = await makeUser();
+        const p = await makeProduct();
+        const id = await codOrder(u.auth, p._id);
+        await setStatus(id, { status: "shipped", carrierName: "Delhivery", trackingNumber: "AB1" });
+        const link = "https://www.delhivery.com/track-v2/package/AB1";
+        assert.equal((await request(app).get("/api/orders").set(u.auth)).body[0].trackingUrl, link);
+        const all = (await request(app).get("/api/orders/admin").set(adminAuth)).body;
+        assert.equal(all.find((o) => o._id === id).trackingUrl, link);
+    });
+}
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) console.log("Failed:\n - " + failures.join("\n - "));
 await mongoose.disconnect();

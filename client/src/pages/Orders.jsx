@@ -10,7 +10,6 @@ import usePageTitle from "../hooks/usePageTitle";
 import useDialog from "../hooks/useDialog";
 import { lockBodyScroll } from "../utils/scrollLock";
 import { optimizeImageUrl } from "../utils/imageSrcSet";
-import { trackingUrlFor } from "../utils/trackingLinks";
 
 // Status stamps: white = paid, mid grey = moving, black = done, light grey = closed, red = cancelled
 const STATUS_STYLES = {
@@ -242,7 +241,7 @@ export default function Orders() {
     if (!isSignedIn) {
         const trackedStatus = trackedOrder ? (STATUS_STYLES[trackedOrder.status] || STATUS_STYLES.paid) : null;
         const trackedGrand = trackedOrder ? (trackedOrder.totalAmount || 0) + (trackedOrder.shipping || 0) + (trackedOrder.codFee || 0) : 0;
-        const trackedUrl = trackedOrder?.trackingUrl || trackingUrlFor(trackedOrder?.carrierName, trackedOrder?.trackingNumber);
+        const trackedUrl = trackedOrder?.trackingUrl;
         return (
             <main id="main-content" className="page-wrap py-10 sm:py-16 min-h-[70dvh]">
                 <div className="max-w-2xl mx-auto">
@@ -451,7 +450,7 @@ export default function Orders() {
                         const isCod = order.paymentMethod === "cod";
                         const statusLabel = order.status === "paid" && isCod ? "Confirmed (COD)" : status.label;
                         const grandTotal = (order.totalAmount || 0) + (order.shipping || 0) + (order.codFee || 0);
-                        const trackUrl = trackingUrlFor(order.carrierName, order.trackingNumber);
+                        const trackUrl = order.trackingUrl;
                         const orderDate = new Date(order.paidAt || order.createdAt).toLocaleDateString("en-IN", {
                             day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata",
                         });

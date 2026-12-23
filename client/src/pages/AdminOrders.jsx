@@ -9,7 +9,6 @@ import {
     HiOutlineCheck, HiOutlineX, HiOutlineChevronDown, HiOutlineSearch,
     HiOutlineExclamation, HiOutlineShoppingCart, HiOutlineExternalLink
 } from "react-icons/hi";
-import { trackingUrlFor } from "../utils/trackingLinks";
 
 const STUCK_REFUND_MS = 10 * 60 * 1000;
 // The server sends at most 200 at a time. An order arriving mid-way can shift one onto two pages, hence the Map.
@@ -156,6 +155,9 @@ export default function AdminOrders() {
         } else if (newStatus === "returned") {
             const ok = await confirm(`${label || newStatus}: the returned items go back into stock.${isCod ? "" : " You start the refund in the next step."} Continue?`);
             if (!ok) return;
+        } else if (newStatus === "return-requested") {
+            const ok = await confirm("Record a return request for this order? Use this when the customer has written to you about a return.");
+            if (!ok) return;
         } else if (newStatus === "delivered" && currentStatus === "return-approved") {
             const ok = await confirm("Close this return approval without refunding? The order will revert to Delivered.");
             if (!ok) return;
@@ -254,6 +256,9 @@ export default function AdminOrders() {
             case "shipped": return [
                 { label: "Mark Delivered", value: "delivered", icon: HiOutlineCheck },
                 { label: "Mark RTO", value: "returned", icon: HiOutlineReply, danger: true },
+            ];
+            case "delivered": return [
+                { label: "Record Return", value: "return-requested", icon: HiOutlineReply },
             ];
             case "return-requested": return [
                 { label: "Approve Return", value: "return-approved", icon: HiOutlineCheck },
@@ -404,7 +409,7 @@ export default function AdminOrders() {
                             const st = STATUS_CONFIG[order.status] || { bg: "bg-slate-100", text: "text-slate-700", label: order.status || "Unknown" };
                             const isCod = order.paymentMethod === "cod";
                             const orderTotal = (order.totalAmount || 0) + (order.shipping || 0) + (order.codFee || 0);
-                            const trackUrl = trackingUrlFor(order.carrierName, order.trackingNumber);
+                            const trackUrl = order.trackingUrl;
                             const actions = getNextActions(order.status);
                             const isExpanded = expandedId === order._id;
                             const hasReason = order.returnReason || order.exchangeReason || order.cancelReason;
