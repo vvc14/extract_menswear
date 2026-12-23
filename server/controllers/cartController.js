@@ -92,7 +92,7 @@ const ensureCart = async (userId) => {
         return await Cart.findOneAndUpdate(
             { userId },
             { $setOnInsert: { userId, items: [] } },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: "after" }
         );
     } catch (err) {
         if (err?.code === 11000) return Cart.findOne({ userId });
@@ -119,14 +119,14 @@ export const syncCart = async (req, res) => {
             cart = await Cart.findOneAndUpdate(
                 { userId: req.user.id },
                 { $set: { userId: req.user.id, items } },
-                { upsert: true, new: true }
+                { upsert: true, returnDocument: "after" }
             ).lean();
         } catch (err) {
             if (err?.code !== 11000) throw err;
             cart = await Cart.findOneAndUpdate(
                 { userId: req.user.id },
                 { $set: { items } },
-                { new: true }
+                { returnDocument: "after" }
             ).lean();
         }
         res.json(await presentCart(cart, byId));

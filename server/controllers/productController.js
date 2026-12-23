@@ -220,7 +220,8 @@ export const getProducts = async (req, res) => {
             "name-za": { name: -1 },
             discount: { discount: -1, price: 1 },
         };
-        const sortOrder = Object.hasOwn(sortMap, req.query.sort) ? sortMap[req.query.sort] : { createdAt: -1 };
+        // _id settles ties, so pages never repeat or skip products
+        const sortOrder = { ...(Object.hasOwn(sortMap, req.query.sort) ? sortMap[req.query.sort] : sortMap.newest), _id: 1 };
 
         const rawPage = parseInt(req.query.page, 10) || 0;
         const page = rawPage >= 1 ? Math.min(rawPage, 10_000) : 0;
@@ -470,7 +471,7 @@ export const subscribeStockAlert = async (req, res) => {
         await StockAlert.findOneAndUpdate(
             { productId: product._id, size, email: rawEmail },
             { $set: { notified: false, createdAt: new Date() } },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: "after" }
         );
         res.status(200).json({
             ok: true,

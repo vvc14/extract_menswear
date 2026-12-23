@@ -50,6 +50,7 @@ razorpay.payments.fetch = async (id) => {
     return { id, ...p };
 };
 razorpay.payments.capture = async (id) => { payments.get(id).status = "captured"; return {}; };
+razorpay.orders.fetchPayments = async () => ({ items: [{ status: "failed" }] });
 let refundTimesOutAfterCreating = false;
 razorpay.payments.fetchMultipleRefund = async (paymentId) => ({ items: refunds.filter((r) => r.payment_id === paymentId) });
 razorpay.payments.refund = async (paymentId, { amount }) => {
@@ -1241,6 +1242,194 @@ await test("the team is emailed when a refund fails, at once or later from Razor
         delete process.env.EMAIL_FROM;
         delete process.env.ADMIN_NOTIFY_EMAIL;
     }
+});
+
+console.log("\nCheckout safety");
+await test("COD asks again when the total differs from what the shopper saw", async () => {
+    const u = await makeUser();
+    const p = await makeProduct();
+    const body = { shippingAddress: address, items: [{ productId: p._id, size: "M", quantity: 1 }] };
+    const changed = await request(app).post("/api/payment/cod/order").set(u.auth).send({ ...body, expectedTotal: 900 });
+    assert.equal(changed.status, 409, JSON.stringify(changed.body));
+    assert.equal(changed.body.code, "PRICE_CHANGED");
+    assert.equal(await stockOf(p._id, "M"), 5);
+    const agreed = await request(app).post("/api/payment/cod/order").set(u.auth).send({ ...body, expectedTotal: changed.body.summary.total });
+    assert.equal(agreed.status, 201, JSON.stringify(agreed.body));
+});
+
+await test("the order is saved before Razorpay is called, and removed if Razorpay fails", async () => {
+    const u = await makeUser();
+    const p = await makeProduct();
+    const original = razorpay.orders.create;
+    let savedFirst = false;
+    razorpay.orders.create = async () => {
+        savedFirst = !!(await Order.findOne({ userId: u.user._id, stockReserved: true }));
+        throw new Error("gateway down");
+    };
+    try {
+        assert.equal((await checkout(u.auth, [{ productId: p._id, size: "M", quantity: 2 }])).status, 500);
+    } finally {
+        razorpay.orders.create = original;
+    }
+    assert.equal(savedFirst, true);
+    assert.equal(await stockOf(p._id, "M"), 5);
+    assert.equal(await Order.countDocuments({ userId: u.user._id }), 0);
+});
+
+await test("a forged payment-failed message can't cancel an order Razorpay still sees as live", async () => {
+    const u = await makeUser();
+    const p = await makeProduct();
+    const res = await checkout(u.auth, [{ productId: p._id, size: "M", quantity: 1 }]);
+    razorpay.orders.fetchPayments = async () => ({ items: [{ status: "authorized" }] });
+    await request(app).post("/api/payment/razorpay/callback").type("form")
+        .send({ "error[description]": "x", "error[metadata]": JSON.stringify({ order_id: res.body.orderId }) });
+    assert.equal((await Order.findOne({ razorpayOrderId: res.body.orderId })).status, "created");
+});
+
+await test("knowing a guest's email is not enough to cancel their open checkout", async () => {
+    const p = await makeProduct();
+    const line = [{ productId: p._id, size: "M", quantity: 1 }];
+    const victim = await guestCheckout("10.0.1.1", "victim@example.com", line);
+    assert.equal(victim.status, 200);
+    assert.equal((await guestCheckout("10.0.1.2", "victim@example.com", line)).status, 200);
+    assert.equal((await Order.findOne({ razorpayOrderId: victim.body.orderId })).status, "created");
+});
+
+console.log("\nReturns, restock alerts, sorting, revenue");
+const codOrder = async (u, p) => {
+    const res = await request(app).post("/api/payment/cod/order").set(u.auth).send({ shippingAddress: address, items: [{ productId: p._id, size: "M", quantity: 1 }] });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.orderId;
+};
+const setStatus = (id, status, extra = {}) => request(app).put(`/api/orders/${id}/status`).set(adminAuth).send({ status, ...extra });
+
+await test("a returned COD order can be recorded as refunded by hand, once", async () => {
+    const u = await makeUser();
+    const p = await makeProduct();
+    const id = await codOrder(u, p);
+    const record = (body) => request(app).post(`/api/orders/${id}/refund`).set(adminAuth).send(body);
+    for (const s of ["shipped", "delivered"]) assert.equal((await setStatus(id, s)).status, 200);
+    assert.equal((await record({ reference: "UPI123" })).status, 400);
+    await Order.updateOne({ _id: id }, { $set: { status: "return-approved" } });
+    assert.equal((await setStatus(id, "returned")).status, 200);
+    assert.equal((await record({})).status, 400, "a payment reference is required");
+    const ok = await record({ reference: "UPI123" });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    const order = await Order.findById(id);
+    assert.equal(order.refund.status, "processed");
+    assert.equal(order.refund.reference, "UPI123");
+    assert.equal(order.refund.amount, order.totalAmount + order.shipping + order.codFee);
+    assert.equal((await record({ reference: "UPI456" })).status, 409);
+});
+
+await test("an undelivered COD parcel was never paid, so there is nothing to refund", async () => {
+    const u = await makeUser();
+    const p = await makeProduct();
+    const id = await codOrder(u, p);
+    await setStatus(id, "shipped");
+    await setStatus(id, "returned");
+    assert.equal((await request(app).post(`/api/orders/${id}/refund`).set(adminAuth).send({ reference: "UPI1" })).status, 400);
+});
+
+await test("COD money counts as revenue only once delivered", async () => {
+    const revenue = async () => (await request(app).get("/api/orders/admin/stats").set(adminAuth)).body.revenue;
+    const u = await makeUser();
+    const p = await makeProduct();
+    const before = await revenue();
+    const id = await codOrder(u, p);
+    assert.equal(await revenue(), before);
+    await setStatus(id, "shipped");
+    assert.equal(await revenue(), before);
+    await setStatus(id, "delivered");
+    assert.ok((await revenue()) > before);
+});
+
+await test("back-in-stock emails go out when an order releases stock, to everyone waiting", async () => {
+    const { default: StockAlert } = await imp("models/StockAlert.js");
+    const u = await makeUser();
+    const p = await makeProduct({ sizeStock: [{ size: "S", stock: 1 }, { size: "M", stock: 0 }], stock: 1 });
+    const order = await placePaidOrder(u, [{ productId: p._id, size: "S", quantity: 1 }]);
+    await StockAlert.insertMany(Array.from({ length: 130 }, (_, i) => ({ productId: p._id, size: "S", email: `w${i}@test.dev` })));
+    const sent = [];
+    const originalFetch = globalThis.fetch;
+    Object.assign(process.env, { BREVO_API_KEY: "test", EMAIL_FROM: "shop@test.dev" });
+    globalThis.fetch = async (_url, opts) => { sent.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({}) }; };
+    try {
+        assert.equal((await setStatus(order._id, "cancelled")).status, 200);
+        const back = () => sent.filter((m) => m.subject.startsWith("Back in stock")).length;
+        for (let i = 0; i < 100 && back() < 130; i++) await new Promise((r) => setTimeout(r, 100));
+        assert.equal(back(), 130);
+    } finally {
+        globalThis.fetch = originalFetch;
+        delete process.env.BREVO_API_KEY;
+        delete process.env.EMAIL_FROM;
+    }
+});
+
+await test("paging by price never repeats or skips products with the same price", async () => {
+    const made = await Product.insertMany(Array.from({ length: 30 }, (_, i) => ({ name: `Tie ${i}`, category: "trouser", price: 777, imageUrl: "https://x/y.jpg", stock: 1 })));
+    const sorts = [];
+    const originalSort = mongoose.Query.prototype.sort;
+    mongoose.Query.prototype.sort = function (arg) { if (this.model?.modelName === "Product") sorts.push(arg); return originalSort.call(this, arg); };
+    try {
+        for (const sort of ["price-low", "price-high", "discount", "name-az", "newest"]) await request(app).get(`/api/products?page=1&limit=12&sort=${sort}`);
+    } finally {
+        mongoose.Query.prototype.sort = originalSort;
+    }
+    assert.equal(sorts.length, 5);
+    for (const s of sorts) assert.equal(Object.keys(s).at(-1), "_id", JSON.stringify(s));
+    await Product.deleteMany({ _id: { $in: made.map((m) => m._id) } });
+});
+
+console.log("\nGST invoice and store details");
+await test("GST breakup adds back to the amount charged, split by state", async () => {
+    const { gstBreakup, gstForLine } = await imp("utils/gst.js");
+    const profile = { gstRate: 5, gstRateHigh: 18, gstRateThreshold: 2500, hsnShirts: "6205", hsnTrousers: "6203" };
+    assert.deepEqual(gstForLine(profile, "shirt", 999), { hsn: "6205", gstRate: 5 });
+    assert.deepEqual(gstForLine(profile, "trouser", 3000), { hsn: "6203", gstRate: 18 });
+    assert.deepEqual(gstForLine({}, "shirt", 999), {});
+    const order = {
+        items: [{ price: 999, quantity: 1, hsn: "6205", gstRate: 5 }, { price: 3000, quantity: 1, hsn: "6203", gstRate: 18 }],
+        totalAmount: 3600, shipping: 50, codFee: 49, shippingAddress: { state: "Telangana" },
+    };
+    const total = (rows) => Math.round(rows.reduce((s, r) => s + r.taxable + r.cgst + r.sgst + r.igst, 0) * 100) / 100;
+    const local = gstBreakup(order, "36ANOPH4936K1ZI");
+    assert.equal(total(local), 3699);
+    assert.ok(local.every((r) => r.cgst > 0 && r.cgst === r.sgst && r.igst === 0));
+    const away = gstBreakup({ ...order, shippingAddress: { state: "Kerala" } }, "36ANOPH4936K1ZI");
+    assert.equal(total(away), 3699);
+    assert.ok(away.every((r) => r.igst > 0 && r.cgst === 0));
+    assert.equal(gstBreakup({ ...order, items: [{ price: 999, quantity: 1 }] }, "36X"), null);
+});
+
+await test("GST details set by the admin are stored on new orders and printed on the invoice", async () => {
+    const { generateInvoicePDFBuffer } = await imp("utils/pdfGenerator.js");
+    const save = await request(app).put("/api/admin/settings").set(adminAuth)
+        .send({ key: "storeProfile", value: { gstRate: "5", hsnShirts: "6205", hsnTrousers: "6203", grievanceOfficerPhone: "+91 90000 00000" } });
+    assert.equal(save.status, 200, JSON.stringify(save.body));
+    const bad = await request(app).put("/api/admin/settings").set(adminAuth).send({ key: "storeProfile", value: { gstRate: "90" } });
+    assert.equal(bad.status, 400);
+    const u = await makeUser();
+    const p = await makeProduct();
+    const order = await placePaidOrder(u, [{ productId: p._id, size: "M", quantity: 1 }]);
+    assert.equal(order.items[0].gstRate, 5);
+    assert.equal(order.items[0].hsn, "6205");
+    const pdf = async (o) => (await generateInvoicePDFBuffer(o, save.body.value)).length;
+    const plain = order.toObject();
+    delete plain.items[0].gstRate;
+    assert.ok((await pdf(order)) > (await pdf(plain)));
+    const { buildOrderConfirmationText } = await imp("utils/emailTemplates.js");
+    assert.match(buildOrderConfirmationText(order, save.body.value), /90000 00000/);
+    await mongoose.connection.collection("settings").deleteOne({ key: "storeProfile" });
+});
+
+await test("admin can list newsletter signups; customers can't", async () => {
+    const { default: Subscriber } = await imp("models/Subscriber.js");
+    await Subscriber.create({ email: "news@example.com" });
+    const res = await request(app).get("/api/admin/subscribers").set(adminAuth);
+    assert.equal(res.status, 200);
+    assert.ok(res.body.some((s) => s.email === "news@example.com"));
+    assert.equal((await request(app).get("/api/admin/subscribers").set((await makeUser()).auth)).status, 403);
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

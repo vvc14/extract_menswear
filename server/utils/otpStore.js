@@ -40,7 +40,7 @@ export async function verifyOtp(email, otp, purpose) {
     const entry = await Otp.findOneAndUpdate(
         { key, attempts: { $lt: MAX_ATTEMPTS }, expiresAt: { $gt: new Date() } },
         { $inc: { attempts: 1 } },
-        { new: true }
+        { returnDocument: "after" }
     );
 
     if (!entry) {

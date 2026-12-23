@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import Coupon from "../models/Coupon.js";
 import { handleError, httpError } from "../utils/httpError.js";
+import { discountFor } from "../services/orderService.js";
 
 const CODE_RE = /^[A-Z0-9_-]{3,30}$/;
 
@@ -91,7 +92,7 @@ export const updateCoupon = async (req, res) => {
             return res.status(409).json({ message: "Coupon code already exists." });
         }
 
-        const coupon = await Coupon.findByIdAndUpdate(id, { $set: updates }, { new: true, runValidators: true }).select("-usedBy");
+        const coupon = await Coupon.findByIdAndUpdate(id, { $set: updates }, { returnDocument: "after", runValidators: true }).select("-usedBy");
         res.json(coupon);
     } catch (error) {
         handleError(res, error, "Update coupon");
@@ -138,15 +139,12 @@ export const validateCoupon = async (req, res) => {
             return res.status(400).json({ message: `Minimum order value of ₹${coupon.minOrderValue} required.` });
         }
 
-        let discountAmount = coupon.discountType === "percentage"
-            ? (subtotal * Math.min(100, coupon.discountValue)) / 100
-            : coupon.discountValue;
-        discountAmount = Math.min(Math.max(0, discountAmount), subtotal);
+        const discountAmount = discountFor(coupon, subtotal);
 
         res.json({
             message: "Coupon applied successfully!",
             code: coupon.code,
-            discountAmount: Math.round(discountAmount),
+            discountAmount,
             discountType: coupon.discountType,
             discountValue: coupon.discountValue,
         });

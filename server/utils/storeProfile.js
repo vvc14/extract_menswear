@@ -8,6 +8,12 @@ export const DEFAULT_STORE_PROFILE = {
     grievanceOfficerName: process.env.STORE_GRIEVANCE_OFFICER || "",
     grievanceOfficerEmail: process.env.STORE_EMAIL || "support@extractmenswear.com",
     grievanceOfficerPhone: process.env.STORE_GRIEVANCE_PHONE || "+91 63030 87021",
+    // GST on invoices: left blank, the invoice shows no tax breakup
+    gstRate: "",
+    gstRateHigh: "",
+    gstRateThreshold: "",
+    hsnShirts: "",
+    hsnTrousers: "",
     countryOfOrigin: "India",
     manufacturer: "EXTRACT Premium Wear, Hyderabad, Telangana",
     whatsappNumber: "",

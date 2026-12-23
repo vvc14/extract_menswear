@@ -1,5 +1,7 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { DEFAULT_STORE_PROFILE } from "./storeProfile.js";
+import { gstBreakup } from "./gst.js";
 
 // Eagle emblem traced from the EXTRACT shop signboard (viewBox: 0 0 246 230).
 // Embedded directly as vector coordinates so standalone server deployments never depend on client/ files.
@@ -48,17 +50,21 @@ function drawEagle(doc, x, y, width, color) {
     doc.fillEvenOdd();
 }
 
-// Store particulars matching the storefront signboard, footer, and legal disclosures.
-const STORE = {
-    wordmark: process.env.STORE_NAME || "EXTRACT",
-    tagline: "PREMIUM WEAR",
-    legalName: process.env.STORE_LEGAL_NAME || "EXTRACT Premium Wear",
-    location: process.env.STORE_ADDRESS || "Hyderabad, Telangana, India",
-    stateCode: process.env.STORE_STATE_CODE || "36",
-    gstin: process.env.STORE_GSTIN || "36ANOPH4936K1ZI",
-    phones: process.env.STORE_PHONES || "+91 63030 87021 / 78422 44095",
-    email: process.env.STORE_EMAIL || "support@extractmenswear.com",
-    website: process.env.STORE_WEBSITE || "www.extractmenswear.com",
+const WORDMARK = process.env.STORE_NAME || "EXTRACT";
+const TAGLINE = "PREMIUM WEAR";
+
+// The admin's business details, falling back to the defaults in storeProfile.js
+const resolveStore = (profile) => {
+    const st = { ...DEFAULT_STORE_PROFILE, ...(profile || {}) };
+    return {
+        legalName: st.legalName,
+        location: st.officeAddress,
+        gstin: st.gstin,
+        stateCode: /^[0-9]{2}/.test(st.gstin) ? st.gstin.slice(0, 2) : "36",
+        phones: st.grievanceOfficerPhone,
+        email: st.grievanceOfficerEmail,
+        website: process.env.STORE_WEBSITE || "www.extractmenswear.com",
+    };
 };
 
 // EXTRACT tailoring palette (matches client/src/index.css)
@@ -162,18 +168,7 @@ export function rupeesInWords(amount) {
 }
 
 export const generateInvoicePDFBuffer = async (order, storeProfileOverride = null) => {
-    const store = {
-        ...STORE,
-        ...(storeProfileOverride ? {
-            legalName: storeProfileOverride.legalName || STORE.legalName,
-            location: storeProfileOverride.officeAddress || STORE.location,
-            gstin: storeProfileOverride.gstin || STORE.gstin,
-            email: storeProfileOverride.grievanceOfficerEmail || STORE.email,
-            stateCode: /^[0-9]{2}/.test(storeProfileOverride.gstin || "")
-                ? String(storeProfileOverride.gstin).slice(0, 2)
-                : STORE.stateCode,
-        } : {}),
-    };
+    const store = resolveStore(storeProfileOverride);
     // compress keeps the attachment light for reliable email delivery
     const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
     const pw = doc.internal.pageSize.getWidth();   // 210
@@ -212,14 +207,14 @@ export const generateInvoicePDFBuffer = async (order, storeProfileOverride = nul
     doc.setFontSize(19.5);
     doc.setTextColor(...PALETTE.ink);
     doc.setCharSpace(2.2);
-    doc.text(STORE.wordmark, brandTextX, 16.6);
+    doc.text(WORDMARK, brandTextX, 16.6);
     doc.setCharSpace(0);
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(6.6);
     doc.setTextColor(...PALETTE.soft);
     doc.setCharSpace(1.6);
-    doc.text(STORE.tagline, brandTextX, 21.2);
+    doc.text(TAGLINE, brandTextX, 21.2);
     doc.setCharSpace(0);
 
     // Supplier statutory details (GSTIN, State Code, Contact)
@@ -472,6 +467,25 @@ export const generateInvoicePDFBuffer = async (order, storeProfileOverride = nul
         },
     });
 
+    const gstRows = gstBreakup(order, store.gstin);
+    if (gstRows) {
+        const inter = gstRows.some((r) => r.igst > 0);
+        autoTable(doc, {
+            startY: doc.lastAutoTable.finalY + 5,
+            head: [["HSN", "GST RATE", "TAXABLE VALUE", ...(inter ? ["IGST"] : ["CGST", "SGST"])]],
+            body: gstRows.map((r) => [
+                pdfSafe(r.hsn || "-"),
+                `${r.rate}%`,
+                formatRs(r.taxable),
+                ...(inter ? [formatRs(r.igst)] : [formatRs(r.cgst), formatRs(r.sgst)]),
+            ]),
+            theme: "plain",
+            margin: { top: 21, left: M, right: M, bottom: 27 },
+            styles: { font: "helvetica", fontSize: 7.8, cellPadding: 2, textColor: PALETTE.soft },
+            headStyles: { fillColor: PALETTE.ivory, textColor: PALETTE.ink, fontStyle: "bold", fontSize: 6.8 },
+        });
+    }
+
     // ─── Summary + Amount in Words + Refund Note ───
     let summaryY = (doc.lastAutoTable?.finalY || y) + 9;
     const wordsText = rupeesInWords(grandTotal);
@@ -633,7 +647,7 @@ export const generateInvoicePDFBuffer = async (order, storeProfileOverride = nul
             doc.setFontSize(10.5);
             doc.setTextColor(...PALETTE.ink);
             doc.setCharSpace(1.4);
-            doc.text(STORE.wordmark, M, 12.2);
+            doc.text(WORDMARK, M, 12.2);
             doc.setCharSpace(0);
 
             doc.setFont("helvetica", "normal");

@@ -14,10 +14,13 @@ import {
     notifyCustomer,
     notifyAdmin,
     verifyGuestToken,
+    orderChargeRupees,
 } from "../services/orderService.js";
 
 const HIDDEN_FROM_LISTS = ["created", "failed"];
 const REVENUE_STATUSES = ["paid", "shipped", "delivered", "return-requested", "return-approved", "exchange-requested", "exchanged"];
+// Cash on Delivery money arrives at the door, so these don't count yet
+const COD_UNCOLLECTED = ["paid", "shipped"];
 
 // Allowed admin transitions: from -> [to]
 const ADMIN_TRANSITIONS = {
@@ -154,7 +157,7 @@ export const cancelOrder = async (req, res) => {
                 $set: { status: "cancelled", cancelReason: reason, cancelledAt: new Date() },
                 $push: { statusHistory: { status: "cancelled", by: `user:${req.user.id}`, note: reason } },
             },
-            { new: true }
+            { returnDocument: "after" }
         );
         if (!order) {
             return res.status(400).json({ message: "Only paid orders that have not shipped can be cancelled. Shipped orders can be returned after delivery." });
@@ -195,7 +198,7 @@ export const requestReturn = async (req, res) => {
                 $set: { status: "return-requested", returnReason: reason },
                 $push: { statusHistory: { status: "return-requested", by: `user:${req.user.id}`, note: reason } },
             },
-            { new: true }
+            { returnDocument: "after" }
         );
         if (!order) return res.status(409).json({ message: "Order status changed. Please refresh and try again." });
 
@@ -220,7 +223,7 @@ export const getAllOrders = async (req, res) => {
         const page = parseInt(req.query.page, 10) || 0;
         const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
 
-        const base = () => Order.find(filter).populate("userId", "addresses name email").sort({ createdAt: -1 });
+        const base = () => Order.find(filter).populate("userId", "addresses name email").sort({ createdAt: -1, _id: -1 });
 
         const withAddress = (order) => {
             // Fallback for older orders without a snapshotted shippingAddress, then strip full addresses[] from payload
@@ -265,17 +268,20 @@ export const getOrderStats = async (req, res) => {
     try {
         const byStatus = await Order.aggregate([
             { $match: { status: { $nin: HIDDEN_FROM_LISTS } } },
-            { $group: { _id: "$status", count: { $sum: 1 }, amount: { $sum: { $add: ["$totalAmount", { $ifNull: ["$shipping", 0] }, { $ifNull: ["$codFee", 0] }] } } } },
+            { $group: { _id: { status: "$status", cod: { $eq: ["$paymentMethod", "cod"] } }, count: { $sum: 1 }, amount: { $sum: { $add: ["$totalAmount", { $ifNull: ["$shipping", 0] }, { $ifNull: ["$codFee", 0] }] } } } },
         ]);
         const stats = { totalOrders: 0, revenue: 0, pendingReturns: 0, pendingExchanges: 0, byStatus: {} };
         for (const row of byStatus) {
-            stats.byStatus[row._id] = { count: row.count, amount: row.amount };
+            const { status, cod } = row._id;
+            const total = (stats.byStatus[status] ||= { count: 0, amount: 0 });
+            total.count += row.count;
+            total.amount += row.amount;
             stats.totalOrders += row.count;
-            if (REVENUE_STATUSES.includes(row._id)) stats.revenue += row.amount;
+            if (REVENUE_STATUSES.includes(status) && !(cod && COD_UNCOLLECTED.includes(status))) stats.revenue += row.amount;
         }
         stats.pendingReturns = stats.byStatus["return-requested"]?.count || 0;
         stats.pendingExchanges = stats.byStatus["exchange-requested"]?.count || 0;
-        stats.revenueDefinition = "Amount charged (items after discount + shipping) for orders that are paid, shipped, delivered, exchanged or have a pending return/exchange. Excludes cancelled, returned, failed and unpaid orders.";
+        stats.revenueDefinition = "Amount charged (items after discount + shipping) for orders that are paid, shipped, delivered, exchanged or have a pending return/exchange. Excludes cancelled, returned, failed and unpaid orders. Cash on Delivery counts only once delivered.";
         res.json(stats);
     } catch (error) {
         handleError(res, error, "Order stats");
@@ -325,7 +331,7 @@ export const updateOrderStatus = async (req, res) => {
         const order = await Order.findOneAndUpdate(
             { _id: existing._id, status: from },
             { $set: set, $push: { statusHistory: { status, by: actor, note } } },
-            { new: true }
+            { returnDocument: "after" }
         );
         if (!order) return res.status(409).json({ message: "Order status changed meanwhile. Please refresh and try again." });
 
@@ -354,11 +360,34 @@ export const updateOrderStatus = async (req, res) => {
     }
 };
 
-// POST /api/orders/:id/refund — admin retries a failed or missing refund
+// Cash on Delivery money is refunded outside the site (UPI or bank), so the admin records it here
+const recordCodRefund = async (req, res, order) => {
+    // A parcel that came back undelivered was never paid for
+    if (order.status !== "returned" || !(order.deliveredAt || order.returnReason)) {
+        return res.status(400).json({ message: "Only a returned, delivered Cash on Delivery order can be refunded" });
+    }
+    const reference = cleanText(req.body?.reference, 100);
+    if (!reference) return res.status(400).json({ message: "Enter the UPI or bank reference of the refund you sent" });
+    const amount = orderChargeRupees(order);
+    const updated = await Order.findOneAndUpdate(
+        { _id: order._id, "refund.status": { $ne: "processed" } },
+        {
+            $set: { refund: { status: "processed", amount, reference, reason: "Refunded by hand", requestedAt: new Date(), processedAt: new Date() } },
+            $push: { statusHistory: { status: "refund-processed", by: `admin:${req.admin.id}`, note: `Paid by hand, reference ${reference}` } },
+        },
+        { returnDocument: "after" }
+    );
+    if (!updated) return res.status(409).json({ message: "This refund is already recorded" });
+    notifyCustomer(updated, "cod-refund", { refundAmount: amount, reference });
+    res.json({ message: "Refund recorded" });
+};
+
+// POST /api/orders/:id/refund — admin retries a failed or missing refund, or records a COD one
 export const retryRefund = async (req, res) => {
     try {
         const order = await findOrder(req.params.id, null, { lean: true });
         if (!order) return res.status(404).json({ message: "Order not found" });
+        if (order.paymentMethod === "cod") return await recordCodRefund(req, res, order);
         if (!["cancelled", "returned"].includes(order.status)) {
             return res.status(400).json({ message: "Refunds apply to cancelled or returned orders only" });
         }

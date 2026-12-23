@@ -1,6 +1,7 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import API from "../services/api";
 import { logout } from "./authSlice";
+import { applyLocalEdits } from "../utils/mergeCart";
 
 const GUEST_CART_KEY = "extractGuestCart";
 // Matches the server-side per-line limit
@@ -91,11 +92,21 @@ export const fetchCart = createAsyncThunk("cart/fetchCart", async (_, { getState
         if (existing) existing.quantity += g.quantity;
         else merged.set(key, g);
     }
-    const postVersion = latestCart.mutationVersion;
+    let version = latestCart.mutationVersion;
+    let sent = toServer(guest);
     // The server validates, re-prices and clamps each line to available stock
-    const { data } = await API.post("/cart/sync", { items: [...merged.values()] });
+    let { data } = await API.post("/cart/sync", { items: [...merged.values()] });
+    // The shopper changed the bag while that was in flight: the local copy lacks the saved items,
+    // so replay their changes on the merged cart and save again
+    while (getState().auth.user && getState().cart.mutationVersion !== version) {
+        const { cart } = getState();
+        version = cart.mutationVersion;
+        const now = toServer(cart.items);
+        ({ data } = await API.post("/cart/sync", { items: applyLocalEdits(toServer(data.map(fromServer)), sent, now) }));
+        sent = now;
+    }
     clearGuestCart();
-    return { items: data, syncedVersion: postVersion };
+    return { items: data, syncedVersion: version };
 });
 
 export const syncCartToDB = createAsyncThunk("cart/syncToDB", async (_, { getState }) => {

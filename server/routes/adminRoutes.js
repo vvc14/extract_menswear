@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { addProduct, updateProduct, deleteProduct, getUsers, updateUserRole, deleteUser, updateBulkShipping, getCategoryOptions, updateCategoryOptions, getSettings, updateSetting } from "../controllers/adminController.js";
+import { addProduct, updateProduct, deleteProduct, getUsers, getSubscribers, updateUserRole, deleteUser, updateBulkShipping, getCategoryOptions, updateCategoryOptions, getSettings, updateSetting } from "../controllers/adminController.js";
 import { createCoupon, getCoupons, updateCoupon, deleteCoupon } from "../controllers/couponController.js";
 import authMiddleware from "../middleware/auth.js";
 import { productMediaUpload, uploadToCloudinary } from "../middleware/upload.js";
@@ -16,6 +16,7 @@ router.delete("/products/:id", deleteProduct);
 
 // User management
 router.get("/users", getUsers);
+router.get("/subscribers", getSubscribers);
 router.put("/users/:id/role", updateUserRole);
 router.delete("/users/:id", deleteUser);
 

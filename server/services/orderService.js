@@ -4,6 +4,7 @@ import Cart from "../models/Cart.js";
 import Coupon from "../models/Coupon.js";
 import Counter from "../models/Counter.js";
 import StockAlert from "../models/StockAlert.js";
+import Product from "../models/Product.js";
 import razorpayInstance from "../config/razorpay.js";
 import { reserveItems, releaseItems, releaseLine } from "../utils/inventory.js";
 import { sendEmail, isEmailConfigured } from "../utils/emailTransporter.js";
@@ -40,12 +41,20 @@ export const nextInvoiceNumber = async () => {
     const counter = await Counter.findOneAndUpdate(
         { _id: "invoice" },
         { $inc: { seq: 1 } },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: "after" }
     );
     return `EXT-${new Date().getFullYear()}-${String(counter.seq).padStart(6, "0")}`;
 };
 
 // ─── Coupons ───
+// Rupees off a subtotal, whole and never more than the subtotal
+export const discountFor = (coupon, subtotal) => {
+    const raw = coupon.discountType === "percentage"
+        ? (subtotal * Math.min(100, Math.max(0, coupon.discountValue))) / 100
+        : Math.max(0, coupon.discountValue);
+    return Math.round(Math.min(raw, subtotal));
+};
+
 // Atomically claim one use of a coupon for this user. Returns the coupon or null.
 export const reserveCouponUse = async (coupon, userId) => {
     const now = new Date();
@@ -63,7 +72,7 @@ export const reserveCouponUse = async (coupon, userId) => {
         filter.usedBy = { $ne: userId };
         update.$addToSet = { usedBy: userId };
     }
-    return Coupon.findOneAndUpdate(filter, update, { new: true });
+    return Coupon.findOneAndUpdate(filter, update, { returnDocument: "after" });
 };
 
 // Give back the coupon use held by an order (idempotent & status-guarded so a paid order never loses its coupon)
@@ -71,7 +80,7 @@ export const releaseCouponForOrder = async (orderId) => {
     const order = await Order.findOneAndUpdate(
         { _id: orderId, couponReserved: true, status: { $in: ["failed", "cancelled"] } },
         { $set: { couponReserved: false } },
-        { new: true }
+        { returnDocument: "after" }
     ).lean();
     if (!order || !order.couponCode) return;
     const coupon = await Coupon.findOne({ code: order.couponCode }).select("_id oncePerUser").lean();
@@ -82,16 +91,30 @@ export const releaseCouponForOrder = async (orderId) => {
 };
 
 // ─── Stock ───
+// Tell anyone waiting that these sizes are available again. Never fails the release itself.
+const alertRestocked = async (lines) => {
+    if (!isEmailConfigured()) return;
+    try {
+        for (const line of lines) {
+            const product = await Product.findById(line.productId).select("name").lean();
+            if (product) notifyRestockAlerts(product, line.size ? [line.size] : []);
+        }
+    } catch (err) {
+        console.error("Restock alert lookup error:", err.message);
+    }
+};
+
 // Return an order's items to inventory (idempotent & status-guarded so a paid order never releases sold stock)
 export const releaseOrderStock = async (orderId) => {
     const order = await Order.findOneAndUpdate(
         { _id: orderId, stockReserved: true, status: { $in: ["failed", "cancelled", "returned"] } },
         { $set: { stockReserved: false } },
-        { new: true }
+        { returnDocument: "after" }
     ).lean();
     if (!order) return false;
     await releaseItems(order.items.map((i) => ({ productId: i.productId, size: i.size, quantity: i.quantity })));
     log("stock.released", { orderId: String(orderId) });
+    await alertRestocked(order.items);
     return true;
 };
 
@@ -103,7 +126,10 @@ export const releaseExchangeReservations = async (order) => {
             { _id: order._id, exchangeItems: { $elemMatch: { _id: ex._id, reserved: true } } },
             { $set: { "exchangeItems.$.reserved": false } }
         );
-        if (res.modifiedCount === 1) await releaseLine(ex.productId, ex.toSize, ex.quantity);
+        if (res.modifiedCount === 1) {
+            await releaseLine(ex.productId, ex.toSize, ex.quantity);
+            await alertRestocked([{ productId: ex.productId, size: ex.toSize }]);
+        }
     }
 };
 
@@ -135,7 +161,7 @@ export const issueRefund = async (orderId, reason, actor = "system") => {
             ],
         },
         { $set: { refund: { status: "pending", amount, reason, requestedAt: new Date() } } },
-        { new: true }
+        { returnDocument: "after" }
     );
     if (!claimed) return { skipped: "already-refunded", refund: current.refund };
 
@@ -258,7 +284,13 @@ export const notifyCustomer = (order, status, extra = {}) => {
             `Hi ${name}, your return request for order ${inv} has been closed as the items were not returned. Please contact us if you still need help.`,
         ], {}],
         "return-received": [`Return Update: Order ${inv}`, "Return Received", [
-            `Hi ${name}, the items from order ${inv} have reached us. Your refund will be started shortly.`,
+            order.paymentMethod === "cod"
+                ? `Hi ${name}, the items from order ${inv} have reached us. You paid in cash, so please reply to this email with your UPI ID and we will send your refund there.`
+                : `Hi ${name}, the items from order ${inv} have reached us. Your refund will be started shortly.`,
+        ], {}],
+        "cod-refund": [`Refund Sent: Order ${inv}`, "Refund Sent", [
+            `Hi ${name}, we have sent your refund of ₹${Number(extra.refundAmount || 0).toLocaleString("en-IN")} for order ${inv}.`,
+            `Payment reference: ${extra.reference}`,
         ], {}],
         returned: [`Return Update: Order ${inv}`, "Order Returned", [
             `Hi ${name}, order ${inv} came back to us undelivered.`,
@@ -308,29 +340,28 @@ export const notifyRestockAlerts = (product, restockedSizes = []) => {
     (async () => {
         try {
             const sizeFilter = restockedSizes.length > 0 ? ["", ...restockedSizes] : [""];
-            const waiting = await StockAlert.find({
-                productId: product._id,
-                notified: false,
-                size: { $in: sizeFilter },
-            }).limit(100).lean();
-            if (!waiting.length) return;
             const siteBase = (process.env.CLIENT_URL || "https://www.extractmenswear.com").trim().replace(/\/+$/, "");
             const productUrl = `${siteBase}/product/${product._id}`;
-            for (const alert of waiting) {
-                const claimed = await StockAlert.updateOne(
-                    { _id: alert._id, notified: false },
-                    { $set: { notified: true } }
-                );
-                if (claimed.modifiedCount !== 1) continue;
-                const sizeText = alert.size ? ` (Size ${alert.size})` : "";
-                const safeSubject = `Back in stock: ${String(product.name || "").replace(/[\r\n]+/g, " ")}${sizeText.replace(/[\r\n]+/g, " ")}`;
-                sendEmail({
-                    to: alert.email,
-                    subject: safeSubject,
-                    html: `<div style="font-family:Helvetica,Arial,sans-serif;color:#1c1a17;max-width:540px;margin:0 auto;padding:24px;border:1px solid #e6e1d7"><p style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#787268;margin:0 0 8px">Back on the rack</p><h2 style="font-family:Georgia,serif;font-weight:400;margin:0 0 12px">${escapeHtml(product.name)}${escapeHtml(sizeText)} is back in stock</h2><p style="font-size:14px;line-height:1.6;color:#4d4943;margin:0 0 20px">You asked us to let you know when this piece returned. Grab it before it sells out again.</p><a href="${escapeHtml(productUrl)}" style="display:inline-block;background:#1c1a17;color:#f7f5f0;text-decoration:none;padding:12px 24px;font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase">View piece</a></div>`,
-                    text: `${product.name}${sizeText} is back in stock at EXTRACT Premium Wear.\n\nShop now: ${productUrl}`,
-                }).catch((err) => console.error("Restock alert email error:", err.message));
-            }
+            // 100 at a time until nobody is left: each one is marked notified as it is taken
+            let waiting;
+            do {
+                waiting = await StockAlert.find({ productId: product._id, notified: false, size: { $in: sizeFilter } }).limit(100).lean();
+                for (const alert of waiting) {
+                    const claimed = await StockAlert.updateOne(
+                        { _id: alert._id, notified: false },
+                        { $set: { notified: true } }
+                    );
+                    if (claimed.modifiedCount !== 1) continue;
+                    const sizeText = alert.size ? ` (Size ${alert.size})` : "";
+                    const safeSubject = `Back in stock: ${String(product.name || "").replace(/[\r\n]+/g, " ")}${sizeText.replace(/[\r\n]+/g, " ")}`;
+                    await sendEmail({
+                        to: alert.email,
+                        subject: safeSubject,
+                        html: `<div style="font-family:Helvetica,Arial,sans-serif;color:#1c1a17;max-width:540px;margin:0 auto;padding:24px;border:1px solid #e6e1d7"><p style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#787268;margin:0 0 8px">Back on the rack</p><h2 style="font-family:Georgia,serif;font-weight:400;margin:0 0 12px">${escapeHtml(product.name)}${escapeHtml(sizeText)} is back in stock</h2><p style="font-size:14px;line-height:1.6;color:#4d4943;margin:0 0 20px">You asked us to let you know when this piece returned. Grab it before it sells out again.</p><a href="${escapeHtml(productUrl)}" style="display:inline-block;background:#1c1a17;color:#f7f5f0;text-decoration:none;padding:12px 24px;font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase">View piece</a></div>`,
+                        text: `${product.name}${sizeText} is back in stock at EXTRACT Premium Wear.\n\nShop now: ${productUrl}`,
+                    }).catch((err) => console.error("Restock alert email error:", err.message));
+                }
+            } while (waiting.length === 100);
         } catch (err) {
             console.error("Restock alert batch error:", err.message);
         }
@@ -397,7 +428,7 @@ export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source
             $or: [{ paymentLockAt: { $exists: false } }, { paymentLockAt: null }, { paymentLockAt: { $lt: staleLock } }],
         },
         { $set: { paymentLockAt: lockTime } },
-        { new: true }
+        { returnDocument: "after" }
     );
 
     if (!locked) {
@@ -442,7 +473,7 @@ export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source
                         $unset: { paymentLockAt: 1 },
                         $push: { statusHistory: { status: "cancelled", by: source, note: "Out of stock at payment confirmation" } },
                     },
-                    { new: true }
+                    { returnDocument: "after" }
                 );
                 if (!cancelled) {
                     const latest = await Order.findById(locked._id);
@@ -483,7 +514,7 @@ export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source
                         $unset: { paymentLockAt: 1 },
                         $push: { statusHistory: { status: "cancelled", by: source, note: "Coupon unavailable at payment confirmation" } },
                     },
-                    { new: true }
+                    { returnDocument: "after" }
                 );
                 if (!cancelled) {
                     const latest = await Order.findById(locked._id);
@@ -522,7 +553,7 @@ export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source
                 $unset: { reservedUntil: 1, paymentLockAt: 1 },
                 $push: { statusHistory: { status: "paid", by: source } },
             },
-            { new: true }
+            { returnDocument: "after" }
         );
 
         if (!paid) {
@@ -605,7 +636,7 @@ const finishPaidOrder = async (paid, razorpayOrderId, razorpayPaymentId, source)
             ],
         },
         { $set: { invoiceLockAt: lockTime } },
-        { new: true }
+        { returnDocument: "after" }
     );
     if (!claimedInvoice) {
         for (let i = 0; i < 12; i++) {
@@ -629,7 +660,7 @@ const finishPaidOrder = async (paid, razorpayOrderId, razorpayPaymentId, source)
     const assigned = await Order.findOneAndUpdate(
         { _id: paid._id, invoiceLockAt: lockTime },
         { $set: { invoiceNumber }, $unset: { invoiceLockAt: 1 } },
-        { new: true }
+        { returnDocument: "after" }
     );
     if (!assigned) {
         await Order.updateOne({ _id: paid._id, invoiceLockAt: lockTime }, { $unset: { invoiceLockAt: 1 } }).catch(() => {});
@@ -659,7 +690,7 @@ export const failUnpaidOrder = async (orderId, reason, by) => {
     const failed = await Order.findOneAndUpdate(
         { _id: orderId, status: "created" },
         { $set: { status: "failed" }, $unset: { reservedUntil: 1 }, $push: { statusHistory: { status: "failed", by, note: reason } } },
-        { new: true }
+        { returnDocument: "after" }
     );
     if (!failed) return false;
     await releaseOrderStock(orderId);

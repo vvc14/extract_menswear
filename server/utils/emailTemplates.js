@@ -1,22 +1,18 @@
 import { escapeHtml as e } from "./httpError.js";
-import { trackingUrlFor } from "./storeProfile.js";
+import { trackingUrlFor, DEFAULT_STORE_PROFILE } from "./storeProfile.js";
 
-const STORE = {
-    name: process.env.STORE_NAME || "EXTRACT",
-    legalName: process.env.STORE_LEGAL_NAME || "EXTRACT Premium Wear",
-    address: process.env.STORE_ADDRESS || "Hyderabad, Telangana",
-    gstin: process.env.STORE_GSTIN || "36ANOPH4936K1ZI",
-    email: process.env.STORE_EMAIL || "support@extractmenswear.com",
-    phones: process.env.STORE_PHONES || "+91 63030 87021 / 78422 44095",
+// The admin's business details, falling back to the defaults in storeProfile.js
+const resolveStore = (profile) => {
+    const st = { ...DEFAULT_STORE_PROFILE, ...(profile || {}) };
+    return {
+        name: process.env.STORE_NAME || "EXTRACT",
+        legalName: st.legalName,
+        address: st.officeAddress,
+        gstin: st.gstin,
+        email: st.grievanceOfficerEmail,
+        phones: st.grievanceOfficerPhone,
+    };
 };
-
-const resolveStore = (override) => (override ? {
-    ...STORE,
-    legalName: override.legalName || STORE.legalName,
-    address: override.officeAddress || STORE.address,
-    gstin: override.gstin || STORE.gstin,
-    email: override.grievanceOfficerEmail || STORE.email,
-} : STORE);
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 const rs = (n) => `Rs. ${Number(n || 0).toLocaleString("en-IN")}`;

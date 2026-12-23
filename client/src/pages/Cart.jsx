@@ -18,7 +18,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useConfirm } from "../context/ConfirmContext";
 import { suppressBackToTop } from "../components/BackToTop";
 import usePageTitle from "../hooks/usePageTitle";
-import useStorefrontSettings from "../hooks/useStorefrontSettings";
+import useStorefrontSettings, { invalidateStorefrontSettings } from "../hooks/useStorefrontSettings";
 import { estimateDeliveryForPin, readSavedPin, savePin } from "../utils/deliveryEstimate";
 import { optimizeImageUrl, srcSetFor } from "../utils/imageSrcSet";
 import { isLowBandwidth, isOffline, useNetworkStatus } from "../utils/network";
@@ -393,6 +393,15 @@ export default function Cart() {
         return () => controller.abort();
     }, [couponCodeApplied, subtotal, dispatch]);
 
+    // Server-priced lines → cart updates (stock is unchanged)
+    const refreshedLines = (lines) => (lines || []).map((line) => ({
+        id: String(line.productId),
+        size: line.size,
+        price: line.price,
+        shippingCost: line.shippingCost,
+        stock: items.find((i) => i._id === String(line.productId) && (i.size || "") === line.size)?.stock,
+    }));
+
     const handleCheckout = async () => {
         if (placingOrder) return;
         setCheckoutError("");
@@ -475,7 +484,23 @@ export default function Cart() {
         if (chosenMethod === "cod") {
             setCheckoutStage("creating");
             try {
-                const { data } = await API.post("/payment/cod/order", orderPayload, { timeout: 45000 });
+                const placeCod = (expectedTotal) => API.post("/payment/cod/order", { ...orderPayload, expectedTotal }, { timeout: 45000 });
+                const seenTotal = baseTotal + cod.fee;
+                let response;
+                try {
+                    response = await placeCod(seenTotal);
+                } catch (err) {
+                    const changed = err.response?.data;
+                    if (changed?.code !== "PRICE_CHANGED") throw err;
+                    dispatch(updateCartStocks(refreshedLines(changed.items)));
+                    invalidateStorefrontSettings({ cod: { ...cod, fee: changed.summary.codFee } });
+                    const proceed = await confirm(
+                        `Prices were updated. Your new total is ₹${changed.summary.total.toLocaleString("en-IN")} (was ₹${seenTotal.toLocaleString("en-IN")}). Place the order?`
+                    );
+                    if (!proceed) return;
+                    response = await placeCod(changed.summary.total);
+                }
+                const { data } = response;
                 if (data.guestToken && data.orderId) {
                     try { sessionStorage.setItem(`extractGuestOrder:${data.orderId}`, data.guestToken); } catch { /* ignore */ }
                 }
@@ -516,13 +541,7 @@ export default function Cart() {
                 );
                 if (!proceed) {
                     await API.post("/payment/razorpay/cancel", { razorpayOrderId, ...(guestToken ? { guestToken } : {}) }).catch(() => {});
-                    dispatch(updateCartStocks((data.items || []).map((line) => ({
-                        id: String(line.productId),
-                        size: line.size,
-                        price: line.price,
-                        shippingCost: line.shippingCost,
-                        stock: items.find((i) => i._id === String(line.productId) && (i.size || "") === line.size)?.stock,
-                    }))));
+                    dispatch(updateCartStocks(refreshedLines(data.items)));
                     setCheckoutStage("");
                     return;
                 }

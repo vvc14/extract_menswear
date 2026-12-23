@@ -11,6 +11,7 @@ import { cacheGet, cacheSet, cacheDel, cacheClearPrefix } from "../utils/cache.j
 import { destroyCloudinaryAsset } from "../middleware/upload.js";
 import { DEFAULT_STORE_PROFILE, DEFAULT_COD_SETTINGS } from "../utils/storeProfile.js";
 import { notifyRestockAlerts } from "../services/orderService.js";
+import Subscriber from "../models/Subscriber.js";
 
 const cleanupUploads = (req) =>
     Promise.all((req.uploadedAssets || []).map((a) => destroyCloudinaryAsset(a.public_id, a.resource_type)));
@@ -267,7 +268,7 @@ export const updateProduct = async (req, res) => {
         const stockModified = stockTouched || updates.stock !== undefined;
         const filter = { _id: current._id };
         if (stockModified) filter.stock = current.stock; // lost-update guard
-        const product = await Product.findOneAndUpdate(filter, { $set: updates }, { new: true, runValidators: true }).select("-reviews").lean();
+        const product = await Product.findOneAndUpdate(filter, { $set: updates }, { returnDocument: "after", runValidators: true }).select("-reviews").lean();
         if (!product) return res.status(409).json({ message: "Stock changed while saving (an order came in). Reload and try again." });
         committed = true;
         cacheClearPrefix("facets:");
@@ -353,7 +354,7 @@ export const updateUserRole = async (req, res) => {
         const user = await User.findByIdAndUpdate(
             req.params.id,
             { $set: { role }, $inc: { tokenVersion: 1 } },
-            { new: true }
+            { returnDocument: "after" }
         ).select("-password -tokenVersion");
 
         if (!user) return res.status(404).json({ message: "User not found" });
@@ -433,7 +434,7 @@ export const updateCategoryOptions = async (req, res) => {
         if (styles !== undefined) update.styles = clean(styles, "Styles");
         if (sizes !== undefined) update.sizes = [...new Set(clean(sizes, "Sizes").map(sizeName))];
 
-        const option = await CategoryOption.findOneAndUpdate({ category }, { $set: update }, { new: true, upsert: true });
+        const option = await CategoryOption.findOneAndUpdate({ category }, { $set: update }, { returnDocument: "after", upsert: true });
         res.json(option);
     } catch (error) {
         handleError(res, error, "Update category options");
@@ -514,7 +515,24 @@ const SETTING_RULES = {
         if (grievanceOfficerEmail && !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}$/.test(grievanceOfficerEmail)) {
             throw httpError(400, "Grievance officer email does not look valid");
         }
+        const number = (field, label, max) => {
+            const raw = String(v[field] ?? "").trim();
+            if (!raw) return "";
+            const n = Number(raw);
+            if (!(n > 0 && n <= max)) throw httpError(400, `${label} must be a number between 0 and ${max}`);
+            return n;
+        };
+        const hsn = (field) => {
+            const code = String(v[field] ?? "").trim();
+            if (code && !/^\d{4,8}$/.test(code)) throw httpError(400, "HSN codes are 4 to 8 digits");
+            return code;
+        };
         return {
+            gstRate: number("gstRate", "GST rate", 40),
+            gstRateHigh: number("gstRateHigh", "Higher GST rate", 40),
+            gstRateThreshold: number("gstRateThreshold", "GST price limit", 10_000_000),
+            hsnShirts: hsn("hsnShirts"),
+            hsnTrousers: hsn("hsnTrousers"),
             legalName: String(v.legalName ?? "").trim().slice(0, 120) || DEFAULT_STORE_PROFILE.legalName,
             gstin: gstin || DEFAULT_STORE_PROFILE.gstin,
             officeAddress: String(v.officeAddress ?? "").trim().slice(0, 260) || DEFAULT_STORE_PROFILE.officeAddress,
@@ -652,7 +670,7 @@ export const updateSetting = async (req, res) => {
         const setting = await Setting.findOneAndUpdate(
             { key },
             { $set: { value: rule(value), updatedAt: Date.now() } },
-            { new: true, upsert: true }
+            { returnDocument: "after", upsert: true }
         ).lean();
         cacheDel("setting:storefront");
         cacheDel("setting:storeProfile");
@@ -662,5 +680,14 @@ export const updateSetting = async (req, res) => {
         res.json(setting);
     } catch (error) {
         handleError(res, error, "Update setting");
+    }
+};
+
+// GET /api/admin/subscribers — newsletter signups, newest first
+export const getSubscribers = async (req, res) => {
+    try {
+        res.json(await Subscriber.find().select("email source subscribedAt -_id").sort({ subscribedAt: -1 }).lean());
+    } catch (error) {
+        handleError(res, error, "Get subscribers");
     }
 };

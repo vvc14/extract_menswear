@@ -22,6 +22,9 @@ const orderSchema = new mongoose.Schema({
             price: Number,
             quantity: { type: Number, min: 1 },
             size: String,
+            // GST details as they were when the order was placed
+            hsn: String,
+            gstRate: Number,
             imageUrl: String,
             images: { type: [String], default: [] },
         },
@@ -70,6 +73,7 @@ const orderSchema = new mongoose.Schema({
     refund: {
         status: { type: String, enum: ["pending", "processed", "failed"] },
         razorpayRefundId: String,
+        reference: String, // UPI / bank reference of a COD refund paid by hand
         amount: Number,
         reason: String,
         error: String,

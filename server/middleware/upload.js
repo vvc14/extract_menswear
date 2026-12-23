@@ -1,6 +1,6 @@
 import fs from "fs";
 import multer from "multer";
-import streamifier from "streamifier";
+import { Readable } from "stream";
 import { httpError } from "../utils/httpError.js";
 
 const storage = multer.memoryStorage();
@@ -82,7 +82,7 @@ const uploadOne = (file) =>
             },
             (error, result) => (error ? reject(error) : resolve({ secure_url: result.secure_url, public_id: result.public_id, resource_type: isVideo ? "video" : "image" }))
         );
-        const source = file.path ? fs.createReadStream(file.path) : streamifier.createReadStream(file.buffer);
+        const source = file.path ? fs.createReadStream(file.path) : Readable.from([file.buffer]);
         source.on("error", reject).pipe(stream);
     });
 

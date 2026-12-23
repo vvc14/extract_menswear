@@ -40,7 +40,7 @@ const ensureWishlist = async (userId) => {
         return await Wishlist.findOneAndUpdate(
             { userId },
             { $setOnInsert: { userId, items: [] } },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: "after" }
         );
     } catch (err) {
         if (err?.code === 11000) return Wishlist.findOne({ userId });
@@ -72,14 +72,14 @@ export const syncWishlist = async (req, res) => {
             wishlist = await Wishlist.findOneAndUpdate(
                 { userId: req.user.id },
                 { $set: { userId: req.user.id, items } },
-                { upsert: true, new: true }
+                { upsert: true, returnDocument: "after" }
             ).lean();
         } catch (err) {
             if (err?.code !== 11000) throw err;
             wishlist = await Wishlist.findOneAndUpdate(
                 { userId: req.user.id },
                 { $set: { items } },
-                { new: true }
+                { returnDocument: "after" }
             ).lean();
         }
         res.json(await presentWishlist(wishlist, byId));

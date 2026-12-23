@@ -185,6 +185,31 @@ export default function AdminSettings() {
                         </div>
                     </div>
 
+                    <fieldset className="space-y-2">
+                        <legend className={LABEL_CLS}>GST on invoices (ask your accountant; blank rate = no tax breakup)</legend>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            {[
+                                ["hsnShirts", "HSN code, shirts"],
+                                ["hsnTrousers", "HSN code, trousers"],
+                                ["gstRate", "GST rate %"],
+                                ["gstRateHigh", "Higher rate % (optional)"],
+                                ["gstRateThreshold", "Higher rate above ₹ per piece"],
+                            ].map(([key, label]) => (
+                                <div key={key} className="space-y-1.5">
+                                    <label htmlFor={`sp-${key}`} className={LABEL_CLS}>{label}</label>
+                                    <input
+                                        id={`sp-${key}`}
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={profile[key] ?? ""}
+                                        onChange={(e) => setProfile((p) => ({ ...p, [key]: e.target.value.replace(/[^\d.]/g, "").slice(0, 8) }))}
+                                        className={INPUT_CLS}
+                                    />
+                                </div>
+                            ))}
+                        </div>
+                    </fieldset>
+
                     <div className="space-y-1.5">
                         <label htmlFor="sp-addr" className={LABEL_CLS}>Registered Office / Store Address</label>
                         <input

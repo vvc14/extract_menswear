@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, Fragment } from "react";
 import API, { apiErrorMessage } from "../services/api";
-import { useConfirm } from "../context/ConfirmContext";
+import { useConfirm, usePrompt } from "../context/ConfirmContext";
 import useDialog from "../hooks/useDialog";
 import { lockBodyScroll } from "../utils/scrollLock";
 import { motion, AnimatePresence } from "framer-motion";
@@ -12,6 +12,21 @@ import {
 import { trackingUrlFor } from "../utils/trackingLinks";
 
 const STUCK_REFUND_MS = 10 * 60 * 1000;
+// The server sends at most 200 at a time. An order arriving mid-way can shift one onto two pages, hence the Map.
+const fetchEveryOrder = async () => {
+    const byId = new Map();
+    for (let page = 1, pages = 1; page <= pages; page += 1) {
+        const { data } = await API.get("/orders/admin", { params: { page, limit: 200 } });
+        pages = data.pages;
+        for (const order of data.orders) byId.set(order._id, order);
+    }
+    return [...byId.values()];
+};
+
+// Cash on Delivery refunds are paid by hand, only for parcels that were delivered and came back
+const canRecordCodRefund = (order) =>
+    order.paymentMethod === "cod" && order.status === "returned" && Boolean(order.deliveredAt || order.returnReason) && order.refund?.status !== "processed";
+
 const canInitiateOrRetryRefund = (order) => {
     if (order.paymentMethod === "cod") return false;
     if (!["cancelled", "returned"].includes(order.status) || !order.razorpayPaymentId) return false;
@@ -54,6 +69,7 @@ export default function AdminOrders() {
     const [toast, setToast] = useState("");
     const [stats, setStats] = useState(null);
     const confirm = useConfirm();
+    const prompt = usePrompt();
     const toastTimerRef = useRef(null);
 
     const setRowBusy = useCallback((id, busy) => {
@@ -96,11 +112,11 @@ export default function AdminOrders() {
 
     const fetchOrders = useCallback(async () => {
         try {
-            const [{ data }, statsRes] = await Promise.all([
-                API.get("/orders/admin"),
+            const [data, statsRes] = await Promise.all([
+                fetchEveryOrder(),
                 API.get("/orders/admin/stats").catch(() => ({ data: null })),
             ]);
-            setOrders(Array.isArray(data) ? data : []);
+            setOrders(data);
             setStats(statsRes.data);
         } catch (err) {
             showToast(apiErrorMessage(err, "Failed to load orders"));
@@ -173,6 +189,27 @@ export default function AdminOrders() {
         }
     };
 
+    const handleRecordRefund = async (orderId, amount) => {
+        if (updatingIds.has(orderId)) return;
+        const reference = await prompt({
+            title: "Record refund",
+            message: `Send ₹${amount.toLocaleString("en-IN")} to the customer by UPI or bank first, then enter the payment reference.`,
+            label: "Payment reference",
+            confirmLabel: "Record refund",
+        });
+        if (!reference) return;
+        setRowBusy(orderId, true);
+        try {
+            const { data } = await API.post(`/orders/${orderId}/refund`, { reference });
+            showToast(data.message || "Refund recorded");
+            await fetchOrders();
+        } catch (err) {
+            showToast(apiErrorMessage(err, "Could not record the refund"));
+        } finally {
+            setRowBusy(orderId, false);
+        }
+    };
+
     const handleShipOrderSubmit = async (e) => {
         e.preventDefault();
         if (!shippingModal) return;
@@ -237,6 +274,7 @@ export default function AdminOrders() {
     const renderActions = (order, actions, align) => {
         const busy = updatingIds.has(order._id);
         const showRefundBtn = canInitiateOrRetryRefund(order);
+        const showRecordBtn = canRecordCodRefund(order);
         return (
         <div className={`flex items-center gap-1.5 flex-wrap ${align}`}>
             {actions.map((a) => (
@@ -272,7 +310,18 @@ export default function AdminOrders() {
                     {busy ? "..." : order.refund?.status ? "Retry refund" : "Initiate refund"}
                 </button>
             )}
-            {actions.length === 0 && !showRefundBtn && <span className="text-[14px] text-slate-400">No actions</span>}
+            {showRecordBtn && (
+                <button
+                    type="button"
+                    onClick={() => handleRecordRefund(order._id, (order.totalAmount || 0) + (order.shipping || 0) + (order.codFee || 0))}
+                    disabled={busy}
+                    className="inline-flex items-center min-h-[44px] gap-1.5 px-3 py-1.5 rounded-lg text-[14px] font-bold whitespace-nowrap bg-amber-50 text-amber-700 hover:bg-amber-100 disabled:opacity-50"
+                >
+                    <HiOutlineRefresh className="w-3.5 h-3.5" aria-hidden="true" />
+                    {busy ? "..." : "Record refund"}
+                </button>
+            )}
+            {actions.length === 0 && !showRefundBtn && !showRecordBtn && <span className="text-[14px] text-slate-400">No actions</span>}
         </div>
         );
     };
@@ -471,7 +520,7 @@ export default function AdminOrders() {
                                                         {order.refund?.status && (
                                                             <div className={`p-2.5 rounded-lg border text-[14px] break-words ${order.refund.status === "failed" ? "bg-rose-50 border-rose-200 text-rose-800" : "bg-emerald-50 border-emerald-200 text-emerald-800"}`}>
                                                                 <p className="text-[14px] font-bold uppercase tracking-wider mb-0.5">Refund {order.refund.status}</p>
-                                                                <p className="break-all">₹{Number(order.refund.amount || 0).toLocaleString("en-IN")}{order.refund.razorpayRefundId ? ` · ${order.refund.razorpayRefundId}` : ""}</p>
+                                                                <p className="break-all">₹{Number(order.refund.amount || 0).toLocaleString("en-IN")}{order.refund.razorpayRefundId || order.refund.reference ? ` · ${order.refund.razorpayRefundId || order.refund.reference}` : ""}</p>
                                                                 {order.refund.error && <p>{order.refund.error}</p>}
                                                             </div>
                                                         )}
