@@ -251,6 +251,9 @@ export default function ProductDetail() {
                 if (controller.signal.aborted) return;
                 setProduct(data);
                 if (data) {
+                    // A size clicked on a product card arrives as ?size=M
+                    const wanted = new URLSearchParams(window.location.search).get("size");
+                    if (wanted && data.sizes?.includes(wanted)) setSelectedSize(wanted);
                     recordRecentlyViewed(data);
                     setRecentlyViewed(getRecentlyViewed(data._id).slice(0, 4));
                     try {

@@ -650,7 +650,7 @@ export default function CategoryListing({ config }) {
 
                     <div ref={gridRef} className="flex-1 min-w-0 relative" aria-busy={refreshing}>
                         {status === "loading" ? (
-                            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-5" role="status" aria-label={`Loading ${plural}`}>
+                            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5" role="status" aria-label={`Loading ${plural}`}>
                                 {[...Array(8)].map((_, i) => <SkeletonCard key={i} />)}
                             </div>
                         ) : status === "error" ? (
@@ -676,7 +676,7 @@ export default function CategoryListing({ config }) {
                         ) : (
                             <>
                                 <h2 className="sr-only">{title}</h2>
-                                <ul className={`grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-5 gap-y-7 sm:gap-y-9 transition-opacity ${refreshing ? "opacity-40 pointer-events-none" : ""}`}>
+                                <ul className={`grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5 gap-y-7 sm:gap-y-9 transition-opacity ${refreshing ? "opacity-40 pointer-events-none" : ""}`}>
                                     {products.map((p, i) => (
                                         <li key={p._id}>
                                             <ProductCard

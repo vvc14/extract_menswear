@@ -87,22 +87,19 @@ function ProductCard({ product, colorVariants = [], compact = false, eager = fal
         : 0);
     const originalPrice = active.originalPrice || 0;
 
-    const handleQuickAdd = (e, size = "") => {
+    // Only for pieces without sizes; clicking a size opens the product page instead
+    const handleQuickAdd = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (outOfStock) return;
-        const avail = size ? stockForSize(active, size) : Math.max(0, active.stock || 0);
+        const avail = Math.max(0, active.stock || 0);
         if (avail <= 0) return;
-        const normalizedSize = typeof size === "string" ? size.trim().toUpperCase() : "";
-        const inCart = store.getState().cart.items.find(
-            (i) => i._id === active._id && (i.size || "") === normalizedSize,
-        )?.quantity || 0;
+        const inCart = store.getState().cart.items.find((i) => i._id === active._id && !i.size)?.quantity || 0;
         const cap = Math.min(avail, MAX_QTY_PER_LINE);
         if (inCart >= cap) {
             setAddedLabel("Max in bag");
         } else {
-            dispatch(addToCart({ ...active, size, stock: avail, qtyToAdd: 1 }));
-            setAddedLabel(size ? `Added ${size} to bag` : "Added to bag");
+            dispatch(addToCart({ ...active, size: "", stock: avail, qtyToAdd: 1 }));
+            setAddedLabel("Added to bag");
         }
         if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
         resetTimerRef.current = setTimeout(() => setAddedLabel(""), 1800);
@@ -193,7 +190,7 @@ function ProductCard({ product, colorVariants = [], compact = false, eager = fal
                                     {addedLabel}
                                 </p>
                             ) : hasSizes ? (
-                                <div className="flex flex-wrap items-center justify-center gap-1" role="group" aria-label={`Quick add size for ${active.name}`}>
+                                <div className="flex flex-wrap items-center justify-center gap-1" role="group" aria-label={`Sizes for ${active.name}`}>
                                     {sizes.map((size) => {
                                         const avail = stockForSize(active, size);
                                         const soldOutSize = avail <= 0;
@@ -202,8 +199,8 @@ function ProductCard({ product, colorVariants = [], compact = false, eager = fal
                                                 key={size}
                                                 type="button"
                                                 disabled={soldOutSize}
-                                                onClick={(e) => handleQuickAdd(e, size)}
-                                                aria-label={soldOutSize ? `Size ${size} sold out` : `Quick add size ${size} to bag`}
+                                                onClick={() => navigate(`/product/${active._id}?size=${encodeURIComponent(size)}`)}
+                                                aria-label={soldOutSize ? `Size ${size} sold out` : `Open in size ${size}`}
                                                 className={`relative min-w-[30px] h-7 px-1.5 text-[12.5px] font-serif tabular-nums transition-colors ${
                                                     soldOutSize
                                                         ? "text-slate-400/75 dark:text-slate-500/70 cursor-not-allowed after:content-[''] after:absolute after:left-1 after:right-1 after:top-1/2 after:h-px after:-rotate-[26deg] after:bg-slate-400/80 dark:after:bg-slate-500/80"
@@ -218,7 +215,7 @@ function ProductCard({ product, colorVariants = [], compact = false, eager = fal
                             ) : (
                                 <button
                                     type="button"
-                                    onClick={(e) => handleQuickAdd(e, "")}
+                                    onClick={handleQuickAdd}
                                     className="w-full py-1 text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-900 dark:text-[#e0dbd2] hover:bg-[#1c1a17] hover:text-[#f7f5f0] dark:hover:bg-[#dcd6cc] dark:hover:text-[#22211f] transition-colors cursor-pointer"
                                 >
                                     Quick add to bag
