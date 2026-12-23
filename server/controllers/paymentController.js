@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import mongoose from "mongoose";
+import { ipKeyGenerator } from "express-rate-limit";
 import razorpayInstance from "../config/razorpay.js";
 import Order from "../models/Order.js";
 import Cart from "../models/Cart.js";
@@ -22,10 +23,14 @@ import {
     generateGuestToken,
     hashGuestToken,
     verifyGuestToken,
+    notifyRefundFailed,
 } from "../services/orderService.js";
 
 const MAX_LINES = 50;
 const MAX_QTY_PER_LINE = 20;
+// Guests need no account, so cap how much stock they can hold without paying
+const MAX_GUEST_PIECES = 10;
+const MAX_GUEST_OPEN_ORDERS = 5; // per connection (IP address)
 
 const isHex = (v) => typeof v === "string" && /^[0-9a-f]{64}$/i.test(v);
 
@@ -158,6 +163,26 @@ const resolveBuyer = async (req, address) => {
     };
 };
 
+// shortcut: in-memory, so it only serialises guest checkouts on one server; move to the DB if the API runs on several
+const guestCheckoutsInFlight = new Set();
+
+// One guest checkout at a time per connection, so parallel requests can't all pass the open-order count
+const limitGuest = async (ipHash, items, res) => {
+    if (items.reduce((sum, i) => sum + i.quantity, 0) > MAX_GUEST_PIECES) {
+        throw httpError(400, `Guest orders are limited to ${MAX_GUEST_PIECES} pieces. Please sign in to order more.`);
+    }
+    const busy = () => httpError(429, "You have several unfinished orders. Please sign in, or try again later.");
+    // res.closed: the shopper already left, so "close" will never fire to release the lock
+    if (res.closed || guestCheckoutsInFlight.has(ipHash)) throw busy();
+    guestCheckoutsInFlight.add(ipHash);
+    res.once("close", () => guestCheckoutsInFlight.delete(ipHash));
+    const open = await Order.countDocuments({
+        guestIpHash: ipHash,
+        $or: [{ status: "created" }, { status: "paid", paymentMethod: "cod" }],
+    });
+    if (open >= MAX_GUEST_OPEN_ORDERS) throw busy();
+};
+
 // POST /api/payment/razorpay/order — validate cart, reserve stock + coupon, create Razorpay order (signed-in or guest)
 export const createOrder = async (req, res) => {
     let reservedItems = null;
@@ -182,6 +207,8 @@ export const createOrder = async (req, res) => {
         for (const p of previous) await failUnpaidOrder(p._id, "Superseded by a new checkout", "system");
 
         const { verifiedItems, subtotal, shipping } = await priceItems(items);
+        const guestIpHash = buyer.isGuest ? hashGuestToken(ipKeyGenerator(req.ip)) : undefined;
+        if (buyer.isGuest) await limitGuest(guestIpHash, verifiedItems, res);
 
         let coupon = null;
         let discountAmount = 0;
@@ -223,6 +250,7 @@ export const createOrder = async (req, res) => {
             paymentMethod: "razorpay",
             ...(buyer.userId ? { userId: buyer.userId } : {}),
             isGuest: buyer.isGuest,
+            guestIpHash,
             ...(guestToken ? { guestAccessHash: hashGuestToken(guestToken) } : {}),
             userEmail: buyer.userEmail,
             userName: buyer.userName,
@@ -310,6 +338,8 @@ export const createCodOrder = async (req, res) => {
         for (const p of previous) await failUnpaidOrder(p._id, "Superseded by a Cash on Delivery order", "system");
 
         const { verifiedItems, subtotal, shipping } = await priceItems(items);
+        const guestIpHash = buyer.isGuest ? hashGuestToken(ipKeyGenerator(req.ip)) : undefined;
+        if (buyer.isGuest) await limitGuest(guestIpHash, verifiedItems, res);
 
         let coupon = null;
         let discountAmount = 0;
@@ -351,6 +381,7 @@ export const createCodOrder = async (req, res) => {
             invoiceNumber,
             ...(buyer.userId ? { userId: buyer.userId } : {}),
             isGuest: buyer.isGuest,
+            guestIpHash,
             ...(guestToken ? { guestAccessHash: hashGuestToken(guestToken) } : {}),
             userEmail: buyer.userEmail,
             userName: buyer.userName,
@@ -581,14 +612,7 @@ export const razorpayWebhook = async (req, res) => {
     // Everything async stays inside this try: Express 4 ignores a rejected async handler, and an
     // unhandled rejection restarts the server in production.
     try {
-        if (eventId) {
-            try {
-                await WebhookEvent.create({ _id: eventId, event: event.event });
-            } catch (err) {
-                if (err?.code === 11000) return res.json({ received: true, duplicate: true });
-                throw err;
-            }
-        }
+        if (eventId && (await WebhookEvent.exists({ _id: eventId }))) return res.json({ received: true, duplicate: true });
 
         const payment = event?.payload?.payment?.entity;
         const refund = event?.payload?.refund?.entity;
@@ -620,7 +644,7 @@ export const razorpayWebhook = async (req, res) => {
                         ? Math.round(Number(refund.amount)) / 100
                         : null;
                     // Events can arrive out of order: never move a processed refund back to failed
-                    await Order.updateOne(
+                    const updated = await Order.findOneAndUpdate(
                         { razorpayPaymentId: refund.payment_id, ...(status === "failed" ? { "refund.status": { $ne: "processed" } } : {}) },
                         {
                             $set: {
@@ -632,15 +656,22 @@ export const razorpayWebhook = async (req, res) => {
                             $push: { statusHistory: { status: `refund-${status}`, by: "webhook", note: refund.id } },
                         }
                     );
+                    if (updated && status === "failed") notifyRefundFailed(updated, "Refund failed at gateway");
                 }
                 break;
             default:
                 break;
         }
+        // Remember the event only now: if the server dies mid-way, Razorpay's retry must be processed.
+        // The work above is safe to repeat.
+        if (eventId) {
+            await WebhookEvent.create({ _id: eventId, event: event.event }).catch((err) => {
+                if (err?.code !== 11000) throw err;
+            });
+        }
         res.json({ received: true });
     } catch (error) {
-        // Forget the event so Razorpay's retry is processed; 5xx makes Razorpay retry the delivery
-        if (eventId) await WebhookEvent.deleteOne({ _id: eventId }).catch(() => {});
+        // 5xx makes Razorpay retry the delivery
         console.error("Webhook processing error:", error);
         res.status(500).json({ message: "Webhook processing failed" });
     }

@@ -199,6 +199,7 @@ export const issueRefund = async (orderId, reason, actor = "system") => {
             }
         );
         console.error(`Refund failed for order ${orderId}:`, message);
+        notifyRefundFailed(claimed, message);
         return { failed: true, error: message };
     }
 };
@@ -341,6 +342,12 @@ export const notifyAdmin = (subject, text, replyTo) => {
     if (!to) return;
     safeSend({ to, subject, text, replyTo }, "Admin notification");
 };
+
+export const notifyRefundFailed = (order, reason) =>
+    notifyAdmin(
+        `Refund failed — ${order.invoiceNumber || order.razorpayOrderId}`,
+        `The customer has not been refunded.\n\nInvoice: ${order.invoiceNumber || "-"}\nCustomer: ${order.userName} (${order.userEmail})\nAmount: Rs.${orderChargeRupees(order)}\nReason: ${reason}\n\nOpen the order in the admin panel and use "Retry refund".`
+    );
 
 // ─── Payment confirmation (shared by /verify and the webhook) ───
 // Confirms with Razorpay that the payment belongs to this order and covers the full amount,

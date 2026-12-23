@@ -6,6 +6,7 @@ const orderSchema = new mongoose.Schema({
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     isGuest: { type: Boolean, default: false },
     guestAccessHash: { type: String, select: false },
+    guestIpHash: { type: String, select: false },
     userEmail: { type: String },
     userName: { type: String },
     paymentMethod: { type: String, enum: ["razorpay", "cod"], default: "razorpay" },
@@ -99,5 +100,6 @@ orderSchema.index({ invoiceNumber: 1 }, { unique: true, sparse: true });
 orderSchema.index({ status: 1, createdAt: -1 });
 orderSchema.index({ status: 1, reservedUntil: 1 });
 orderSchema.index({ createdAt: -1 });
+orderSchema.index({ guestIpHash: 1, status: 1 }, { sparse: true });
 
 export default mongoose.model("Order", orderSchema);

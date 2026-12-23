@@ -1161,6 +1161,88 @@ await test("stock alerts, newsletter signup, review fitRating, and brand/fit fac
     assert.equal(revRes.body.reviews[0].fitRating, "true");
 });
 
+await test("a webhook is only marked handled after the work is done, so a crash mid-way is retried", async () => {
+    const { default: WebhookEvent } = await imp("models/WebhookEvent.js");
+    const u = await makeUser();
+    const p = await makeProduct();
+    const res = await checkout(u.auth, [{ productId: p._id, size: "M", quantity: 1 }]);
+    const { razorpay_payment_id } = pay(res.body.orderId);
+    const evt = { event: "payment.captured", payload: { payment: { entity: { id: razorpay_payment_id, order_id: res.body.orderId } } } };
+    const original = razorpay.payments.fetch;
+    let markedEarly = null;
+    razorpay.payments.fetch = async (id) => {
+        markedEarly = !!(await WebhookEvent.exists({ _id: "evt_crash" }));
+        return original(id);
+    };
+    try {
+        assert.equal((await webhook(evt, "evt_crash")).status, 200);
+    } finally {
+        razorpay.payments.fetch = original;
+    }
+    assert.equal(markedEarly, false);
+    assert.equal((await webhook(evt, "evt_crash")).body.duplicate, true);
+});
+
+const guestCheckout = (ip, email, items, path = "razorpay") =>
+    request(app).post(`/api/payment/${path}/order`).set("X-Forwarded-For", ip)
+        .send({ guestEmail: email, shippingAddress: { ...address, phone: `9${String(Math.random()).slice(2, 11)}` }, items });
+
+await test("a guest order is limited to 10 pieces", async () => {
+    const p = await makeProduct({ price: 100, sizeStock: [{ size: "S", stock: 0 }, { size: "M", stock: 50 }], stock: 50 });
+    const over = await guestCheckout("10.0.0.1", "bulk@example.com", [{ productId: p._id, size: "M", quantity: 11 }]);
+    assert.equal(over.status, 400, JSON.stringify(over.body));
+    assert.equal(await stockOf(p._id, "M"), 50);
+    assert.equal((await guestCheckout("10.0.0.1", "bulk@example.com", [{ productId: p._id, size: "M", quantity: 10 }])).status, 200);
+});
+
+await test("one connection can't hold stock under endless made-up guest emails", async () => {
+    const p = await makeProduct({ price: 100, sizeStock: [{ size: "S", stock: 0 }, { size: "M", stock: 50 }], stock: 50 });
+    const line = [{ productId: p._id, size: "M", quantity: 1 }];
+    for (let i = 0; i < 5; i++) assert.equal((await guestCheckout("10.0.0.2", `hoard${i}@example.com`, line)).status, 200);
+    assert.equal((await guestCheckout("10.0.0.2", "hoard5@example.com", line)).status, 429);
+    assert.equal((await guestCheckout("10.0.0.2", "hoard6@example.com", line, "cod")).status, 429);
+    assert.equal(await stockOf(p._id, "M"), 45);
+    // Retrying with the same email replaces the old hold; other shoppers are unaffected
+    assert.equal((await guestCheckout("10.0.0.2", "hoard0@example.com", line)).status, 200);
+    assert.equal((await guestCheckout("10.0.0.3", "honest@example.com", line)).status, 200);
+});
+
+await test("parallel guest checkouts from one connection can't slip past the limit", async () => {
+    const p = await makeProduct({ price: 100, sizeStock: [{ size: "S", stock: 0 }, { size: "M", stock: 50 }], stock: 50 });
+    await Promise.all(Array.from({ length: 12 }, (_, i) =>
+        guestCheckout("10.0.0.4", `burst${i}@example.com`, [{ productId: p._id, size: "M", quantity: 1 }])));
+    assert.ok((await stockOf(p._id, "M")) >= 45);
+});
+
+await test("the team is emailed when a refund fails, at once or later from Razorpay", async () => {
+    const u = await makeUser();
+    const p = await makeProduct();
+    const failing = await placePaidOrder(u, [{ productId: p._id, size: "M", quantity: 1 }]);
+    const later = await placePaidOrder(u, [{ productId: p._id, size: "M", quantity: 1 }]);
+    await request(app).put(`/api/orders/${later._id}/status`).set(adminAuth).send({ status: "cancelled" });
+
+    const sent = [];
+    const originalFetch = globalThis.fetch;
+    Object.assign(process.env, { BREVO_API_KEY: "test", EMAIL_FROM: "shop@test.dev", ADMIN_NOTIFY_EMAIL: "team@test.dev" });
+    globalThis.fetch = async (_url, opts) => { sent.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({}) }; };
+    const toTeam = (order) => sent.filter((m) => m.to[0].email === "team@test.dev" && m.subject.includes(order.invoiceNumber));
+    try {
+        refundShouldFail = true;
+        await request(app).put(`/api/orders/${failing._id}/status`).set(adminAuth).send({ status: "cancelled" });
+        await Order.updateOne({ _id: later._id }, { $set: { "refund.status": "pending" } });
+        await webhook({ event: "refund.failed", payload: { refund: { entity: { id: "rfnd_x", payment_id: later.razorpayPaymentId } } } }, "evt_refund_fail");
+        await new Promise((r) => setTimeout(r, 300));
+        assert.equal(toTeam(failing).length, 1);
+        assert.equal(toTeam(later).length, 1);
+    } finally {
+        refundShouldFail = false;
+        globalThis.fetch = originalFetch;
+        delete process.env.BREVO_API_KEY;
+        delete process.env.EMAIL_FROM;
+        delete process.env.ADMIN_NOTIFY_EMAIL;
+    }
+});
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) console.log("Failed:\n - " + failures.join("\n - "));
 await mongoose.disconnect();
