@@ -131,7 +131,7 @@ export default function PaymentSuccess() {
                 <div className="lg:col-span-5 lg:col-start-8 w-full max-w-[460px] mx-auto lg:mx-0">
                     <Receipt aria-live="polite">
                         <ReceiptHead />
-                        <p className="mt-1 text-center text-[12px] font-semibold tracking-[0.08em] text-slate-600 dark:text-slate-300">GSTIN 36AN2PL8138D1ZP</p>
+                        <p className="mt-1 text-center text-[12px] font-semibold tracking-[0.08em] text-slate-600 dark:text-slate-300">GSTIN 36ANOPH4936K1ZI</p>
                         <ReceiptRule />
                         {(invoice || paidOnText || order?.razorpayPaymentId || deliverTo) && (
                             <dl className="flex flex-col gap-1.5">

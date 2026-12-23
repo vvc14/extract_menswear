@@ -4,7 +4,7 @@ import { Eagle } from "./brand/Logo";
 
 // Shop details exactly as printed on the Extract signboard.
 const PHONES = ["6303087021", "7842244095"];
-const GSTIN = "36AN2PL8138D1ZP";
+const GSTIN = "36ANOPH4936K1ZI";
 
 const LINK_GROUPS = [
     {

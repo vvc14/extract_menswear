@@ -4,7 +4,7 @@ const STORE = {
     name: process.env.STORE_NAME || "EXTRACT",
     legalName: process.env.STORE_LEGAL_NAME || "EXTRACT Premium Wear",
     address: process.env.STORE_ADDRESS || "Hyderabad, Telangana",
-    gstin: process.env.STORE_GSTIN || "36AN2PL8138D1ZP",
+    gstin: process.env.STORE_GSTIN || "36ANOPH4936K1ZI",
     email: process.env.STORE_EMAIL || "support@extractmenswear.com",
     phones: process.env.STORE_PHONES || "+91 63030 87021 / 78422 44095",
 };

@@ -7,14 +7,14 @@ import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
 const TERMS_LD = breadcrumbLd([{ name: "Home", path: "/" }, { name: "Terms of Use", path: "/terms" }]);
 
 const EFFECTIVE_DATE = "December 2026";
-const GSTIN = "36AN2PL8138D1ZP";
+const GSTIN = "36ANOPH4936K1ZI";
 
 const SECTIONS = [
     {
         id: "scope",
         title: "Who we are & acceptance",
         body: [
-            "This storefront is operated by EXTRACT Premium Wear, Hyderabad, Telangana, India (GSTIN 36AN2PL8138D1ZP). By browsing this website, creating an account, or placing an order, you agree to these Terms of Use together with our Privacy Policy, Shipping Policy, and Returns & Refunds Policy.",
+            "This storefront is operated by EXTRACT Premium Wear, Hyderabad, Telangana, India (GSTIN 36ANOPH4936K1ZI). By browsing this website, creating an account, or placing an order, you agree to these Terms of Use together with our Privacy Policy, Shipping Policy, and Returns & Refunds Policy.",
             "If you do not agree with any part of these terms, please do not use the storefront or place an order.",
         ],
     },

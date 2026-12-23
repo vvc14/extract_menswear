@@ -8,7 +8,7 @@ import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
 const ABOUT_LD = breadcrumbLd([{ name: "Home", path: "/" }, { name: "About", path: "/about" }]);
 
 const PHONES = ["6303087021", "7842244095"];
-const GSTIN = "36AN2PL8138D1ZP";
+const GSTIN = "36ANOPH4936K1ZI";
 const fmt = (p) => `${p.slice(0, 5)} ${p.slice(5)}`;
 
 /** The shopfront sign, rebuilt in HTML from the banner over the counter. */
