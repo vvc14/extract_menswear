@@ -9,6 +9,8 @@ import { handleError, httpError } from "../utils/httpError.js";
 import { normalizeSizeStock } from "../utils/inventory.js";
 import { cacheGet, cacheSet, cacheDel, cacheClearPrefix } from "../utils/cache.js";
 import { destroyCloudinaryAsset } from "../middleware/upload.js";
+import { DEFAULT_STORE_PROFILE, DEFAULT_COD_SETTINGS } from "../utils/storeProfile.js";
+import { notifyRestockAlerts } from "../services/orderService.js";
 
 const cleanupUploads = (req) =>
     Promise.all((req.uploadedAssets || []).map((a) => destroyCloudinaryAsset(a.public_id, a.resource_type)));
@@ -140,8 +142,14 @@ export const addProduct = async (req, res) => {
         const product = await Product.create({
             name,
             category,
+            brand: text(req.body.brand, 80) || "",
             fabric: text(req.body.fabric),
             style: text(req.body.style),
+            fit: text(req.body.fit, 60) || "",
+            pattern: text(req.body.pattern, 60) || "",
+            collar: text(req.body.collar, 60) || "",
+            sleeve: text(req.body.sleeve, 60) || "",
+            modelInfo: text(req.body.modelInfo, 160) || "",
             color: colorName(req.body.color),
             price: numbers.price,
             originalPrice: numbers.originalPrice || 0,
@@ -181,8 +189,14 @@ export const updateProduct = async (req, res) => {
             if (!["shirt", "trouser"].includes(req.body.category)) return res.status(400).json({ message: "Category must be shirt or trouser" });
             updates.category = req.body.category;
         }
+        if (req.body.brand !== undefined) updates.brand = text(req.body.brand, 80) || "";
         if (req.body.fabric !== undefined) updates.fabric = text(req.body.fabric);
         if (req.body.style !== undefined) updates.style = text(req.body.style);
+        if (req.body.fit !== undefined) updates.fit = text(req.body.fit, 60) || "";
+        if (req.body.pattern !== undefined) updates.pattern = text(req.body.pattern, 60) || "";
+        if (req.body.collar !== undefined) updates.collar = text(req.body.collar, 60) || "";
+        if (req.body.sleeve !== undefined) updates.sleeve = text(req.body.sleeve, 60) || "";
+        if (req.body.modelInfo !== undefined) updates.modelInfo = text(req.body.modelInfo, 160) || "";
         if (req.body.color !== undefined) updates.color = colorName(req.body.color);
 
         const rawPrice = req.body.price === undefined || req.body.price === "" ? current.price : req.body.price;
@@ -257,6 +271,19 @@ export const updateProduct = async (req, res) => {
         if (!product) return res.status(409).json({ message: "Stock changed while saving (an order came in). Reload and try again." });
         committed = true;
         cacheClearPrefix("facets:");
+
+        // Notify waiting shoppers if total stock or any specific size transitioned from 0 to > 0
+        const prevSizeMap = new Map((current.sizeStock || []).map((s) => [String(s.size).toUpperCase(), Number(s.stock || 0)]));
+        const perSizeRestocked = (product.sizeStock || [])
+            .filter((s) => Number(s.stock || 0) > 0 && (prevSizeMap.get(String(s.size).toUpperCase()) ?? (current.stock || 0)) <= 0)
+            .map((s) => String(s.size).toUpperCase());
+        const wholeProductRestocked = (current.stock || 0) <= 0 && (product.stock || 0) > 0;
+        const restockedSizes = wholeProductRestocked && !(product.sizeStock?.length)
+            ? (product.sizes || []).map((s) => String(s).toUpperCase())
+            : perSizeRestocked;
+        if (wholeProductRestocked || restockedSizes.length > 0) {
+            notifyRestockAlerts(product, restockedSizes);
+        }
         res.json(product);
     } catch (error) {
         handleError(res, error, "Update product");
@@ -453,11 +480,70 @@ const safeImageUrl = (raw) => {
     throw httpError(400, "Image URL must start with / or https://");
 };
 
+const safeSocialUrl = (raw, fieldName) => {
+    const s = String(raw ?? "").trim().slice(0, 300);
+    if (!s) return "";
+    if (/^https:\/\//i.test(s)) {
+        try {
+            const u = new URL(s);
+            if (u.protocol === "https:") return s;
+        } catch { /* fall through */ }
+    }
+    throw httpError(400, `${fieldName} must be a valid https:// URL`);
+};
+
+const GSTIN_FORMAT_RE = /^[0-9]{2}[A-Z0-9]{10}[1-9A-Z]Z[0-9A-Z]$/;
+
 const SETTING_RULES = {
     newArrivalsDays: (v) => {
         const n = Number(v);
         if (!Number.isInteger(n) || n < 1 || n > 365) throw httpError(400, "New arrivals days must be a whole number from 1 to 365");
         return n;
+    },
+    storeProfile: (v) => {
+        if (!v || typeof v !== "object" || Array.isArray(v)) throw httpError(400, "Invalid store profile settings");
+        const gstin = String(v.gstin ?? "").trim().toUpperCase().slice(0, 15);
+        if (gstin && !GSTIN_FORMAT_RE.test(gstin)) {
+            throw httpError(400, "GSTIN must be 15 characters (e.g. 36ANOPH4936K1ZI)");
+        }
+        const whatsappDigits = String(v.whatsappNumber ?? "").replace(/\D/g, "").slice(0, 15);
+        if (whatsappDigits && whatsappDigits.length < 10) {
+            throw httpError(400, "WhatsApp number must have at least 10 digits (include country code, e.g. 916303087021)");
+        }
+        const grievanceOfficerEmail = String(v.grievanceOfficerEmail ?? "").trim().slice(0, 120);
+        if (grievanceOfficerEmail && !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}$/.test(grievanceOfficerEmail)) {
+            throw httpError(400, "Grievance officer email does not look valid");
+        }
+        return {
+            legalName: String(v.legalName ?? "").trim().slice(0, 120) || DEFAULT_STORE_PROFILE.legalName,
+            gstin: gstin || DEFAULT_STORE_PROFILE.gstin,
+            officeAddress: String(v.officeAddress ?? "").trim().slice(0, 260) || DEFAULT_STORE_PROFILE.officeAddress,
+            grievanceOfficerName: String(v.grievanceOfficerName ?? "").trim().slice(0, 100),
+            grievanceOfficerEmail: grievanceOfficerEmail || DEFAULT_STORE_PROFILE.grievanceOfficerEmail,
+            grievanceOfficerPhone: String(v.grievanceOfficerPhone ?? "").trim().slice(0, 40) || DEFAULT_STORE_PROFILE.grievanceOfficerPhone,
+            countryOfOrigin: String(v.countryOfOrigin ?? "").trim().slice(0, 80) || "India",
+            manufacturer: String(v.manufacturer ?? "").trim().slice(0, 200) || DEFAULT_STORE_PROFILE.manufacturer,
+            whatsappNumber: whatsappDigits,
+            instagramUrl: safeSocialUrl(v.instagramUrl, "Instagram URL"),
+            facebookUrl: safeSocialUrl(v.facebookUrl, "Facebook URL"),
+            youtubeUrl: safeSocialUrl(v.youtubeUrl, "YouTube URL"),
+        };
+    },
+    cod: (v) => {
+        if (!v || typeof v !== "object" || Array.isArray(v)) throw httpError(400, "Invalid COD settings");
+        const fee = Number(v.fee ?? DEFAULT_COD_SETTINGS.fee);
+        const maxOrderAmount = Number(v.maxOrderAmount ?? DEFAULT_COD_SETTINGS.maxOrderAmount);
+        if (!Number.isInteger(fee) || fee < 0 || fee > 500) {
+            throw httpError(400, "COD fee must be a whole number between ₹0 and ₹500");
+        }
+        if (!Number.isInteger(maxOrderAmount) || maxOrderAmount < 0 || maxOrderAmount > 50000) {
+            throw httpError(400, "COD order limit must be a whole number between ₹0 and ₹50,000");
+        }
+        return {
+            enabled: Boolean(v.enabled),
+            fee,
+            maxOrderAmount,
+        };
     },
     announcementBar: (v) => {
         if (!v || typeof v !== "object" || Array.isArray(v)) throw httpError(400, "Invalid announcement bar settings");
@@ -504,12 +590,18 @@ const mergeStorefrontSettings = (rows) => {
         newArrivalsDays: 14,
         announcementBar: { ...DEFAULT_ANNOUNCEMENT_BAR },
         offerPopup: { ...DEFAULT_OFFER_POPUP },
+        storeProfile: { ...DEFAULT_STORE_PROFILE },
+        cod: { ...DEFAULT_COD_SETTINGS },
     };
     rows.forEach((s) => {
         if (s.key === "announcementBar" && s.value && typeof s.value === "object") {
             mapped.announcementBar = { ...DEFAULT_ANNOUNCEMENT_BAR, ...s.value };
         } else if (s.key === "offerPopup" && s.value && typeof s.value === "object") {
             mapped.offerPopup = { ...DEFAULT_OFFER_POPUP, ...s.value };
+        } else if (s.key === "storeProfile" && s.value && typeof s.value === "object") {
+            mapped.storeProfile = { ...DEFAULT_STORE_PROFILE, ...s.value };
+        } else if (s.key === "cod" && s.value && typeof s.value === "object") {
+            mapped.cod = { ...DEFAULT_COD_SETTINGS, ...s.value };
         } else {
             mapped[s.key] = s.value;
         }
@@ -526,9 +618,9 @@ export const getPublicSettings = async (req, res) => {
         if (cached) {
             return res.json(cached);
         }
-        const rows = await Setting.find({ key: { $in: ["announcementBar", "offerPopup"] } }).lean();
-        const { announcementBar, offerPopup } = mergeStorefrontSettings(rows);
-        const payload = { announcementBar, offerPopup };
+        const rows = await Setting.find({ key: { $in: ["announcementBar", "offerPopup", "storeProfile", "cod"] } }).lean();
+        const { announcementBar, offerPopup, storeProfile, cod } = mergeStorefrontSettings(rows);
+        const payload = { announcementBar, offerPopup, storeProfile, cod };
         if (process.env.NODE_ENV !== "test") cacheSet("setting:storefront", payload, 60_000);
         res.json(payload);
     } catch (error) {
@@ -563,6 +655,8 @@ export const updateSetting = async (req, res) => {
             { new: true, upsert: true }
         ).lean();
         cacheDel("setting:storefront");
+        cacheDel("setting:storeProfile");
+        cacheDel("setting:cod");
         cacheDel("setting:newArrivalsDays");
         cacheClearPrefix("facets:");
         res.json(setting);

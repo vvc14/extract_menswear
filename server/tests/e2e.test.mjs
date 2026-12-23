@@ -979,6 +979,188 @@ await test("sitemap.xml serves static pages and live product URLs, rupeesInWords
     assert.match(badCb.headers.location || "", /\/orders\?payment=pending/);
 });
 
+console.log("\nCompetitive-review features (Store Profile, COD, Guest Checkout, Fit & Alerts)");
+await test("admin storeProfile & cod settings validate, persist, and expose publicly", async () => {
+    // Reject bad GSTIN & bad URL
+    const badGstin = await request(app).put("/api/admin/settings").set(adminAuth).send({ key: "storeProfile", value: { gstin: "INVALID" } });
+    assert.equal(badGstin.status, 400);
+    const badUrl = await request(app).put("/api/admin/settings").set(adminAuth).send({ key: "storeProfile", value: { instagramUrl: "javascript:alert(1)" } });
+    assert.equal(badUrl.status, 400);
+
+    // Save valid store profile & COD settings
+    const saveProf = await request(app).put("/api/admin/settings").set(adminAuth).send({
+        key: "storeProfile",
+        value: {
+            legalName: "EXTRACT Menswear Pvt Ltd",
+            gstin: "36ANOPH4936K1ZI",
+            officeAddress: "Banjara Hills, Hyderabad, Telangana 500034",
+            grievanceOfficerName: "Ravi Kumar",
+            grievanceOfficerEmail: "grievance@extractmenswear.com",
+            grievanceOfficerPhone: "+91 63030 87021",
+            countryOfOrigin: "India",
+            manufacturer: "EXTRACT Menswear, Hyderabad",
+            whatsappNumber: "916303087021",
+            instagramUrl: "https://instagram.com/extractmenswear",
+        },
+    });
+    assert.equal(saveProf.status, 200);
+
+    const saveCod = await request(app).put("/api/admin/settings").set(adminAuth).send({
+        key: "cod",
+        value: { enabled: true, fee: 49, maxOrderAmount: 2500 },
+    });
+    assert.equal(saveCod.status, 200);
+
+    const pub = await request(app).get("/api/settings/storefront");
+    assert.equal(pub.status, 200);
+    assert.equal(pub.body.storeProfile.grievanceOfficerName, "Ravi Kumar");
+    assert.equal(pub.body.cod.enabled, true);
+    assert.equal(pub.body.cod.fee, 49);
+    assert.equal(pub.body.cod.maxOrderAmount, 2500);
+});
+
+await test("guest checkout works end-to-end with token-gated invoice access and order tracking", async () => {
+    const p = await makeProduct({ name: "Guest Linen Shirt", price: 1100, shippingCost: 50 });
+    const guestOrderRes = await request(app).post("/api/payment/razorpay/order").send({
+        guestEmail: "guestbuyer@example.com",
+        shippingAddress: { name: "Guest Buyer", phone: "9876543210", street: "10 MG Road", city: "Hyderabad", state: "Telangana", pincode: "500001", country: "India" },
+        items: [{ productId: p._id, size: "M", quantity: 1 }],
+    });
+    assert.equal(guestOrderRes.status, 200);
+    assert.ok(guestOrderRes.body.guestToken, "guest checkout must return a guestToken");
+    assert.ok(guestOrderRes.body.orderDbId, "guest checkout must return orderDbId");
+
+    // Verify payment completes the guest order
+    const verifyRes = await request(app).post("/api/payment/razorpay/verify").send(pay(guestOrderRes.body.orderId));
+    assert.equal(verifyRes.status, 200);
+    const { orderId, invoiceNumber } = verifyRes.body;
+    assert.match(invoiceNumber, /^EXT-\d{4}-\d{6}$/);
+
+    // Guest order & invoice PDF require the exact X-Guest-Token
+    assert.equal((await request(app).get(`/api/orders/${orderId}`)).status, 401);
+    assert.equal((await request(app).get(`/api/orders/${orderId}`).set("X-Guest-Token", "wrong_token")).status, 401);
+    const okOrder = await request(app).get(`/api/orders/${orderId}`).set("X-Guest-Token", guestOrderRes.body.guestToken);
+    assert.equal(okOrder.status, 200);
+    assert.equal(okOrder.body.isGuest, true);
+
+    const pdfRes = await request(app)
+        .get(`/api/orders/${orderId}/invoice`)
+        .set("X-Guest-Token", guestOrderRes.body.guestToken)
+        .buffer()
+        .parse((res, cb) => { const c = []; res.on("data", (d) => c.push(d)); res.on("end", () => cb(null, Buffer.concat(c))); });
+    assert.equal(pdfRes.status, 200);
+    assert.equal(pdfRes.body.subarray(0, 5).toString(), "%PDF-");
+
+    // Public guest tracking endpoint matches invoiceNumber + email only
+    assert.equal((await request(app).post("/api/orders/track").send({ invoiceNumber, email: "other@example.com" })).status, 404);
+    const tracked = await request(app).post("/api/orders/track").send({ invoiceNumber, email: "guestbuyer@example.com" });
+    assert.equal(tracked.status, 200);
+    assert.equal(tracked.body.invoiceNumber, invoiceNumber);
+    assert.equal(tracked.body.status, "paid");
+    assert.equal(tracked.body.shippingSummary.pincode, "500001");
+    assert.equal(tracked.body.shippingAddress, undefined, "tracking response must not leak street/phone PII");
+});
+
+await test("COD checkout enforces cap/toggle, reserves stock, adds codFee, and cancels without Razorpay refund", async () => {
+    await request(app).put("/api/admin/settings").set(adminAuth).send({ key: "cod", value: { enabled: true, fee: 49, maxOrderAmount: 2000 } });
+    const p = await makeProduct({ name: "COD Cotton Shirt", price: 900, shippingCost: 0 });
+    const expensive = await makeProduct({ name: "Expensive Blazer Shirt", price: 2500, shippingCost: 0 });
+    const addr = { name: "COD Shopper", phone: "9876543210", street: "22 Jubilee Hills", city: "Hyderabad", state: "Telangana", pincode: "500033", country: "India" };
+
+    // Over maxOrderAmount -> 400
+    const overCap = await request(app).post("/api/payment/cod/order").send({
+        guestEmail: "cod@example.com",
+        shippingAddress: addr,
+        items: [{ productId: expensive._id, size: "M", quantity: 1 }],
+    });
+    assert.equal(overCap.status, 400);
+
+    // Valid COD order (signed-in shopper)
+    const initialStock = (await Product.findById(p._id)).stock;
+    const u = await makeUser();
+    const codRes = await request(app).post("/api/payment/cod/order").set(u.auth).send({
+        shippingAddress: addr,
+        items: [{ productId: p._id, size: "M", quantity: 1 }],
+    });
+    assert.equal(codRes.status, 201);
+    assert.equal(codRes.body.paymentMethod, "cod");
+    assert.equal(codRes.body.summary.codFee, 49);
+    const codOrder = await Order.findById(codRes.body.orderId);
+    assert.equal(codOrder.status, "paid");
+    assert.equal(codOrder.paymentMethod, "cod");
+    assert.equal(codOrder.codFee, 49);
+    assert.equal((await Product.findById(p._id)).stock, initialStock - 1);
+
+    // Cancel COD order -> restores stock cleanly, skips Razorpay refund
+    const cancelRes = await request(app).post(`/api/orders/${codOrder._id}/cancel`).set(u.auth).send({ reason: "Changed mind" });
+    assert.equal(cancelRes.status, 200);
+    assert.equal((await Product.findById(p._id)).stock, initialStock);
+    const cancelled = await Order.findById(codOrder._id);
+    assert.equal(cancelled.status, "cancelled");
+    assert.equal(cancelled.refund?.razorpayRefundId, undefined);
+
+    // Disabled COD -> 400
+    await request(app).put("/api/admin/settings").set(adminAuth).send({ key: "cod", value: { enabled: false, fee: 49, maxOrderAmount: 2000 } });
+    const disabledCod = await request(app).post("/api/payment/cod/order").set(u.auth).send({
+        shippingAddress: addr,
+        items: [{ productId: p._id, size: "M", quantity: 1 }],
+    });
+    assert.equal(disabledCod.status, 400);
+    // Restore default COD enabled
+    await request(app).put("/api/admin/settings").set(adminAuth).send({ key: "cod", value: { enabled: true, fee: 49, maxOrderAmount: 3000 } });
+});
+
+await test("stock alerts, newsletter signup, review fitRating, and brand/fit facets work cleanly", async () => {
+    const p = await makeProduct({
+        name: "Peter England Slim Oxford",
+        brand: "Peter England",
+        fit: "Slim Fit",
+        pattern: "Solid",
+        collar: "Button-Down",
+        sleeve: "Full Sleeve",
+        modelInfo: "Model is 6'0\" and wears size L",
+        sizes: ["M", "L"],
+        sizeStock: [{ size: "M", stock: 2 }, { size: "L", stock: 0 }],
+        stock: 2,
+    });
+
+    // Brand / fit / pattern / collar / sleeve filters & facets
+    const brandList = await request(app).get("/api/products").query({ category: "shirt", brand: "Peter England", fit: "Slim Fit" });
+    assert.equal(brandList.status, 200);
+    assert.ok(brandList.body.some((x) => String(x._id) === String(p._id)));
+    const facetRes = await request(app).get("/api/products/facets").query({ category: "shirt" });
+    assert.equal(facetRes.status, 200);
+    assert.ok(facetRes.body.brand.some((b) => b.value === "Peter England"));
+    assert.ok(facetRes.body.fit.some((f) => f.value === "Slim Fit"));
+
+    // Back-in-stock alert for sold-out size L
+    const alertRes = await request(app).post(`/api/products/${p._id}/stock-alert`).send({ email: "alertuser@example.com", size: "L" });
+    assert.equal(alertRes.status, 200);
+    assert.equal(alertRes.body.ok, true);
+    // Reject alert on in-stock size M
+    const inStockAlert = await request(app).post(`/api/products/${p._id}/stock-alert`).send({ email: "alertuser@example.com", size: "M" });
+    assert.equal(inStockAlert.status, 400);
+
+    // Newsletter subscribe (idempotent + validates email)
+    assert.equal((await request(app).post("/api/newsletter/subscribe").send({ email: "not-an-email" })).status, 400);
+    const sub1 = await request(app).post("/api/newsletter/subscribe").send({ email: "fan@example.com", source: "footer" });
+    assert.equal(sub1.status, 201);
+    const sub2 = await request(app).post("/api/newsletter/subscribe").send({ email: "fan@example.com", source: "footer" });
+    assert.equal(sub2.status, 201);
+
+    // Review with fitRating persists and returns fitRating (requires delivered order)
+    const u = await makeUser();
+    const ord = await placePaidOrder(u, [{ productId: p._id, size: "M", quantity: 1 }]);
+    await Order.updateOne({ _id: ord._id }, { $set: { status: "delivered", deliveredAt: new Date() } });
+    const revRes = await request(app).post(`/api/products/${p._id}/reviews`).set(u.auth).send({
+        rating: 5,
+        comment: "Great slim fit and fabric",
+        fitRating: "true",
+    });
+    assert.equal(revRes.status, 201);
+    assert.equal(revRes.body.reviews[0].fitRating, "true");
+});
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) console.log("Failed:\n - " + failures.join("\n - "));
 await mongoose.disconnect();

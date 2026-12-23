@@ -97,12 +97,14 @@ const isIOSDevice = () =>
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
 // Download the invoice PDF, the same file the shop emails (the server draws it)
-export const downloadInvoice = async (order) => {
+export const downloadInvoice = async (order, guestToken = "") => {
     const ios = isIOSDevice();
     // Open the tab synchronously inside the tap gesture on iOS so Safari doesn't block it after await
     const iosWin = ios ? window.open("", "_blank") : null;
     try {
-        const { data } = await API.get(`/orders/${order._id}/invoice`, { responseType: "blob", timeout: 45000 });
+        const reqOpts = { responseType: "blob", timeout: 45000 };
+        if (guestToken) reqOpts.headers = { "X-Guest-Token": guestToken };
+        const { data } = await API.get(`/orders/${order._id}/invoice`, reqOpts);
         const blob = data instanceof Blob && data.type === "application/pdf"
             ? data
             : new Blob([data], { type: "application/pdf" });

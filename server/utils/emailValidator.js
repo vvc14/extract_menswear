@@ -123,6 +123,30 @@ async function hasMxRecords(domain) {
     }
 }
 
+const BASIC_EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}$/;
+
+/**
+ * Full email validator (format + disposable domain + MX check outside tests).
+ * Returns { valid: true } or { valid: false, message: "..." }
+ */
+export async function validateEmail(rawEmail) {
+    const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
+    if (!email || email.length > 254 || /[\r\n\0]/.test(email) || !BASIC_EMAIL_RE.test(email)) {
+        return { valid: false, message: "Please enter a valid email address." };
+    }
+    const domain = email.split("@")[1];
+    if (isDisposableDomain(domain)) {
+        return {
+            valid: false,
+            message: "Temporary or disposable email addresses are not allowed. Please use a permanent email address.",
+        };
+    }
+    if (process.env.NODE_ENV === "test") {
+        return { valid: true };
+    }
+    return validateEmailDomain(email);
+}
+
 /**
  * Validate an email domain:
  * 1. Not a disposable/temp mail provider

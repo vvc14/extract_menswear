@@ -2,6 +2,9 @@ import mongoose from "mongoose";
 import Product from "../models/Product.js";
 import Order from "../models/Order.js";
 import Setting from "../models/Setting.js";
+import StockAlert from "../models/StockAlert.js";
+import { availableStock } from "../utils/inventory.js";
+import { validateEmail } from "../utils/emailValidator.js";
 import { handleError, httpError, escapeRegex } from "../utils/httpError.js";
 import { cacheGet, cacheSet } from "../utils/cache.js";
 import { uploadSingleFile, destroyCloudinaryAsset } from "../middleware/upload.js";
@@ -45,7 +48,7 @@ const stockInSize = (sizeExpr) => ({
     ],
 });
 
-const QUERY_KEYS = ["category", "fabric", "style", "color", "size", "minPrice", "maxPrice", "search", "sort", "inStock", "onSale", "bands", "newArrivals"];
+const QUERY_KEYS = ["category", "brand", "fabric", "style", "fit", "pattern", "collar", "sleeve", "color", "size", "minPrice", "maxPrice", "search", "sort", "inStock", "onSale", "bands", "newArrivals"];
 const assertStrings = (q) => {
     for (const k of QUERY_KEYS) {
         if (q[k] !== undefined && typeof q[k] !== "string") throw httpError(400, `Invalid ${k}`);
@@ -56,8 +59,13 @@ const assertStrings = (q) => {
 // Indexable predicates are paired alongside $expr so MongoDB uses indexes instead of full scans.
 const filterParts = (q) => {
     const parts = {};
+    if (q.brand) parts.brand = { brand: { $in: csv(q.brand) } };
     if (q.fabric) parts.fabric = { fabric: { $in: csv(q.fabric) } };
     if (q.style) parts.style = { style: { $in: csv(q.style) } };
+    if (q.fit) parts.fit = { fit: { $in: csv(q.fit) } };
+    if (q.pattern) parts.pattern = { pattern: { $in: csv(q.pattern) } };
+    if (q.collar) parts.collar = { collar: { $in: csv(q.collar) } };
+    if (q.sleeve) parts.sleeve = { sleeve: { $in: csv(q.sleeve) } };
     if (q.color) parts.color = { color: { $in: csv(q.color) } };
     if (q.size) {
         const sizes = csv(q.size).map((s) => s.toUpperCase());
@@ -98,7 +106,7 @@ const buildBaseFilter = async (q) => {
     }
     if (q.search && q.search.trim()) {
         const pattern = escapeRegex(q.search.trim().slice(0, MAX_SEARCH_LENGTH));
-        filter.$or = ["name", "fabric", "style", "color", "category"].map((field) => ({ [field]: { $regex: pattern, $options: "i" } }));
+        filter.$or = ["name", "brand", "fabric", "style", "fit", "pattern", "color", "category"].map((field) => ({ [field]: { $regex: pattern, $options: "i" } }));
     }
     return filter;
 };
@@ -271,12 +279,17 @@ export const getFacets = async (req, res) => {
         ];
         const [result] = await Product.aggregate([
             { $match: base },
-            // Project only the tiny fields needed for facets so reviews[], images[], etc. are never duplicated across 8 branches
-            { $project: { fabric: 1, style: 1, color: 1, sizes: 1, sizeStock: 1, stock: 1, price: 1, originalPrice: 1 } },
+            // Project only the tiny fields needed for facets so reviews[], images[], etc. are never duplicated across branches
+            { $project: { brand: 1, fabric: 1, style: 1, fit: 1, pattern: 1, collar: 1, sleeve: 1, color: 1, sizes: 1, sizeStock: 1, stock: 1, price: 1, originalPrice: 1 } },
             {
                 $facet: {
+                    brand: valueCounts("brand"),
                     fabric: valueCounts("fabric"),
                     style: valueCounts("style"),
+                    fit: valueCounts("fit"),
+                    pattern: valueCounts("pattern"),
+                    collar: valueCounts("collar"),
+                    sleeve: valueCounts("sleeve"),
                     color: valueCounts("color"),
                     size: [
                         without("size"),
@@ -308,8 +321,13 @@ export const getFacets = async (req, res) => {
         const list = (rows) => rows.map((r) => ({ value: r._id, count: r.count }));
         const { priceRange, priceSlabs, priceHistogram } = summarizePrices(result.priceStats || []);
         const payload = {
+            brand: list(result.brand),
             fabric: list(result.fabric),
             style: list(result.style),
+            fit: list(result.fit),
+            pattern: list(result.pattern),
+            collar: list(result.collar),
+            sleeve: list(result.sleeve),
             color: list(result.color),
             size: list(result.size),
             bands: Object.fromEntries((result.bands || []).filter((b) => b._id !== "below").map((b) => [b._id, b.count])),
@@ -347,6 +365,8 @@ export const addReview = async (req, res) => {
     try {
         const rating = Number(req.body.rating);
         const comment = typeof req.body.comment === "string" ? req.body.comment.trim() : "";
+        const rawFit = typeof req.body.fitRating === "string" ? req.body.fitRating.trim().toLowerCase() : "";
+        const fitRating = ["small", "true", "large"].includes(rawFit) ? rawFit : "";
         if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw httpError(400, "Rating must be a whole number from 1 to 5");
         if (!comment) throw httpError(400, "Please write a comment");
         if (comment.length > 1000) throw httpError(400, "Comment must be 1000 characters or fewer");
@@ -374,11 +394,12 @@ export const addReview = async (req, res) => {
             if (existing) {
                 existing.rating = rating;
                 existing.comment = comment;
+                existing.fitRating = fitRating;
                 if (imageUrl) existing.imageUrl = imageUrl;
                 existing.verifiedPurchase = true;
                 existing.createdAt = Date.now();
             } else {
-                product.reviews.push({ userId, userName, rating, comment, imageUrl, verifiedPurchase: true });
+                product.reviews.push({ userId, userName, rating, comment, fitRating, imageUrl, verifiedPurchase: true });
             }
 
             recomputeRatings(product);
@@ -422,5 +443,40 @@ export const deleteReview = async (req, res) => {
         }
     } catch (error) {
         handleError(res, error, "Delete review");
+    }
+};
+
+// POST /api/products/:id/stock-alert — subscribe an email to be notified when an out-of-stock item or size returns
+export const subscribeStockAlert = async (req, res) => {
+    try {
+        if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Product not found" });
+        const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+        const emailCheck = await validateEmail(rawEmail);
+        if (!emailCheck.valid) return res.status(400).json({ message: emailCheck.message || "Please enter a valid email address" });
+        const size = typeof req.body?.size === "string" ? req.body.size.trim().toUpperCase().slice(0, 16) : "";
+
+        const product = await Product.findById(req.params.id).select("_id name sizes stock sizeStock").lean();
+        if (!product) return res.status(404).json({ message: "Product not found" });
+        if (size) {
+            if (!product.sizes?.length || !product.sizes.includes(size)) {
+                return res.status(400).json({ message: "Invalid size for this product" });
+            }
+        }
+        const currentAvail = size ? availableStock(product, size) : (product.stock || 0);
+        if (currentAvail > 0) {
+            return res.status(400).json({ message: "This item is already in stock." });
+        }
+
+        await StockAlert.findOneAndUpdate(
+            { productId: product._id, size, email: rawEmail },
+            { $set: { notified: false, createdAt: new Date() } },
+            { upsert: true, new: true }
+        );
+        res.status(200).json({
+            ok: true,
+            message: `We'll email ${rawEmail} as soon as ${product.name}${size ? ` (Size ${size})` : ""} is back in stock.`,
+        });
+    } catch (error) {
+        handleError(res, error, "Subscribe stock alert");
     }
 };

@@ -23,9 +23,9 @@ export default function Logo({ size = "md", className = "" }) {
     const s = {
         sm: {
             gap: "gap-1.5 min-[380px]:gap-2",
-            eagle: "h-5 min-[360px]:h-6 min-[400px]:h-7 w-auto",
-            word: "text-[14px] min-[360px]:text-[16px] min-[400px]:text-[20px] !tracking-[0.2em] min-[400px]:!tracking-[0.28em] !mr-[-0.2em] min-[400px]:!mr-[-0.28em]",
-            tag: "text-[6px] min-[360px]:text-[7px] min-[400px]:text-[8px] !tracking-[0.2em] min-[400px]:!tracking-[0.26em]",
+            eagle: "h-5 min-[380px]:h-6 sm:h-7 w-auto",
+            word: "text-[13px] min-[380px]:text-[15px] sm:text-[20px] !tracking-[0.16em] min-[380px]:!tracking-[0.2em] sm:!tracking-[0.28em] !mr-[-0.16em] min-[380px]:!mr-[-0.2em] sm:!mr-[-0.28em]",
+            tag: "text-[6px] min-[380px]:text-[7px] sm:text-[8px] !tracking-[0.16em] min-[380px]:!tracking-[0.2em] sm:!tracking-[0.26em]",
         },
         md: { gap: "gap-3", eagle: "h-10 w-auto", word: "text-[27px]", tag: "text-[10px]" },
         lg: { gap: "gap-3", eagle: "h-16 w-auto", word: "text-[44px]", tag: "text-[15px]" },

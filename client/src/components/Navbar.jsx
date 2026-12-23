@@ -50,7 +50,7 @@ const EASE = "ease-[cubic-bezier(0.22,1,0.36,1)]";
 const WELL = "bg-[#efebe3] dark:bg-[#302e2a]";
 const HOVER_PILL =
   "pointer-events-none absolute left-0 top-0 rounded-full bg-[#1c1a17]/[0.07] dark:bg-[#dcd6cc]/[0.1] opacity-0";
-const ICON_BTN = `relative grid size-9 min-[360px]:size-10 shrink-0 place-items-center rounded-full text-[#1c1a17] dark:text-[#dcd6cc] transition-colors duration-300 ${EASE}`;
+const ICON_BTN = `relative grid size-8 min-[380px]:size-9 sm:size-10 shrink-0 place-items-center rounded-full text-[#1c1a17] dark:text-[#dcd6cc] transition-colors duration-300 ${EASE}`;
 const SOFT_SHADOW =
   "shadow-[0_1px_2px_rgb(28_26_23/0.05),0_12px_28px_-20px_rgb(28_26_23/0.24)] dark:shadow-[0_1px_2px_rgb(0_0_0/0.2),0_14px_30px_-18px_rgb(0_0_0/0.45)]";
 
@@ -826,7 +826,7 @@ export default function Navbar() {
             <Link
               to="/wishlist"
               data-pill
-              className={`${ICON_BTN} z-10 hidden sm:grid`}
+              className={`${ICON_BTN} z-10 grid`}
               aria-label={`Wishlist, ${wishlistCount} items`}
             >
               <HiOutlineHeart className="size-5" aria-hidden="true" />

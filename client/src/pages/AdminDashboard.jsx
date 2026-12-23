@@ -190,7 +190,7 @@ export default function AdminDashboard() {
                                                 {STATUS_LABELS[o.status] || o.status}
                                             </span>
                                         </td>
-                                        <td className="px-3 sm:px-5 py-3 text-right font-bold text-slate-900 whitespace-nowrap text-[13px] sm:text-[14px] tabular-nums">₹{((o.totalAmount || 0) + (o.shipping || 0)).toLocaleString("en-IN")}</td>
+                                        <td className="px-3 sm:px-5 py-3 text-right font-bold text-slate-900 whitespace-nowrap text-[13px] sm:text-[14px] tabular-nums">₹{((o.totalAmount || 0) + (o.shipping || 0) + (o.codFee || 0)).toLocaleString("en-IN")}</td>
                                     </tr>
                                 ))}
                                 {ordersStats.recentOrders.length === 0 && (

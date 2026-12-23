@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { motion, AnimatePresence } from "framer-motion";
-import { HiOutlineDownload, HiOutlineReply, HiOutlineX, HiOutlineShoppingCart, HiOutlineArrowLeft } from "react-icons/hi";
+import { HiOutlineDownload, HiOutlineReply, HiOutlineX, HiOutlineShoppingCart, HiOutlineArrowLeft, HiOutlineExternalLink, HiOutlineSearch, HiOutlineUser } from "react-icons/hi";
 import API, { apiErrorMessage, downloadInvoice } from "../services/api";
 import { usePrompt } from "../context/ConfirmContext";
 import Receipt, { ReceiptHead, ReceiptRule } from "../components/brand/Receipt";
@@ -10,6 +10,7 @@ import usePageTitle from "../hooks/usePageTitle";
 import useDialog from "../hooks/useDialog";
 import { lockBodyScroll } from "../utils/scrollLock";
 import { optimizeImageUrl } from "../utils/imageSrcSet";
+import { trackingUrlFor } from "../utils/trackingLinks";
 
 // Status stamps: white = paid, mid grey = moving, black = done, light grey = closed, red = cancelled
 const STATUS_STYLES = {
@@ -74,6 +75,11 @@ export default function Orders() {
     }, []);
 
     const isSignedIn = useSelector((s) => !!s.auth.token);
+    const [trackInvoice, setTrackInvoice] = useState(() => location.state?.trackInvoice || "");
+    const [trackEmail, setTrackEmail] = useState(() => location.state?.trackEmail || "");
+    const [trackedOrder, setTrackedOrder] = useState(null);
+    const [trackingBusy, setTrackingBusy] = useState(false);
+    const [trackingError, setTrackingError] = useState("");
 
     const loadOrders = useCallback(() => {
         loadAbortRef.current?.abort();
@@ -95,11 +101,48 @@ export default function Orders() {
 
     useEffect(() => {
         if (!isSignedIn) {
-            navigate("/login?redirect=/orders", { replace: true });
+            setLoading(false);
             return;
         }
         loadOrders();
-    }, [isSignedIn, navigate, loadOrders]);
+    }, [isSignedIn, loadOrders]);
+
+    // Auto-look up a guest order when arriving from PaymentSuccess with invoice + email in router state
+    const autoTrackedRef = useRef(false);
+    useEffect(() => {
+        if (isSignedIn || autoTrackedRef.current) return;
+        const initInv = (location.state?.trackInvoice || "").trim().toUpperCase();
+        const initEmail = (location.state?.trackEmail || "").trim().toLowerCase();
+        if (!initInv || !initEmail) return;
+        autoTrackedRef.current = true;
+        setTrackingBusy(true);
+        setTrackingError("");
+        API.post("/orders/track", { invoiceNumber: initInv, email: initEmail })
+            .then(({ data }) => setTrackedOrder(data))
+            .catch((err) => setTrackingError(apiErrorMessage(err, "No matching order found.")))
+            .finally(() => setTrackingBusy(false));
+    }, [isSignedIn, location.state]);
+
+    const handleGuestTrack = async (e) => {
+        e?.preventDefault();
+        const inv = trackInvoice.trim().toUpperCase();
+        const email = trackEmail.trim().toLowerCase();
+        if (!inv || !email) {
+            setTrackingError("Enter both your invoice number and the email used at checkout.");
+            return;
+        }
+        setTrackingBusy(true);
+        setTrackingError("");
+        try {
+            const { data } = await API.post("/orders/track", { invoiceNumber: inv, email });
+            setTrackedOrder(data);
+        } catch (err) {
+            setTrackedOrder(null);
+            setTrackingError(apiErrorMessage(err, "No matching order found. Check your invoice number and email."));
+        } finally {
+            setTrackingBusy(false);
+        }
+    };
 
     useEffect(() => {
         if (!loadError || !isSignedIn) return;
@@ -124,10 +167,13 @@ export default function Orders() {
         return order.status === "paid";
     };
 
-    const handleCancelOrder = async (orderId) => {
+    const handleCancelOrder = async (order) => {
+        const isCod = order.paymentMethod === "cod";
         const reason = await prompt({
             title: "Cancel this order?",
-            message: "Your items will be released and a full refund will be sent to your original payment method.",
+            message: isCod
+                ? "Your items will be released and this Cash on Delivery order will be cancelled with no charge."
+                : "Your items will be released and a full refund will be sent to your original payment method.",
             label: "Reason for cancelling (optional)",
             placeholder: "e.g. Ordered the wrong size",
             confirmLabel: "Cancel Order",
@@ -136,7 +182,7 @@ export default function Orders() {
         if (reason === null) return;
         setSubmitting(true);
         try {
-            const { data } = await API.post(`/orders/${orderId}/cancel`, { reason });
+            const { data } = await API.post(`/orders/${order._id}/cancel`, { reason });
             showToast(data.message || "Order cancelled successfully!");
             await loadOrders();
         } catch (err) {
@@ -175,6 +221,159 @@ export default function Orders() {
             setDownloadingId(null);
         }
     };
+
+    const toastBanner = (
+        <AnimatePresence>
+            {toast && (
+                <motion.div
+                    role="status"
+                    aria-live="polite"
+                    initial={{ opacity: 0, y: 30 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 30 }}
+                    className="fixed inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:max-w-md bottom-[max(1.5rem,env(safe-area-inset-bottom))] bg-slate-900 text-white dark:bg-[#ece8e1] dark:text-[#12110f] border border-line px-5 py-3.5 rounded-[14px] text-[14px] font-semibold text-center shadow-2xl z-[80]"
+                >
+                    {toast}
+                </motion.div>
+            )}
+        </AnimatePresence>
+    );
+
+    if (!isSignedIn) {
+        const trackedStatus = trackedOrder ? (STATUS_STYLES[trackedOrder.status] || STATUS_STYLES.paid) : null;
+        const trackedGrand = trackedOrder ? (trackedOrder.totalAmount || 0) + (trackedOrder.shipping || 0) + (trackedOrder.codFee || 0) : 0;
+        const trackedUrl = trackedOrder?.trackingUrl || trackingUrlFor(trackedOrder?.carrierName, trackedOrder?.trackingNumber);
+        return (
+            <main id="main-content" className="page-wrap py-10 sm:py-16 min-h-[70dvh]">
+                <div className="max-w-2xl mx-auto">
+                    <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Guest &amp; quick order lookup</p>
+                    <h1 className="mt-1 display text-[40px] sm:text-[56px] text-slate-900 dark:text-white">Track your order</h1>
+                    <p className="mt-3 text-[16px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Checked out as a guest? Enter your invoice number and email below to check live status and courier tracking.
+                    </p>
+
+                    <form onSubmit={handleGuestTrack} className="mt-7 bg-white dark:bg-slate-900 border border-line p-5 sm:p-7 space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label htmlFor="track-invoice" className="block text-[14px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Invoice number</label>
+                                <input
+                                    id="track-invoice"
+                                    type="text"
+                                    value={trackInvoice}
+                                    onChange={(e) => setTrackInvoice(e.target.value.toUpperCase())}
+                                    placeholder="EXT-2026-0001"
+                                    required
+                                    className="w-full bg-white dark:bg-slate-900 border border-control text-slate-900 dark:text-white text-[16px] sm:text-[15px] px-4 py-2.5 uppercase font-mono outline-none focus:border-primary dark:focus:border-sign"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="track-email" className="block text-[14px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Email used at checkout</label>
+                                <input
+                                    id="track-email"
+                                    type="email"
+                                    inputMode="email"
+                                    value={trackEmail}
+                                    onChange={(e) => setTrackEmail(e.target.value)}
+                                    placeholder="you@example.com"
+                                    required
+                                    className="w-full bg-white dark:bg-slate-900 border border-control text-slate-900 dark:text-white text-[16px] sm:text-[15px] px-4 py-2.5 outline-none focus:border-primary dark:focus:border-sign"
+                                />
+                            </div>
+                        </div>
+                        {trackingError && (
+                            <p role="alert" className="text-[14px] font-bold text-hot dark:text-rose-400">{trackingError}</p>
+                        )}
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                            <button type="submit" disabled={trackingBusy} className="btn-primary text-[15px]">
+                                <HiOutlineSearch className="w-4 h-4" aria-hidden="true" />
+                                {trackingBusy ? "Looking up..." : "Track order"}
+                            </button>
+                            <Link to="/login?redirect=/orders" className="inline-flex items-center gap-1.5 min-h-[44px] text-[14px] font-bold text-primary dark:text-sign underline underline-offset-4 hover:no-underline">
+                                <HiOutlineUser className="w-4 h-4" aria-hidden="true" />
+                                Sign in to view all orders
+                            </Link>
+                        </div>
+                    </form>
+
+                    {trackedOrder && trackedStatus && (
+                        <div className="mt-8 bg-white dark:bg-slate-900 border border-line border-t-2 border-t-ink dark:border-t-sign">
+                            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 bg-slate-50 dark:bg-[var(--surface)] border-b border-line">
+                                <div className="flex flex-wrap items-center gap-4">
+                                    <div>
+                                        <p className="text-[12px] text-slate-500 font-semibold uppercase tracking-wider">Invoice</p>
+                                        <p className="text-[15px] font-bold text-slate-900 dark:text-white font-mono">{trackedOrder.invoiceNumber}</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-[12px] text-slate-500 font-semibold uppercase tracking-wider">Total</p>
+                                        <p className="text-[15px] font-bold text-slate-900 dark:text-white tabular-nums">
+                                            ₹{trackedGrand.toLocaleString("en-IN")}
+                                            {trackedOrder.paymentMethod === "cod" ? " (COD)" : ""}
+                                        </p>
+                                    </div>
+                                    {trackedOrder.trackingNumber && (
+                                        <div>
+                                            <p className="text-[12px] text-slate-500 font-semibold uppercase tracking-wider">Courier tracking</p>
+                                            {trackedUrl ? (
+                                                <a href={trackedUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[14px] font-bold text-primary dark:text-sign underline underline-offset-4 hover:no-underline">
+                                                    {trackedOrder.carrierName ? `${trackedOrder.carrierName}: ` : ""}{trackedOrder.trackingNumber}
+                                                    <HiOutlineExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                                </a>
+                                            ) : (
+                                                <p className="text-[14px] font-bold text-slate-800 dark:text-slate-200">{trackedOrder.carrierName}: {trackedOrder.trackingNumber}</p>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                                <span className={`px-3 py-1 border border-line text-[13px] font-medium uppercase ${trackedStatus.bg} ${trackedStatus.text}`}>
+                                    {trackedOrder.status === "paid" && trackedOrder.paymentMethod === "cod" ? "Confirmed (COD)" : trackedStatus.label}
+                                </span>
+                            </div>
+
+                            {["paid", "shipped", "delivered"].includes(trackedOrder.status) && (
+                                <div className="px-4 sm:px-6 py-5 bg-slate-50/50 dark:bg-slate-800/20 border-b border-line">
+                                    <div className="max-w-md mx-auto relative isolate flex items-start justify-between text-[13px] font-bold">
+                                        <div className="absolute left-[14%] right-[14%] top-[13px] h-1 bg-slate-200 dark:bg-slate-700 z-0 rounded-full overflow-hidden">
+                                            <div className="h-full bg-primary dark:bg-gold transition-all duration-500" style={{ width: trackedOrder.status === "delivered" ? "100%" : trackedOrder.status === "shipped" ? "50%" : "0%" }} />
+                                        </div>
+                                        {[
+                                            { label: "Placed", active: true },
+                                            { label: "Shipped", active: ["shipped", "delivered"].includes(trackedOrder.status) },
+                                            { label: "Delivered", active: trackedOrder.status === "delivered" },
+                                        ].map((step) => (
+                                            <div key={step.label} className="flex flex-col items-center gap-1.5 px-2 relative z-10">
+                                                <div className={`w-7 h-7 flex items-center justify-center border ${step.active ? "border-line bg-sign text-ink" : "border-line bg-white dark:bg-slate-900"}`} aria-hidden="true">
+                                                    {step.active && <span className="w-2 h-2 bg-ink" />}
+                                                </div>
+                                                <span className={step.active ? "text-slate-900 dark:text-white" : "text-slate-500"}>{step.label}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="divide-y divide-line">
+                                {(trackedOrder.items || []).map((item, idx) => (
+                                    <div key={idx} className="flex items-center justify-between gap-4 px-5 py-3.5 text-[14px]">
+                                        <div className="min-w-0">
+                                            <p className="font-semibold text-slate-900 dark:text-white line-clamp-2">{item.name}</p>
+                                            <p className="text-slate-500 dark:text-slate-400">{item.size ? `Size ${item.size} · ` : ""}Qty {item.quantity} × ₹{Number(item.price || 0).toLocaleString("en-IN")}</p>
+                                        </div>
+                                        <p className="font-bold text-slate-900 dark:text-white tabular-nums shrink-0">₹{(item.price * item.quantity).toLocaleString("en-IN")}</p>
+                                    </div>
+                                ))}
+                            </div>
+                            {trackedOrder.shippingSummary && (
+                                <p className="px-5 py-3 border-t border-line text-[13px] text-slate-600 dark:text-slate-400">
+                                    Delivering to: {[trackedOrder.shippingSummary.city, trackedOrder.shippingSummary.state, trackedOrder.shippingSummary.pincode].filter(Boolean).join(", ")}
+                                </p>
+                            )}
+                        </div>
+                    )}
+                </div>
+                {toastBanner}
+            </main>
+        );
+    }
 
     if (loading) {
         return (
@@ -222,6 +421,7 @@ export default function Orders() {
                         )}
                     </div>
                 </motion.div>
+                {toastBanner}
             </main>
         );
     }
@@ -248,6 +448,10 @@ export default function Orders() {
                 <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
                     {orders.map((order) => {
                         const status = STATUS_STYLES[order.status] || STATUS_STYLES.paid;
+                        const isCod = order.paymentMethod === "cod";
+                        const statusLabel = order.status === "paid" && isCod ? "Confirmed (COD)" : status.label;
+                        const grandTotal = (order.totalAmount || 0) + (order.shipping || 0) + (order.codFee || 0);
+                        const trackUrl = trackingUrlFor(order.carrierName, order.trackingNumber);
                         const orderDate = new Date(order.paidAt || order.createdAt).toLocaleDateString("en-IN", {
                             day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata",
                         });
@@ -274,24 +478,43 @@ export default function Orders() {
                                         </div>
                                         <div className="hidden sm:block w-px h-8 bg-slate-200 dark:bg-slate-700" />
                                         <div>
-                                            <p className="text-[14px] text-slate-400 font-semibold uppercase tracking-wider">Total</p>
-                                            <p className="text-[15px] font-medium text-slate-900 dark:text-white">₹{(order.totalAmount + (order.shipping || 0)).toLocaleString("en-IN")}</p>
+                                            <p className="text-[14px] text-slate-400 font-semibold uppercase tracking-wider">{isCod ? "Total (COD)" : "Total"}</p>
+                                            <p className="text-[15px] font-medium text-slate-900 dark:text-white tabular-nums">₹{grandTotal.toLocaleString("en-IN")}</p>
                                         </div>
                                         {order.trackingNumber && (
                                             <>
                                                 <div className="hidden sm:block w-px h-8 bg-slate-200 dark:bg-slate-700" />
                                                 <div className="min-w-0">
                                                     <p className="text-[14px] text-slate-400 font-semibold uppercase tracking-wider">Tracking</p>
-                                                    <p className="text-[14px] font-bold text-slate-800 dark:text-slate-200 break-words">
-                                                        {order.carrierName}: <span className="font-mono text-[14px] break-all">{order.trackingNumber}</span>
-                                                    </p>
+                                                    {trackUrl ? (
+                                                        <a
+                                                            href={trackUrl}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="inline-flex items-center gap-1.5 text-[14px] font-bold text-primary dark:text-sign underline underline-offset-4 hover:no-underline break-words"
+                                                        >
+                                                            {order.carrierName}: <span className="font-mono text-[14px] break-all">{order.trackingNumber}</span>
+                                                            <HiOutlineExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                                        </a>
+                                                    ) : (
+                                                        <p className="text-[14px] font-bold text-slate-800 dark:text-slate-200 break-words">
+                                                            {order.carrierName}: <span className="font-mono text-[14px] break-all">{order.trackingNumber}</span>
+                                                        </p>
+                                                    )}
                                                 </div>
                                             </>
                                         )}
                                     </div>
-                                    <span className={`px-3 py-1 border border-line text-[14px] font-medium uppercase   ${status.bg} ${status.text}`} >
-                                        {status.label}
-                                    </span>
+                                    <div className="flex items-center gap-2">
+                                        {isCod && (
+                                            <span className="px-2.5 py-1 border border-line bg-sign/25 text-ink dark:text-sign text-[12px] font-bold uppercase tracking-wider">
+                                                COD
+                                            </span>
+                                        )}
+                                        <span className={`px-3 py-1 border border-line text-[14px] font-medium uppercase ${status.bg} ${status.text}`}>
+                                            {statusLabel}
+                                        </span>
+                                    </div>
                                 </div>
 
                                 {/* Order Tracking Progress Timeline */}
@@ -387,7 +610,7 @@ export default function Orders() {
                                         <button
                                             type="button"
                                             disabled={submitting}
-                                            onClick={() => handleCancelOrder(order._id)}
+                                            onClick={() => handleCancelOrder(order)}
                                             className="inline-flex items-center gap-2 min-h-[44px] px-4 border border-hot dark:border-rose-400 text-[14px] font-medium text-hot dark:text-rose-400 hover:bg-hot hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                             <HiOutlineX className="w-4 h-4" aria-hidden="true" />
@@ -420,20 +643,7 @@ export default function Orders() {
             </motion.div>
 
             {/* Toast */}
-            <AnimatePresence>
-                {toast && (
-                    <motion.div
-                        role="status"
-                        aria-live="polite"
-                        initial={{ opacity: 0, y: 30 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 30 }}
-                        className="fixed inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:max-w-md bottom-[max(1.5rem,env(safe-area-inset-bottom))] bg-slate-900 text-white dark:bg-[#ece8e1] dark:text-[#12110f] border border-line px-5 py-3.5 rounded-[14px] text-[14px] font-semibold text-center shadow-2xl z-[80]"
-                    >
-                        {toast}
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            {toastBanner}
 
             {/* Return Modal */}
             <AnimatePresence>

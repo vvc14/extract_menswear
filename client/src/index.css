@@ -695,6 +695,12 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 
+@media (min-width: 1920px) {
+  .page-wrap {
+    max-width: min(1760px, 94vw);
+  }
+}
+
 .section-py {
   padding-top: 5rem;
   padding-bottom: 5rem;

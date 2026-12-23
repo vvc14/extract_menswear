@@ -5,6 +5,7 @@ const reviewSchema = new mongoose.Schema({
     userName: { type: String, required: true },
     rating: { type: Number, required: true, min: 1, max: 5 },
     comment: { type: String, required: true, trim: true, maxlength: 1000 },
+    fitRating: { type: String, enum: ["", "small", "true", "large"], default: "" },
     imageUrl: { type: String, trim: true, default: "" },
     verifiedPurchase: { type: Boolean, default: false },
     createdAt: { type: Date, default: Date.now }
@@ -21,8 +22,14 @@ const sizeStockSchema = new mongoose.Schema({
 const productSchema = new mongoose.Schema({
     name: { type: String, required: true, trim: true },
     category: { type: String, required: true, enum: ["shirt", "trouser"] },
+    brand: { type: String, trim: true, default: "" },
     fabric: { type: String, trim: true },
     style: { type: String, trim: true },
+    fit: { type: String, trim: true, default: "" },
+    pattern: { type: String, trim: true, default: "" },
+    collar: { type: String, trim: true, default: "" },
+    sleeve: { type: String, trim: true, default: "" },
+    modelInfo: { type: String, trim: true, default: "" },
     color: { type: String, trim: true },
     price: { type: Number, required: true, min: 0 },
     originalPrice: { type: Number, default: 0, min: 0 },
@@ -47,6 +54,9 @@ productSchema.index({ category: 1, stock: 1 });
 productSchema.index({ category: 1, sizes: 1 });
 productSchema.index({ fabric: 1 });
 productSchema.index({ style: 1 });
+productSchema.index({ brand: 1 });
+productSchema.index({ fit: 1 });
+productSchema.index({ pattern: 1 });
 productSchema.index({ color: 1 });
 productSchema.index({ sizes: 1 });
 productSchema.index({ price: 1 });

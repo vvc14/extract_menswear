@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from "react";
 import { useDispatch } from "react-redux";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { HiOutlineAdjustments, HiOutlineX, HiOutlineSearch, HiOutlineChevronDown } from "react-icons/hi";
+import { HiOutlineAdjustments, HiOutlineX, HiOutlineSearch, HiOutlineChevronDown, HiOutlineSwitchVertical, HiOutlineCheck } from "react-icons/hi";
 import API from "../services/api";
 import { showAlert } from "../redux/alertSlice";
 import { formatPriceLabel, formatPriceParam, parsePriceParam } from "../utils/priceBands";
@@ -12,6 +12,7 @@ import RackEmptyState from "./RackEmptyState";
 import { Eagle } from "./brand/Logo";
 import usePageTitle, { breadcrumbLd, resolveSiteUrl } from "../hooks/usePageTitle";
 import useDialog from "../hooks/useDialog";
+import { suppressBackToTop } from "./BackToTop";
 import { lockBodyScroll } from "../utils/scrollLock";
 import { isOffline } from "../utils/network";
 
@@ -25,7 +26,7 @@ const SORTS = [
     { value: "name-az", label: "Name: A to Z" },
     { value: "name-za", label: "Name: Z to A" },
 ];
-const LIST_KEYS = ["fabric", "style", "size", "color"];
+const LIST_KEYS = ["brand", "fit", "pattern", "collar", "sleeve", "fabric", "style", "size", "color"];
 
 // Keep previously seen options for this category visible at count 0 when another filter
 // narrows the rack, so sections above the cursor never collapse and shift the sidebar scroll.
@@ -168,6 +169,7 @@ export default function CategoryListing({ config }) {
     const [hasMore, setHasMore] = useState(false);
     const [total, setTotal] = useState(0);
     const [showMobileFilter, setShowMobileFilter] = useState(false);
+    const [showMobileSort, setShowMobileSort] = useState(false);
     const [fetchTick, setFetchTick] = useState(0);
     const loadMoreRef = useRef(null);
     const rackRef = useRef(null);
@@ -191,6 +193,11 @@ export default function CategoryListing({ config }) {
         !filters.size.length &&
         !filters.color.length &&
         !filters.style.length &&
+        !filters.brand.length &&
+        !filters.fit.length &&
+        !filters.pattern.length &&
+        !filters.collar.length &&
+        !filters.sleeve.length &&
         !state.text;
     const isFabricLink = Boolean(
         onlyFabricActive &&
@@ -251,26 +258,48 @@ export default function CategoryListing({ config }) {
         });
     }, [focusImages]);
 
+    const closeMobileSort = useCallback(() => setShowMobileSort(false), []);
     const mobileFilterDialogRef = useDialog(showMobileFilter, closeMobileAndFocus);
+    const mobileSortDialogRef = useDialog(showMobileSort, closeMobileSort);
 
-    // Lock background scroll while the mobile filter bottom sheet is open
+    // Hide floating BackToTop on < lg while the fixed bottom Sort/Filter bar is active so buttons never overlap
     useEffect(() => {
-        if (!showMobileFilter) return;
+        const mq = window.matchMedia("(max-width: 1023px)");
+        let release = null;
+        const sync = () => {
+            if (mq.matches && !release) release = suppressBackToTop();
+            else if (!mq.matches && release) { release(); release = null; }
+        };
+        sync();
+        mq.addEventListener("change", sync);
+        return () => {
+            mq.removeEventListener("change", sync);
+            if (release) release();
+        };
+    }, []);
+
+    // Lock background scroll while the mobile filter or sort bottom sheet is open
+    useEffect(() => {
+        if (!showMobileFilter && !showMobileSort) return;
         const mq = window.matchMedia("(min-width: 1024px)");
         if (mq.matches) {
             setShowMobileFilter(false);
+            setShowMobileSort(false);
             return;
         }
         const releaseScroll = lockBodyScroll();
         const onResize = (e) => {
-            if (e.matches) setShowMobileFilter(false);
+            if (e.matches) {
+                setShowMobileFilter(false);
+                setShowMobileSort(false);
+            }
         };
         mq.addEventListener("change", onResize);
         return () => {
             releaseScroll();
             mq.removeEventListener("change", onResize);
         };
-    }, [showMobileFilter]);
+    }, [showMobileFilter, showMobileSort]);
 
     // Filters push a hidden history entry on the clean path (Back undoes them without exposing query params);
     // typing in rack search replaces the current history entry.
@@ -387,6 +416,11 @@ export default function CategoryListing({ config }) {
                     _category: category,
                     size: mergeFacetList(prev.size, incoming.size),
                     color: mergeFacetList(prev.color, incoming.color),
+                    brand: mergeFacetList(prev.brand, incoming.brand),
+                    fit: mergeFacetList(prev.fit, incoming.fit),
+                    pattern: mergeFacetList(prev.pattern, incoming.pattern),
+                    collar: mergeFacetList(prev.collar, incoming.collar),
+                    sleeve: mergeFacetList(prev.sleeve, incoming.sleeve),
                     fabric: mergeFacetList(prev.fabric, incoming.fabric),
                     style: mergeFacetList(prev.style, incoming.style),
                 } : { ...incoming, _category: category }));
@@ -449,6 +483,11 @@ export default function CategoryListing({ config }) {
         ...(activePriceObj ? [{ key: "price", label: formatPriceLabel(activePriceObj.min, activePriceObj.max), remove: () => setFilters({ ...filters, price: "" }) }] : []),
         ...filters.size.map((s) => ({ key: `size-${s}`, label: `Size ${s}`, remove: () => setFilters(drop("size", s)) })),
         ...filters.color.map((c) => ({ key: `color-${c}`, label: c, remove: () => setFilters(drop("color", c)) })),
+        ...filters.brand.map((b) => ({ key: `brand-${b}`, label: b, remove: () => setFilters(drop("brand", b)) })),
+        ...filters.fit.map((f) => ({ key: `fit-${f}`, label: f, remove: () => setFilters(drop("fit", f)) })),
+        ...filters.pattern.map((p) => ({ key: `pattern-${p}`, label: p, remove: () => setFilters(drop("pattern", p)) })),
+        ...filters.collar.map((c) => ({ key: `collar-${c}`, label: c, remove: () => setFilters(drop("collar", c)) })),
+        ...filters.sleeve.map((s) => ({ key: `sleeve-${s}`, label: s, remove: () => setFilters(drop("sleeve", s)) })),
         ...filters.fabric.map((f) => ({ key: `fabric-${f}`, label: f, remove: () => setFilters(drop("fabric", f)) })),
         ...filters.style.map((s) => ({ key: `style-${s}`, label: s, remove: () => setFilters(drop("style", s)) })),
     ];
@@ -481,7 +520,7 @@ export default function CategoryListing({ config }) {
                 </div>
             </section>
 
-            <div className="page-wrap pt-8 pb-16 flex flex-col gap-6">
+            <div className="page-wrap pt-8 pb-24 lg:pb-16 flex flex-col gap-6">
                 {/* Toolbar */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
                     <div className="relative w-full lg:w-[320px]">
@@ -614,7 +653,7 @@ export default function CategoryListing({ config }) {
 
                     <div ref={gridRef} className="flex-1 min-w-0 relative" aria-busy={refreshing}>
                         {status === "loading" ? (
-                            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5" role="status" aria-label={`Loading ${plural}`}>
+                            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-5" role="status" aria-label={`Loading ${plural}`}>
                                 {[...Array(8)].map((_, i) => <SkeletonCard key={i} />)}
                             </div>
                         ) : status === "error" ? (
@@ -640,7 +679,7 @@ export default function CategoryListing({ config }) {
                         ) : (
                             <>
                                 <h2 className="sr-only">{title}</h2>
-                                <ul className={`grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5 gap-y-7 sm:gap-y-9 transition-opacity ${refreshing ? "opacity-40 pointer-events-none" : ""}`}>
+                                <ul className={`grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-5 gap-y-7 sm:gap-y-9 transition-opacity ${refreshing ? "opacity-40 pointer-events-none" : ""}`}>
                                     {products.map((p, i) => (
                                         <li key={p._id}>
                                             <ProductCard
@@ -679,6 +718,97 @@ export default function CategoryListing({ config }) {
                     </div>
                 </div>
             </div>
+            {/* Fixed mobile Sort & Filter bottom bar (thumb-reachable while browsing the rack) */}
+            {!showMobileFilter && !showMobileSort && (
+                <div
+                    role="region"
+                    aria-label="Mobile sort and filter bar"
+                    className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-line bg-[#ffffff]/95 dark:bg-[#1e1d1b]/95 backdrop-blur-md shadow-[0_-8px_24px_rgba(0,0,0,0.08)] pb-[max(0.25rem,env(safe-area-inset-bottom))]"
+                >
+                    <div className="grid grid-cols-2 divide-x divide-line">
+                        <button
+                            type="button"
+                            onClick={() => setShowMobileSort(true)}
+                            className="flex items-center justify-center gap-2 min-h-[48px] text-[13px] font-bold uppercase tracking-[0.08em] text-slate-900 dark:text-white active:bg-slate-100 dark:active:bg-slate-800"
+                        >
+                            <HiOutlineSwitchVertical className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span>Sort</span>
+                            {sort !== "newest" && (
+                                <span className="size-1.5 rounded-full bg-hot dark:bg-sign shrink-0" aria-hidden="true" />
+                            )}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setShowMobileFilter(true)}
+                            className="flex items-center justify-center gap-2 min-h-[48px] text-[13px] font-bold uppercase tracking-[0.08em] text-slate-900 dark:text-white active:bg-slate-100 dark:active:bg-slate-800"
+                        >
+                            <HiOutlineAdjustments className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span>Filter</span>
+                            {activeChips.length > 0 && (
+                                <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold bg-ink text-sign dark:bg-sign dark:text-ink tabular-nums">
+                                    {activeChips.length}
+                                </span>
+                            )}
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Mobile Sort Bottom Sheet */}
+            {showMobileSort && (
+                <div
+                    className="lg:hidden fixed inset-0 z-[90] flex items-end bg-[#12110f]/55 backdrop-blur-xs"
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget) closeMobileSort();
+                    }}
+                >
+                    <div
+                        ref={mobileSortDialogRef}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={`Sort ${plural}`}
+                        className="w-full bg-white dark:bg-slate-900 rounded-t-[24px] shadow-2xl border-t border-line overflow-hidden pb-[max(1rem,env(safe-area-inset-bottom))]"
+                    >
+                        <div className="flex items-center justify-between px-5 py-3.5 border-b border-line">
+                            <h2 className="text-[16px] font-bold uppercase tracking-[0.08em] text-slate-900 dark:text-white">Sort by</h2>
+                            <button
+                                type="button"
+                                onClick={closeMobileSort}
+                                aria-label="Close sort options"
+                                className="grid size-10 place-items-center rounded-full text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            >
+                                <HiOutlineX className="w-5 h-5" aria-hidden="true" />
+                            </button>
+                        </div>
+                        <ul className="divide-y divide-line/60 px-2 py-1">
+                            {SORTS.map((s) => {
+                                const active = sort === s.value;
+                                return (
+                                    <li key={s.value}>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                pendingFocus.current = true;
+                                                go({ sort: s.value });
+                                                closeMobileSort();
+                                                requestAnimationFrame(() => focusImages());
+                                            }}
+                                            className={`w-full flex items-center justify-between min-h-[48px] px-4 text-[15px] ${
+                                                active
+                                                    ? "font-bold text-primary dark:text-sign"
+                                                    : "font-medium text-slate-700 dark:text-slate-300"
+                                            }`}
+                                        >
+                                            <span>{s.label}</span>
+                                            {active && <HiOutlineCheck className="w-5 h-5 shrink-0" aria-hidden="true" />}
+                                        </button>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </div>
+                </div>
+            )}
         </main>
     );
 }

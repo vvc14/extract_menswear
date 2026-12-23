@@ -4,8 +4,11 @@ export const ORDER_STATUSES = ["created", "paid", "shipped", "delivered", "retur
 
 const orderSchema = new mongoose.Schema({
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    isGuest: { type: Boolean, default: false },
+    guestAccessHash: { type: String, select: false },
     userEmail: { type: String },
     userName: { type: String },
+    paymentMethod: { type: String, enum: ["razorpay", "cod"], default: "razorpay" },
     razorpayOrderId: { type: String, required: true },
     razorpayPaymentId: { type: String },
     invoiceNumber: { type: String },
@@ -34,6 +37,7 @@ const orderSchema = new mongoose.Schema({
         country: { type: String, default: "India" },
     },
     shipping: { type: Number, default: 0 },
+    codFee: { type: Number, default: 0 },
     couponCode: { type: String },
     discountAmount: { type: Number, default: 0 },
     // true while this order holds a coupon use (reserved at creation, released on failure/expiry)
