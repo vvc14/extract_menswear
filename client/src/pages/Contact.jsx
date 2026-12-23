@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { HiOutlineMail, HiOutlineClock, HiOutlinePhone, HiOutlineCheck } from "react-icons/hi";
+import { HiOutlineMail, HiOutlineClock, HiOutlinePhone, HiOutlineCheck, HiOutlineLocationMarker } from "react-icons/hi";
+import { FaWhatsapp } from "react-icons/fa";
 import API, { apiErrorMessage } from "../services/api";
 import { Eagle } from "../components/brand/Logo";
+import useStorefrontSettings from "../hooks/useStorefrontSettings";
 import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
 
 const CONTACT_LD = breadcrumbLd([{ name: "Home", path: "/" }, { name: "Contact", path: "/contact" }]);
@@ -18,6 +20,11 @@ export default function Contact() {
         description: "Contact EXTRACT Premium Wear in Hyderabad for order help, returns, sizing questions, or wholesale menswear enquiries.",
         jsonLd: CONTACT_LD,
     });
+    const { storeProfile } = useStorefrontSettings();
+    const supportEmail = storeProfile.grievanceOfficerEmail || "support@extractmenswear.com";
+    const whatsappHref = storeProfile.whatsappNumber
+        ? `https://wa.me/${storeProfile.whatsappNumber.length === 10 ? `91${storeProfile.whatsappNumber}` : storeProfile.whatsappNumber}`
+        : "";
     const [formData, setFormData] = useState({ name: "", email: "", message: "" });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
@@ -106,7 +113,23 @@ export default function Contact() {
                                 ))}
                             </ul>
 
+                            {whatsappHref && (
+                                <a
+                                    href={whatsappHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="mt-4 flex items-center justify-center gap-2.5 min-h-[48px] px-4 rounded-[8px] bg-emerald-600 hover:bg-emerald-700 text-white text-[15px] font-bold transition-colors"
+                                >
+                                    <FaWhatsapp className="w-5 h-5 shrink-0" aria-hidden="true" />
+                                    Chat on WhatsApp
+                                </a>
+                            )}
+
                             <dl className="mt-6 grid grid-cols-1 gap-5 text-white">
+                                <div className="flex gap-3">
+                                    <dt><HiOutlineLocationMarker className="w-5 h-5 text-sign mt-0.5" aria-hidden="true" /><span className="sr-only">Shop address</span></dt>
+                                    <dd className="text-[15px] font-semibold text-white/95">{storeProfile.officeAddress || "Hyderabad, Telangana, India"}</dd>
+                                </div>
                                 <div className="flex gap-3">
                                     <dt><HiOutlineClock className="w-5 h-5 text-sign mt-0.5" aria-hidden="true" /><span className="sr-only">Shop hours</span></dt>
                                     <dd className="text-[16px] font-bold">Monday to Saturday, 9 AM to 7 PM</dd>
@@ -114,8 +137,13 @@ export default function Contact() {
                                 <div className="flex gap-3">
                                     <dt><HiOutlineMail className="w-5 h-5 text-sign mt-0.5" aria-hidden="true" /><span className="sr-only">Email</span></dt>
                                     <dd>
-                                        <a href="mailto:support@extractmenswear.com" className="tap text-[16px] font-bold underline underline-offset-4 break-all hover:text-sign">support@extractmenswear.com</a>
+                                        <a href={`mailto:${supportEmail}`} className="tap text-[16px] font-bold underline underline-offset-4 break-all hover:text-sign">{supportEmail}</a>
                                         <p className="mt-1 text-[14px] text-white/85">Replies within one working day.</p>
+                                        {storeProfile.grievanceOfficerName && (
+                                            <p className="mt-1.5 text-[13px] text-white/75">
+                                                Grievance Officer: {storeProfile.grievanceOfficerName}
+                                            </p>
+                                        )}
                                     </dd>
                                 </div>
                             </dl>

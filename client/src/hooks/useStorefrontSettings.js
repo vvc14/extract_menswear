@@ -25,9 +25,32 @@ export const DEFAULT_OFFER_POPUP = {
     version: 0,
 };
 
+export const DEFAULT_STORE_PROFILE = {
+    legalName: "EXTRACT Premium Wear",
+    gstin: "36AN2PL8138D1ZP",
+    officeAddress: "Hyderabad, Telangana, India",
+    grievanceOfficerName: "",
+    grievanceOfficerEmail: "support@extractmenswear.com",
+    grievanceOfficerPhone: "+91 63030 87021",
+    countryOfOrigin: "India",
+    manufacturer: "EXTRACT Premium Wear, Hyderabad, Telangana",
+    whatsappNumber: "",
+    instagramUrl: "",
+    facebookUrl: "",
+    youtubeUrl: "",
+};
+
+export const DEFAULT_COD_SETTINGS = {
+    enabled: true,
+    fee: 49,
+    maxOrderAmount: 3000,
+};
+
 const DEFAULT_SETTINGS = {
     announcementBar: DEFAULT_ANNOUNCEMENT_BAR,
     offerPopup: DEFAULT_OFFER_POPUP,
+    storeProfile: DEFAULT_STORE_PROFILE,
+    cod: DEFAULT_COD_SETTINGS,
 };
 
 const STORAGE_KEY = "extractStorefrontSettings";
@@ -62,6 +85,10 @@ function sanitizeStoreUrl(raw, fallback = "") {
 function mergeData(raw) {
     const rawBar = raw?.announcementBar && typeof raw.announcementBar === "object" ? raw.announcementBar : {};
     const rawPopup = raw?.offerPopup && typeof raw.offerPopup === "object" ? raw.offerPopup : {};
+    const rawProfile = raw?.storeProfile && typeof raw.storeProfile === "object" ? raw.storeProfile : {};
+    const rawCod = raw?.cod && typeof raw.cod === "object" ? raw.cod : {};
+    const codFee = Number(rawCod.fee);
+    const codMax = Number(rawCod.maxOrderAmount);
     return {
         announcementBar: {
             ...DEFAULT_ANNOUNCEMENT_BAR,
@@ -73,6 +100,19 @@ function mergeData(raw) {
             ...rawPopup,
             ctaLink: sanitizeStoreUrl(rawPopup.ctaLink, DEFAULT_OFFER_POPUP.ctaLink),
             imageUrl: sanitizeStoreUrl(rawPopup.imageUrl, ""),
+        },
+        storeProfile: {
+            ...DEFAULT_STORE_PROFILE,
+            ...rawProfile,
+            whatsappNumber: String(rawProfile.whatsappNumber ?? "").replace(/\D/g, "").slice(0, 15),
+            instagramUrl: sanitizeStoreUrl(rawProfile.instagramUrl, ""),
+            facebookUrl: sanitizeStoreUrl(rawProfile.facebookUrl, ""),
+            youtubeUrl: sanitizeStoreUrl(rawProfile.youtubeUrl, ""),
+        },
+        cod: {
+            enabled: rawCod.enabled !== undefined ? Boolean(rawCod.enabled) : DEFAULT_COD_SETTINGS.enabled,
+            fee: Number.isFinite(codFee) && codFee >= 0 ? Math.round(codFee) : DEFAULT_COD_SETTINGS.fee,
+            maxOrderAmount: Number.isFinite(codMax) && codMax >= 0 ? Math.round(codMax) : DEFAULT_COD_SETTINGS.maxOrderAmount,
         },
     };
 }

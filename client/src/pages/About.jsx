@@ -3,16 +3,16 @@ import { HiOutlinePhone } from "react-icons/hi";
 import { Eagle } from "../components/brand/Logo";
 import Receipt, { ReceiptHead, ReceiptLine, ReceiptRule } from "../components/brand/Receipt";
 import useShopStock, { deliveryLine } from "../hooks/useShopStock";
+import useStorefrontSettings from "../hooks/useStorefrontSettings";
 import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
 
 const ABOUT_LD = breadcrumbLd([{ name: "Home", path: "/" }, { name: "About", path: "/about" }]);
 
 const PHONES = ["6303087021", "7842244095"];
-const GSTIN = "36AN2PL8138D1ZP";
 const fmt = (p) => `${p.slice(0, 5)} ${p.slice(5)}`;
 
 /** The shopfront sign, rebuilt in HTML from the banner over the counter. */
-function ShopSign() {
+function ShopSign({ gstin, address }) {
     return (
         <figure aria-label="The EXTRACT shop sign" className="bolted board border border-line overflow-hidden">
             <div className="grid grid-cols-[auto_1fr] items-center gap-3.5 sm:gap-8 px-4 pt-8 pb-6 sm:px-10 sm:pt-12 sm:pb-8">
@@ -28,10 +28,12 @@ function ShopSign() {
                 </div>
             </div>
             <div className="bg-white text-ink border-t-[3px] border-line px-5 py-3 sm:px-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-[14px] sm:text-[15px] font-bold">
-                <span>Hyderabad</span>
+                <span>{address || "Hyderabad"}</span>
                 <span className="tabular-nums">{PHONES.map(fmt).join(" · ")}</span>
             </div>
-            <figcaption className="bg-ink text-white/85 px-5 sm:px-10 py-1.5 text-[14px] sm:text-[14px] font-bold tracking-[0.08em]">GSTIN {GSTIN}</figcaption>
+            {gstin && (
+                <figcaption className="bg-ink text-white/85 px-5 sm:px-10 py-1.5 text-[14px] sm:text-[14px] font-bold tracking-[0.08em]">GSTIN {gstin}</figcaption>
+            )}
         </figure>
     );
 }
@@ -43,6 +45,7 @@ export default function About() {
         jsonLd: ABOUT_LD,
     });
     const { products } = useShopStock();
+    const { storeProfile, cod } = useStorefrontSettings();
     const delivery = deliveryLine(products);
 
     return (
@@ -56,7 +59,7 @@ export default function About() {
                         <span aria-current="page" className="text-slate-900 dark:text-white">About</span>
                     </nav>
                     <div className="max-w-6xl">
-                        <ShopSign />
+                        <ShopSign gstin={storeProfile.gstin} address={storeProfile.officeAddress} />
                     </div>
                     <div className="mt-14 grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
                         <h1 className="lg:col-span-7 display text-[40px] sm:text-[64px] lg:text-[76px] text-slate-900 dark:text-white">
@@ -122,7 +125,7 @@ export default function About() {
                                 <ReceiptLine label="Returns" value="7 days" />
                                 <ReceiptLine label="Cancel before dispatch" value="Full refund" />
                                 <ReceiptLine label="Tracking" value="On your Orders page" />
-                                <ReceiptLine label="Pay by" value="UPI, card, wallet" />
+                                <ReceiptLine label="Pay by" value={cod.enabled ? "UPI, card, wallet, COD" : "UPI, card, wallet"} />
                             </dl>
                             <ReceiptRule />
                             <ul className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-[14px] font-bold">

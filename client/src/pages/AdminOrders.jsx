@@ -7,11 +7,13 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
     HiOutlineClipboardList, HiOutlineRefresh, HiOutlineReply, HiOutlineTruck,
     HiOutlineCheck, HiOutlineX, HiOutlineChevronDown, HiOutlineSearch,
-    HiOutlineExclamation, HiOutlineShoppingCart
+    HiOutlineExclamation, HiOutlineShoppingCart, HiOutlineExternalLink
 } from "react-icons/hi";
+import { trackingUrlFor } from "../utils/trackingLinks";
 
 const STUCK_REFUND_MS = 10 * 60 * 1000;
 const canInitiateOrRetryRefund = (order) => {
+    if (order.paymentMethod === "cod") return false;
     if (!["cancelled", "returned"].includes(order.status) || !order.razorpayPaymentId) return false;
     const status = order.refund?.status;
     if (!status || status === "failed") return true;
@@ -120,16 +122,23 @@ export default function AdminOrders() {
         return matchSearch && o.status === filter;
     });
 
-    const handleStatusUpdate = async (orderId, newStatus, label, currentStatus) => {
+    const handleStatusUpdate = async (order, newStatus, label) => {
+        const orderId = order._id;
+        const currentStatus = order.status;
+        const isCod = order.paymentMethod === "cod";
         if (updatingIds.has(orderId)) return;
         if (newStatus === "cancelled") {
-            const ok = await confirm("Cancel this order? Stock will be restored and a full Razorpay refund will be initiated immediately.");
+            const ok = await confirm(isCod
+                ? "Cancel this Cash on Delivery order? Stock will be restored immediately."
+                : "Cancel this order? Stock will be restored and a full Razorpay refund will be initiated immediately.");
             if (!ok) return;
         } else if (newStatus === "returned" && currentStatus === "shipped") {
-            const ok = await confirm("Mark this shipment as RTO (returned undelivered)? Stock will be restored and a full refund will be initiated.");
+            const ok = await confirm(isCod
+                ? "Mark this COD shipment as RTO (returned undelivered)? Stock will be restored."
+                : "Mark this shipment as RTO (returned undelivered)? Stock will be restored and a full refund will be initiated.");
             if (!ok) return;
         } else if (newStatus === "returned") {
-            const ok = await confirm(`${label || newStatus}: the returned items go back into stock. You start the refund in the next step. Continue?`);
+            const ok = await confirm(`${label || newStatus}: the returned items go back into stock.${isCod ? "" : " You start the refund in the next step."} Continue?`);
             if (!ok) return;
         } else if (newStatus === "delivered" && currentStatus === "return-approved") {
             const ok = await confirm("Close this return approval without refunding? The order will revert to Delivered.");
@@ -238,7 +247,7 @@ export default function AdminOrders() {
                         if (a.value === "shipped") {
                             setShippingModal({ orderId: order._id });
                         } else {
-                            handleStatusUpdate(order._id, a.value, a.label, order.status);
+                            handleStatusUpdate(order, a.value, a.label);
                         }
                     }}
                     disabled={busy}
@@ -344,6 +353,9 @@ export default function AdminOrders() {
                     <tbody>
                         {filtered.map((order) => {
                             const st = STATUS_CONFIG[order.status] || { bg: "bg-slate-100", text: "text-slate-700", label: order.status || "Unknown" };
+                            const isCod = order.paymentMethod === "cod";
+                            const orderTotal = (order.totalAmount || 0) + (order.shipping || 0) + (order.codFee || 0);
+                            const trackUrl = trackingUrlFor(order.carrierName, order.trackingNumber);
                             const actions = getNextActions(order.status);
                             const isExpanded = expandedId === order._id;
                             const hasReason = order.returnReason || order.exchangeReason || order.cancelReason;
@@ -356,14 +368,16 @@ export default function AdminOrders() {
                                         <button type="button" aria-expanded={isExpanded} onClick={() => setExpandedId(isExpanded ? null : order._id)} className="text-left group min-h-[44px] inline-flex flex-col justify-center">
                                             <p className="text-[14px] font-bold text-slate-900 group-hover:text-primary transition-colors flex items-center gap-1.5 whitespace-nowrap">
                                                 {order.invoiceNumber || "Pending"}
+                                                {isCod && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-bold uppercase">COD</span>}
+                                                {order.isGuest && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-bold uppercase">Guest</span>}
                                                 <HiOutlineChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isExpanded ? "rotate-180" : ""}`} aria-hidden="true" />
                                             </p>
                                             <p className="text-[14px] text-slate-400 md:hidden">{order.userName || "Guest"}</p>
                                         </button>
                                         <div className="md:hidden mt-2 space-y-2.5">
                                             <div className="flex items-center justify-between gap-2">
-                                                <span className={`inline-flex px-2.5 py-1 rounded-lg text-[13px] font-bold uppercase tracking-wide ${st.bg} ${st.text}`}>{st.label}</span>
-                                                <span className="font-bold text-slate-900 text-[15px] tabular-nums">₹{((order.totalAmount || 0) + (order.shipping || 0)).toLocaleString("en-IN")}</span>
+                                                <span className={`inline-flex px-2.5 py-1 rounded-lg text-[13px] font-bold uppercase tracking-wide ${st.bg} ${st.text}`}>{order.status === "paid" && isCod ? "COD Confirmed" : st.label}</span>
+                                                <span className="font-bold text-slate-900 text-[15px] tabular-nums">₹{orderTotal.toLocaleString("en-IN")}</span>
                                             </div>
                                             {renderActions(order, actions, "justify-start")}
                                         </div>
@@ -376,12 +390,13 @@ export default function AdminOrders() {
                                         {new Date(order.paidAt || order.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
                                     </td>
                                     <td className="px-4 py-4 text-right hidden md:table-cell whitespace-nowrap">
-                                        <span className="font-bold text-slate-900 text-[15px] tabular-nums">₹{((order.totalAmount || 0) + (order.shipping || 0)).toLocaleString("en-IN")}</span>
+                                        <span className="font-bold text-slate-900 text-[15px] tabular-nums">₹{orderTotal.toLocaleString("en-IN")}</span>
                                         {(order.shipping || 0) > 0 && <p className="text-[13px] text-slate-400">+₹{order.shipping} ship</p>}
+                                        {(order.codFee || 0) > 0 && <p className="text-[13px] text-amber-700">+₹{order.codFee} COD</p>}
                                     </td>
                                     <td className="px-4 py-4 text-center hidden md:table-cell">
                                         <span className={`inline-flex px-2.5 py-1 rounded-lg text-[13px] font-bold uppercase tracking-wide whitespace-nowrap ${st.bg} ${st.text}`}>
-                                            {st.label}
+                                            {order.status === "paid" && isCod ? "COD Confirmed" : st.label}
                                         </span>
                                     </td>
                                     <td className="px-4 py-4 text-right hidden md:table-cell">
@@ -407,8 +422,12 @@ export default function AdminOrders() {
                                                             </div>
                                                         ))}
                                                     <div className="flex flex-wrap justify-between gap-2 pt-2 mt-1 border-t border-line text-[14px]">
-                                                        <span className="text-slate-500 break-words">{order.discountAmount ? `Discount (${order.couponCode}) −₹${order.discountAmount.toLocaleString("en-IN")} · ` : ""}Shipping {order.shipping ? `₹${order.shipping.toLocaleString("en-IN")}` : "free"}</span>
-                                                        <span className="font-bold text-slate-900 shrink-0 tabular-nums">Total ₹{((order.totalAmount || 0) + (order.shipping || 0)).toLocaleString("en-IN")}</span>
+                                                        <span className="text-slate-500 break-words">
+                                                            {order.discountAmount ? `Discount (${order.couponCode}) −₹${order.discountAmount.toLocaleString("en-IN")} · ` : ""}
+                                                            Shipping {order.shipping ? `₹${order.shipping.toLocaleString("en-IN")}` : "free"}
+                                                            {order.codFee ? ` · COD fee ₹${order.codFee.toLocaleString("en-IN")}` : ""}
+                                                        </span>
+                                                        <span className="font-bold text-slate-900 shrink-0 tabular-nums">Total ₹{orderTotal.toLocaleString("en-IN")}</span>
                                                     </div>
                                                 </div>
                                                 <div className="min-w-0 space-y-3">
@@ -429,7 +448,15 @@ export default function AdminOrders() {
                                                             <div className="bg-blue-50 rounded-xl p-3 border border-blue-200 text-[14px] text-blue-900 break-words">
                                                                 <p className="font-bold uppercase tracking-wider text-[12px] mb-0.5">Shipment Tracking</p>
                                                                 <p>
-                                                                    <strong>{order.carrierName || "Carrier"}:</strong> <span className="break-all">{order.trackingNumber || "N/A"}</span>
+                                                                    <strong>{order.carrierName || "Carrier"}:</strong>{" "}
+                                                                    {trackUrl ? (
+                                                                        <a href={trackUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline underline-offset-4 hover:no-underline break-all font-mono">
+                                                                            {order.trackingNumber}
+                                                                            <HiOutlineExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                                                        </a>
+                                                                    ) : (
+                                                                        <span className="break-all">{order.trackingNumber || "N/A"}</span>
+                                                                    )}
                                                                 </p>
                                                             </div>
                                                         )}

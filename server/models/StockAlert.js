@@ -1,0 +1,14 @@
+import mongoose from "mongoose";
+
+const stockAlertSchema = new mongoose.Schema({
+    productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product", required: true },
+    size: { type: String, trim: true, uppercase: true, default: "" },
+    email: { type: String, required: true, trim: true, lowercase: true },
+    notified: { type: Boolean, default: false },
+    createdAt: { type: Date, default: Date.now },
+});
+
+stockAlertSchema.index({ productId: 1, size: 1, email: 1 }, { unique: true });
+stockAlertSchema.index({ productId: 1, notified: 1 });
+
+export default mongoose.model("StockAlert", stockAlertSchema);

@@ -10,7 +10,13 @@ const PAGE_SIZE = 25;
 const isValidImageUrl = (u) => /^https?:\/\/\S+$/i.test(u) || (u.startsWith("/") && !u.startsWith("//") && !u.startsWith("/\\"));
 
 // sizeStock: { [size]: "12" } — per-size stock inputs. legacyStock: shared stock of an older product (null when per-size).
-const EMPTY_FORM = { name: "", category: "shirt", fabric: "", style: "", color: "", price: "", originalPrice: "", discount: "", shippingCost: "", sizeStock: {}, stockDirty: false, legacyStock: null, originalStock: 0, images: [], imageUrl: "", videoFile: null, videoUrl: "", selectedSizes: [], existingImages: [] };
+const EMPTY_FORM = {
+    name: "", category: "shirt", brand: "", fabric: "", style: "", color: "",
+    fit: "", pattern: "", collar: "", sleeve: "", modelInfo: "",
+    price: "", originalPrice: "", discount: "", shippingCost: "",
+    sizeStock: {}, stockDirty: false, legacyStock: null, originalStock: 0,
+    images: [], imageUrl: "", videoFile: null, videoUrl: "", selectedSizes: [], existingImages: [],
+};
 
 export default function AdminProducts() {
     const dispatch = useDispatch();
@@ -123,7 +129,9 @@ export default function AdminProducts() {
         setEditing(p._id);
         const perSize = Array.isArray(p.sizeStock) && p.sizeStock.length > 0;
         setForm({
-            name: p.name, category: p.category, fabric: p.fabric || "", style: p.style || "", color: p.color || "", price: p.price,
+            name: p.name, category: p.category, brand: p.brand || "", fabric: p.fabric || "", style: p.style || "", color: p.color || "",
+            fit: p.fit || "", pattern: p.pattern || "", collar: p.collar || "", sleeve: p.sleeve || "", modelInfo: p.modelInfo || "",
+            price: p.price,
             originalPrice: p.originalPrice || "", discount: p.discount || "", shippingCost: p.shippingCost || "",
             sizeStock: perSize ? Object.fromEntries(p.sizeStock.map((e) => [e.size, String(e.stock)])) : {},
             stockDirty: false,
@@ -223,9 +231,15 @@ export default function AdminProducts() {
         const formData = new FormData();
         formData.append("name", form.name.trim());
         formData.append("category", form.category);
+        formData.append("brand", form.brand.trim());
         formData.append("fabric", form.fabric);
         formData.append("style", form.style);
         formData.append("color", form.color);
+        formData.append("fit", form.fit.trim());
+        formData.append("pattern", form.pattern.trim());
+        formData.append("collar", form.collar.trim());
+        formData.append("sleeve", form.sleeve.trim());
+        formData.append("modelInfo", form.modelInfo.trim());
         formData.append("price", form.price);
         formData.append("originalPrice", form.originalPrice || 0);
         formData.append("discount", form.discount || 0);
@@ -425,7 +439,7 @@ export default function AdminProducts() {
                                 </div>
                                 <div>
                                     <label className="block text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-2">Category</label>
-                                    <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value, fabric: "", style: "" })} className={inputClass + " bg-white"}>
+                                    <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value, fabric: "", style: "", collar: "", sleeve: "" })} className={inputClass + " bg-white"}>
                                         <option value="shirt">Shirt</option>
                                         <option value="trouser">Trouser</option>
                                     </select>
@@ -459,6 +473,49 @@ export default function AdminProducts() {
                                         {[...new Set(products.map((p) => p.color).filter(Boolean))].sort().map((c) => <option key={c} value={c} />)}
                                     </datalist>
                                     <p className="mt-1 text-[14px] text-slate-500">Shoppers filter by this. Use the same name for the same shade.</p>
+                                </div>
+                                <div>
+                                    <label htmlFor="product-brand" className="block text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-2">Brand (optional)</label>
+                                    <input id="product-brand" list="product-brands" maxLength={60} value={form.brand} onChange={(e) => handleFormChange("brand", e.target.value)} placeholder="e.g. Louis Philippe, Peter England, EXTRACT" className={inputClass} />
+                                    <datalist id="product-brands">
+                                        {[...new Set(["EXTRACT", "Louis Philippe", "Peter England", "Van Heusen", "Allen Solly", "Raymond", "Arrow", "Park Avenue", ...products.map((p) => p.brand).filter(Boolean)])].sort().map((b) => <option key={b} value={b} />)}
+                                    </datalist>
+                                </div>
+                                <div>
+                                    <label htmlFor="product-fit" className="block text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-2">Fit (optional)</label>
+                                    <input id="product-fit" list="product-fits" maxLength={40} value={form.fit} onChange={(e) => handleFormChange("fit", e.target.value)} placeholder="Slim Fit, Regular Fit, Relaxed Fit..." className={inputClass} />
+                                    <datalist id="product-fits">
+                                        {["Slim Fit", "Regular Fit", "Tailored Fit", "Relaxed Fit", "Tapered Fit"].map((v) => <option key={v} value={v} />)}
+                                    </datalist>
+                                </div>
+                                <div>
+                                    <label htmlFor="product-pattern" className="block text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-2">Pattern (optional)</label>
+                                    <input id="product-pattern" list="product-patterns" maxLength={40} value={form.pattern} onChange={(e) => handleFormChange("pattern", e.target.value)} placeholder="Solid, Checks, Stripes, Printed..." className={inputClass} />
+                                    <datalist id="product-patterns">
+                                        {["Solid", "Checks", "Stripes", "Printed", "Textured", "Self-Design"].map((v) => <option key={v} value={v} />)}
+                                    </datalist>
+                                </div>
+                                {form.category === "shirt" && (
+                                    <>
+                                        <div>
+                                            <label htmlFor="product-collar" className="block text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-2">Collar (optional)</label>
+                                            <input id="product-collar" list="product-collars" maxLength={40} value={form.collar} onChange={(e) => handleFormChange("collar", e.target.value)} placeholder="Spread, Button-Down, Mandarin..." className={inputClass} />
+                                            <datalist id="product-collars">
+                                                {["Spread", "Button-Down", "Mandarin", "Cutaway", "Regular Collar"].map((v) => <option key={v} value={v} />)}
+                                            </datalist>
+                                        </div>
+                                        <div>
+                                            <label htmlFor="product-sleeve" className="block text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-2">Sleeve (optional)</label>
+                                            <input id="product-sleeve" list="product-sleeves" maxLength={40} value={form.sleeve} onChange={(e) => handleFormChange("sleeve", e.target.value)} placeholder="Full Sleeve, Half Sleeve..." className={inputClass} />
+                                            <datalist id="product-sleeves">
+                                                {["Full Sleeve", "Half Sleeve", "Roll-Up Sleeve"].map((v) => <option key={v} value={v} />)}
+                                            </datalist>
+                                        </div>
+                                    </>
+                                )}
+                                <div className="md:col-span-2">
+                                    <label htmlFor="product-model-info" className="block text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-2">Model height &amp; size worn (optional)</label>
+                                    <input id="product-model-info" maxLength={160} value={form.modelInfo} onChange={(e) => handleFormChange("modelInfo", e.target.value)} placeholder="e.g. Model is 6'0&quot; (183 cm) with a 40&quot; chest and wears size L." className={inputClass} />
                                 </div>
                                 <div>
                                     <label className="block text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-2">Price (₹)</label>

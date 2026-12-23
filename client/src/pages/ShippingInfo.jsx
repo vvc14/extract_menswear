@@ -3,7 +3,9 @@ import PageHero from "../components/PageHero";
 import HangTag from "../components/brand/HangTag";
 import { Eagle } from "../components/brand/Logo";
 import useShopStock, { deliveryLine } from "../hooks/useShopStock";
+import useStorefrontSettings from "../hooks/useStorefrontSettings";
 import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
+import { inr } from "../utils/priceBands";
 
 const SHIPPING_LD = breadcrumbLd([{ name: "Home", path: "/" }, { name: "Shipping", path: "/shipping" }]);
 
@@ -21,6 +23,7 @@ export default function ShippingInfo() {
         jsonLd: SHIPPING_LD,
     });
     const stock = useShopStock();
+    const { storeProfile, cod } = useStorefrontSettings();
     const delivery = deliveryLine(stock.products);
 
     return (
@@ -60,8 +63,8 @@ export default function ShippingInfo() {
                                 <div className="p-5 border-b sm:border-b-0 sm:border-r border-line">
                                     <dt className="text-[14px] font-medium uppercase tracking-[0.1em] text-[#474747]">From</dt>
                                     <dd className="mt-1 text-[15px] leading-relaxed font-semibold">
-                                        <span className="block font-medium text-[17px]">EXTRACT Premium Wear</span>
-                                        Hyderabad
+                                        <span className="block font-medium text-[17px]">{storeProfile.legalName || "EXTRACT Premium Wear"}</span>
+                                        {storeProfile.officeAddress || "Hyderabad"}
                                     </dd>
                                 </div>
                                 <div className="p-5">
@@ -113,8 +116,12 @@ export default function ShippingInfo() {
                             <dd className="mt-2 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400">Checkout takes Indian addresses with a 6-digit pin code.</dd>
                         </div>
                         <div>
-                            <dt className="text-[18px] font-medium text-slate-900 dark:text-white">Prepaid orders</dt>
-                            <dd className="mt-2 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400">Pay online by UPI, card or wallet through Razorpay. Cash on delivery is not offered.</dd>
+                            <dt className="text-[18px] font-medium text-slate-900 dark:text-white">{cod.enabled ? "Prepaid & Cash on Delivery" : "Prepaid orders"}</dt>
+                            <dd className="mt-2 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400">
+                                {cod.enabled
+                                    ? `Pay online by UPI, card or wallet through Razorpay, or pick Cash on Delivery${cod.maxOrderAmount > 0 ? ` on orders up to ${inr(cod.maxOrderAmount)}` : ""}${cod.fee > 0 ? ` (+${inr(cod.fee)} COD fee)` : ""}.`
+                                    : "Pay online by UPI, card or wallet through Razorpay. Cash on delivery is currently not offered."}
+                            </dd>
                         </div>
                         <div>
                             <dt className="text-[18px] font-medium text-slate-900 dark:text-white">Changed your mind before it ships?</dt>

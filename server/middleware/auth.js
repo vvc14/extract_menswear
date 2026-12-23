@@ -68,4 +68,22 @@ export const optionalAuth = async (req, res, next) => {
     }
 };
 
+// Checkout / order-access auth: allows unauthenticated guests, but rejects an invalid/expired Bearer token
+// so signed-in shoppers never silently place an order as a guest after session expiry.
+export const checkoutAuth = async (req, res, next) => {
+    try {
+        const token = readBearer(req);
+        if (!token) {
+            req.user = null;
+            return next();
+        }
+        const principal = await resolvePrincipal(token);
+        if (!principal) return res.status(401).json({ message: "Session expired. Please sign in again" });
+        req.user = principal;
+        next();
+    } catch (err) {
+        next(err);
+    }
+};
+
 export default authMiddleware;

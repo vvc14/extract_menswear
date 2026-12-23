@@ -287,8 +287,8 @@ function ProductCard({ product, colorVariants = [], compact = false, eager = fal
                                 </span>
                             </Link>
                         ) : (
-                            <div className="flex items-center gap-2 min-w-0">
-                                <div className="flex items-center gap-2 shrink-0" role="group" aria-label={`Available colors for ${active.name}`}>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                                <div className="flex items-center gap-0.5 -ml-1 shrink-0" role="group" aria-label={`Available colors for ${active.name}`}>
                                     {visibleSwatches.map((v) => {
                                         const hex = swatchFor(v.color);
                                         const selected = v._id === active._id;
@@ -302,18 +302,22 @@ function ProductCard({ product, colorVariants = [], compact = false, eager = fal
                                                 aria-label={`${v.color}${selected ? " (selected)" : ""}`}
                                                 aria-pressed={selected}
                                                 title={v.color}
-                                                className={`tap relative grid size-5 place-items-center rounded-full transition-transform cursor-pointer ${
-                                                    selected
-                                                        ? "ring-1 ring-slate-900 dark:ring-[#dcd6cc] ring-offset-2 ring-offset-white dark:ring-offset-[#22211f]"
-                                                        : "hover:scale-110"
-                                                }`}
+                                                className="tap relative grid size-7 place-items-center rounded-full transition-transform cursor-pointer hover:scale-110"
                                             >
                                                 <span
-                                                    className={`block size-3.5 rounded-full ${
-                                                        light || !hex ? "border border-slate-300 dark:border-slate-500" : ""
+                                                    className={`grid size-5 place-items-center rounded-full ${
+                                                        selected
+                                                            ? "ring-1 ring-slate-900 dark:ring-[#dcd6cc] ring-offset-1 ring-offset-white dark:ring-offset-[#22211f]"
+                                                            : ""
                                                     }`}
-                                                    style={{ backgroundColor: hex || "#b8b2a6" }}
-                                                />
+                                                >
+                                                    <span
+                                                        className={`block size-3.5 rounded-full ${
+                                                            light || !hex ? "border border-slate-300 dark:border-slate-500" : ""
+                                                        }`}
+                                                        style={{ backgroundColor: hex || "#b8b2a6" }}
+                                                    />
+                                                </span>
                                             </button>
                                         );
                                     })}
@@ -326,7 +330,7 @@ function ProductCard({ product, colorVariants = [], compact = false, eager = fal
                         {extraColorsCount > 0 && (
                             <Link
                                 to={`/product/${active._id}`}
-                                className="shrink-0 text-[12px] font-semibold text-slate-600 dark:text-slate-400 underline underline-offset-2 hover:text-slate-900 dark:hover:text-white"
+                                className="shrink-0 inline-flex items-center justify-center min-w-[28px] min-h-[28px] px-1 text-[12px] font-semibold text-slate-600 dark:text-slate-400 underline underline-offset-2 hover:text-slate-900 dark:hover:text-white"
                             >
                                 +{extraColorsCount}
                             </Link>

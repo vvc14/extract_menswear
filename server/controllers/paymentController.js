@@ -2,18 +2,26 @@ import crypto from "crypto";
 import mongoose from "mongoose";
 import razorpayInstance from "../config/razorpay.js";
 import Order from "../models/Order.js";
+import Cart from "../models/Cart.js";
 import Product from "../models/Product.js";
 import Coupon from "../models/Coupon.js";
 import WebhookEvent from "../models/WebhookEvent.js";
 import { reserveItems, releaseItems, availableStock } from "../utils/inventory.js";
+import { validateEmail } from "../utils/emailValidator.js";
+import { getCodSettings } from "../utils/storeProfile.js";
 import { handleError, httpError } from "../utils/httpError.js";
 import {
     RESERVATION_MINUTES,
     toPaise,
+    nextInvoiceNumber,
     reserveCouponUse,
     markOrderPaid,
     failUnpaidOrder,
     expireStaleOrdersIfDue,
+    sendOrderConfirmation,
+    generateGuestToken,
+    hashGuestToken,
+    verifyGuestToken,
 } from "../services/orderService.js";
 
 const MAX_LINES = 50;
@@ -116,6 +124,7 @@ const computeDiscount = (coupon, subtotal, userId) => {
     if (!coupon.isActive) throw httpError(400, "This coupon is no longer active");
     if (coupon.expiryDate && new Date(coupon.expiryDate) < now) throw httpError(400, "This coupon has expired");
     if (coupon.usageLimit > 0 && coupon.usedCount >= coupon.usageLimit) throw httpError(400, "This coupon has reached its usage limit");
+    if (coupon.oncePerUser && !userId) throw httpError(400, "Please sign in to use this single-use coupon");
     if (coupon.oncePerUser && (coupon.usedBy || []).some((id) => String(id) === String(userId))) throw httpError(400, "You have already used this coupon");
     if (coupon.minOrderValue && subtotal < coupon.minOrderValue) throw httpError(400, `Minimum order value of ₹${coupon.minOrderValue} required`);
 
@@ -126,23 +135,50 @@ const computeDiscount = (coupon, subtotal, userId) => {
     return Math.round(discount);
 };
 
-// POST /api/payment/razorpay/order — validate cart, reserve stock + coupon, create Razorpay order
+const resolveBuyer = async (req, address) => {
+    if (req.user) {
+        return {
+            isGuest: false,
+            userId: req.user.id,
+            userEmail: req.user.email || "",
+            userName: req.user.name || address.name || "",
+            actor: `user:${req.user.id}`,
+        };
+    }
+    const rawEmail = typeof req.body?.guestEmail === "string" ? req.body.guestEmail.trim().toLowerCase() : "";
+    if (!rawEmail) throw httpError(400, "Please enter your email address for order confirmation and invoice");
+    const emailCheck = await validateEmail(rawEmail);
+    if (!emailCheck.valid) throw httpError(400, emailCheck.message || "Please enter a valid email address");
+    return {
+        isGuest: true,
+        userId: undefined,
+        userEmail: rawEmail,
+        userName: address.name || "Guest",
+        actor: `guest:${rawEmail}`,
+    };
+};
+
+// POST /api/payment/razorpay/order — validate cart, reserve stock + coupon, create Razorpay order (signed-in or guest)
 export const createOrder = async (req, res) => {
     let reservedItems = null;
     let reservedCoupon = null;
+    let buyerUserId = null;
     try {
-        const userId = req.user.id;
         const { items, shippingAddress, couponCode } = req.body;
-
         const address = validateAddress(shippingAddress);
+        const buyer = await resolveBuyer(req, address);
+        buyerUserId = buyer.userId;
 
         // On serverless runtimes that scale to zero, ensure expired unpaid reservations are freed before checking stock
         if (process.env.NODE_ENV !== "test") {
             await expireStaleOrdersIfDue(60_000);
         }
 
-        // A new checkout supersedes this user's earlier unpaid ones (frees their stock first)
-        const previous = await Order.find({ userId, status: "created" }).select("_id").lean();
+        // A new checkout supersedes this buyer's earlier unpaid ones (frees their stock first, including guest retries)
+        const prevFilter = buyer.userId
+            ? { userId: buyer.userId, status: "created" }
+            : { isGuest: true, userEmail: buyer.userEmail, status: "created" };
+        const previous = await Order.find(prevFilter).select("_id").lean();
         for (const p of previous) await failUnpaidOrder(p._id, "Superseded by a new checkout", "system");
 
         const { verifiedItems, subtotal, shipping } = await priceItems(items);
@@ -153,7 +189,7 @@ export const createOrder = async (req, res) => {
             if (typeof couponCode !== "string" || couponCode.length > 50) throw httpError(400, "Invalid coupon code");
             coupon = await Coupon.findOne({ code: couponCode.trim().toUpperCase() }).lean();
             if (!coupon) throw httpError(400, "Invalid coupon code");
-            discountAmount = computeDiscount(coupon, subtotal, userId);
+            discountAmount = computeDiscount(coupon, subtotal, buyer.userId);
         }
 
         const totalAmount = subtotal - discountAmount; // excludes shipping
@@ -169,25 +205,31 @@ export const createOrder = async (req, res) => {
         reservedItems = verifiedItems;
 
         if (coupon) {
-            reservedCoupon = await reserveCouponUse(coupon, userId);
+            reservedCoupon = await reserveCouponUse(coupon, buyer.userId);
             if (!reservedCoupon) throw httpError(400, "This coupon is no longer available");
         }
 
+        const guestToken = buyer.isGuest ? generateGuestToken() : null;
+        const receiptSuffix = buyer.userId ? buyer.userId.slice(-8) : "guest";
         const razorpayOrder = await razorpayInstance.orders.create({
             amount: toPaise(charge),
             currency: "INR",
-            receipt: `rcpt_${userId.slice(-8)}_${Date.now()}`,
-            notes: { userId },
+            receipt: `rcpt_${receiptSuffix}_${Date.now()}`,
+            notes: buyer.userId ? { userId: buyer.userId } : { guestEmail: buyer.userEmail },
         });
 
         const order = await Order.create({
             razorpayOrderId: razorpayOrder.id,
-            userId,
-            userEmail: req.user.email || "",
-            userName: req.user.name || "",
+            paymentMethod: "razorpay",
+            ...(buyer.userId ? { userId: buyer.userId } : {}),
+            isGuest: buyer.isGuest,
+            ...(guestToken ? { guestAccessHash: hashGuestToken(guestToken) } : {}),
+            userEmail: buyer.userEmail,
+            userName: buyer.userName,
             items: verifiedItems,
             totalAmount,
             shipping,
+            codFee: 0,
             shippingAddress: address,
             status: "created",
             couponCode: coupon ? coupon.code : undefined,
@@ -195,15 +237,17 @@ export const createOrder = async (req, res) => {
             couponReserved: !!reservedCoupon,
             stockReserved: true,
             reservedUntil: new Date(Date.now() + RESERVATION_MINUTES * 60 * 1000),
-            statusHistory: [{ status: "created", by: `user:${userId}` }],
+            statusHistory: [{ status: "created", by: buyer.actor }],
         });
         reservedItems = null;
         reservedCoupon = null;
 
-        console.log(JSON.stringify({ ts: new Date().toISOString(), event: "order.created", orderId: String(order._id), razorpayOrderId: razorpayOrder.id, userId, amount: charge }));
+        console.log(JSON.stringify({ ts: new Date().toISOString(), event: "order.created", orderId: String(order._id), razorpayOrderId: razorpayOrder.id, userId: buyer.userId || "guest", amount: charge }));
 
         res.json({
             orderId: razorpayOrder.id,
+            orderDbId: order._id,
+            ...(guestToken ? { guestToken } : {}),
             amount: razorpayOrder.amount,
             currency: razorpayOrder.currency,
             summary: { subtotal, discount: discountAmount, shipping, total: charge },
@@ -220,10 +264,146 @@ export const createOrder = async (req, res) => {
         if (reservedItems) await releaseItems(reservedItems);
         if (reservedCoupon) {
             const update = { $inc: { usedCount: -1 } };
-            if (reservedCoupon.oncePerUser) update.$pull = { usedBy: req.user.id };
+            if (reservedCoupon.oncePerUser && buyerUserId) update.$pull = { usedBy: buyerUserId };
             await Coupon.updateOne({ _id: reservedCoupon._id, usedCount: { $gt: 0 } }, update).catch(() => {});
         }
         handleError(res, error, "Create order");
+    }
+};
+
+// POST /api/payment/cod/order — Cash on Delivery checkout (signed-in or guest)
+export const createCodOrder = async (req, res) => {
+    let reservedItems = null;
+    let reservedCoupon = null;
+    let buyerUserId = null;
+    try {
+        const codSettings = await getCodSettings();
+        if (!codSettings.enabled) {
+            throw httpError(400, "Cash on Delivery is currently unavailable. Please pay online via UPI or card.");
+        }
+
+        const { items, shippingAddress, couponCode } = req.body;
+        const address = validateAddress(shippingAddress);
+        const buyer = await resolveBuyer(req, address);
+        buyerUserId = buyer.userId;
+
+        if (process.env.NODE_ENV !== "test") {
+            await expireStaleOrdersIfDue(60_000);
+        }
+
+        // Cap concurrent unshipped COD orders for unauthenticated guests to deter automated stock/invoice abuse
+        if (buyer.isGuest) {
+            const activeGuestCod = await Order.countDocuments({
+                paymentMethod: "cod",
+                status: "paid",
+                $or: [{ userEmail: buyer.userEmail }, { "shippingAddress.phone": address.phone }],
+            });
+            if (activeGuestCod >= 2) {
+                throw httpError(429, "You already have pending Cash on Delivery orders awaiting dispatch. Please pay online or wait for dispatch.");
+            }
+        }
+
+        const prevFilter = buyer.userId
+            ? { userId: buyer.userId, status: "created" }
+            : { isGuest: true, userEmail: buyer.userEmail, status: "created" };
+        const previous = await Order.find(prevFilter).select("_id").lean();
+        for (const p of previous) await failUnpaidOrder(p._id, "Superseded by a Cash on Delivery order", "system");
+
+        const { verifiedItems, subtotal, shipping } = await priceItems(items);
+
+        let coupon = null;
+        let discountAmount = 0;
+        if (couponCode) {
+            if (typeof couponCode !== "string" || couponCode.length > 50) throw httpError(400, "Invalid coupon code");
+            coupon = await Coupon.findOne({ code: couponCode.trim().toUpperCase() }).lean();
+            if (!coupon) throw httpError(400, "Invalid coupon code");
+            discountAmount = computeDiscount(coupon, subtotal, buyer.userId);
+        }
+
+        const totalAmount = subtotal - discountAmount;
+        if (codSettings.maxOrderAmount > 0 && totalAmount + shipping > codSettings.maxOrderAmount) {
+            throw httpError(400, `Cash on Delivery is available on orders up to ₹${codSettings.maxOrderAmount.toLocaleString("en-IN")}. Please use UPI or card for this order.`);
+        }
+
+        const codFee = Math.max(0, Number(codSettings.fee || 0));
+        const grandTotal = totalAmount + shipping + codFee;
+        if (grandTotal < 1) throw httpError(400, "Order total must be at least ₹1");
+
+        const reservation = await reserveItems(verifiedItems);
+        if (!reservation.ok) {
+            const product = verifiedItems.find((i) => String(i.productId) === String(reservation.failed.productId));
+            throw httpError(409, `${product?.name || "An item"}${reservation.failed.size ? ` (size ${reservation.failed.size})` : ""} just sold out or has less stock than requested. Please update your cart.`);
+        }
+        reservedItems = verifiedItems;
+
+        if (coupon) {
+            reservedCoupon = await reserveCouponUse(coupon, buyer.userId);
+            if (!reservedCoupon) throw httpError(400, "This coupon is no longer available");
+        }
+
+        const invoiceNumber = await nextInvoiceNumber();
+        const guestToken = buyer.isGuest ? generateGuestToken() : null;
+        const codOrderRef = `cod_${crypto.randomBytes(10).toString("hex")}`;
+
+        const order = await Order.create({
+            razorpayOrderId: codOrderRef,
+            paymentMethod: "cod",
+            invoiceNumber,
+            ...(buyer.userId ? { userId: buyer.userId } : {}),
+            isGuest: buyer.isGuest,
+            ...(guestToken ? { guestAccessHash: hashGuestToken(guestToken) } : {}),
+            userEmail: buyer.userEmail,
+            userName: buyer.userName,
+            items: verifiedItems,
+            totalAmount,
+            shipping,
+            codFee,
+            shippingAddress: address,
+            status: "paid",
+            paidAt: new Date(),
+            couponCode: coupon ? coupon.code : undefined,
+            discountAmount,
+            couponReserved: !!reservedCoupon,
+            stockReserved: true,
+            statusHistory: [{ status: "paid", by: buyer.actor, note: "Cash on Delivery confirmed" }],
+        });
+        reservedItems = null;
+        reservedCoupon = null;
+
+        if (buyer.userId) {
+            await Cart.updateOne({ userId: buyer.userId }, { $set: { items: [] } }).catch(() => {});
+        }
+
+        console.log(JSON.stringify({ ts: new Date().toISOString(), event: "order.cod_created", orderId: String(order._id), invoiceNumber, userId: buyer.userId || "guest", amount: grandTotal }));
+
+        const emailTask = sendOrderConfirmation(order);
+        if (emailTask && process.env.K_SERVICE) {
+            let timer;
+            await Promise.race([
+                emailTask,
+                new Promise((resolve) => {
+                    timer = setTimeout(resolve, 3500);
+                    timer.unref?.();
+                }),
+            ]).finally(() => clearTimeout(timer));
+        }
+
+        res.status(201).json({
+            message: "Cash on Delivery order confirmed",
+            orderId: order._id,
+            invoiceNumber,
+            paymentMethod: "cod",
+            ...(guestToken ? { guestToken } : {}),
+            summary: { subtotal, discount: discountAmount, shipping, codFee, total: grandTotal },
+        });
+    } catch (error) {
+        if (reservedItems) await releaseItems(reservedItems);
+        if (reservedCoupon) {
+            const update = { $inc: { usedCount: -1 } };
+            if (reservedCoupon.oncePerUser && buyerUserId) update.$pull = { usedBy: buyerUserId };
+            await Coupon.updateOne({ _id: reservedCoupon._id, usedCount: { $gt: 0 } }, update).catch(() => {});
+        }
+        handleError(res, error, "Create COD order");
     }
 };
 
@@ -351,14 +531,20 @@ export const razorpayCallback = async (req, res) => {
     }
 };
 
-// POST /api/payment/razorpay/cancel — customer closed Checkout without paying
+// POST /api/payment/razorpay/cancel — customer (signed-in or guest with token) closed Checkout without paying
 export const cancelPendingOrder = async (req, res) => {
     try {
-        const { razorpayOrderId } = req.body;
+        const { razorpayOrderId, guestToken } = req.body;
         if (typeof razorpayOrderId !== "string" || !razorpayOrderId) throw httpError(400, "Order id is required");
-        const order = await Order.findOne({ razorpayOrderId, userId: req.user.id }).select("_id status").lean();
-        if (!order) throw httpError(404, "Order not found");
-        if (order.status === "created") await failUnpaidOrder(order._id, "Checkout closed by customer", `user:${req.user.id}`);
+        if (req.user) {
+            const order = await Order.findOne({ razorpayOrderId, userId: req.user.id }).select("_id status").lean();
+            if (!order) throw httpError(404, "Order not found");
+            if (order.status === "created") await failUnpaidOrder(order._id, "Checkout closed by customer", `user:${req.user.id}`);
+            return res.json({ message: "Checkout cancelled" });
+        }
+        const order = await Order.findOne({ razorpayOrderId, isGuest: true }).select("_id status guestAccessHash").lean();
+        if (!order || !verifyGuestToken(order, guestToken)) throw httpError(404, "Order not found");
+        if (order.status === "created") await failUnpaidOrder(order._id, "Checkout closed by guest", "guest");
         res.json({ message: "Checkout cancelled" });
     } catch (error) {
         handleError(res, error, "Cancel pending order");

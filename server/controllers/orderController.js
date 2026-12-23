@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import Order from "../models/Order.js";
 import { handleError } from "../utils/httpError.js";
 import { generateInvoicePDFBuffer } from "../utils/pdfGenerator.js";
+import { getStoreProfile, trackingUrlFor } from "../utils/storeProfile.js";
 import {
     RETURN_WINDOW_DAYS,
     releaseOrderStock,
@@ -12,6 +13,7 @@ import {
     failUnpaidOrder,
     notifyCustomer,
     notifyAdmin,
+    verifyGuestToken,
 } from "../services/orderService.js";
 
 const HIDDEN_FROM_LISTS = ["created", "failed"];
@@ -59,26 +61,44 @@ export const getUserOrders = async (req, res) => {
     }
 };
 
-// GET /api/orders/:id — owner, or an admin
+const readGuestToken = (req) => {
+    const h = req.headers["x-guest-token"];
+    return typeof h === "string" && h.trim() ? h.trim() : "";
+};
+
+const findOrderForAccess = async (req, idOrRzp) => {
+    const filter = mongoose.isValidObjectId(idOrRzp) ? { _id: idOrRzp } : { razorpayOrderId: String(idOrRzp) };
+    if (req.user) {
+        if (req.user.role !== "admin") filter.userId = req.user.id;
+        return Order.findOne(filter).lean();
+    }
+    const token = readGuestToken(req);
+    if (!token) return null;
+    const order = await Order.findOne({ ...filter, isGuest: true }).select("+guestAccessHash").lean();
+    if (!order || !verifyGuestToken(order, token)) return null;
+    delete order.guestAccessHash;
+    return order;
+};
+
+// GET /api/orders/:id — owner, admin, or guest holding the order's guestToken
 export const getOrderById = async (req, res) => {
     try {
-        const scope = req.user.role === "admin" ? null : req.user.id;
-        const order = await findOrder(req.params.id, scope, { lean: true });
-        if (!order) return res.status(404).json({ message: "Order not found" });
+        const order = await findOrderForAccess(req, req.params.id);
+        if (!order) return res.status(req.user ? 404 : 401).json({ message: req.user ? "Order not found" : "Please sign in to view this order" });
         res.json(order);
     } catch (error) {
         handleError(res, error, "Get order");
     }
 };
 
-// GET /api/orders/:id/invoice — the same PDF that is emailed; owner, or an admin
+// GET /api/orders/:id/invoice — the same PDF that is emailed; owner, admin, or guest with token
 export const downloadInvoice = async (req, res) => {
     try {
-        const scope = req.user.role === "admin" ? null : req.user.id;
-        const order = await findOrder(req.params.id, scope, { lean: true });
-        if (!order?.invoiceNumber) return res.status(404).json({ message: "Invoice not found" });
+        const order = await findOrderForAccess(req, req.params.id);
+        if (!order?.invoiceNumber) return res.status(req.user ? 404 : 401).json({ message: req.user ? "Invoice not found" : "Please sign in to download this invoice" });
         const safeInv = String(order.invoiceNumber).replace(/[^A-Za-z0-9_-]/g, "") || "order";
-        const pdf = await generateInvoicePDFBuffer(order);
+        const storeProfile = await getStoreProfile();
+        const pdf = await generateInvoicePDFBuffer(order, storeProfile);
         res.set({
             "Content-Type": "application/pdf",
             "Content-Disposition": `attachment; filename="Invoice_${safeInv}.pdf"`,
@@ -88,7 +108,40 @@ export const downloadInvoice = async (req, res) => {
     }
 };
 
-// POST /api/orders/:id/cancel — customer cancels a paid order before it ships
+// POST /api/orders/track — guest & customer quick order lookup by invoice number + email (no street/phone PII exposed)
+export const trackGuestOrder = async (req, res) => {
+    try {
+        const inv = cleanText(req.body?.invoiceNumber, 40).toUpperCase();
+        const email = cleanText(req.body?.email, 160).toLowerCase();
+        if (!inv || !email) {
+            return res.status(400).json({ message: "Please enter both your invoice number and email address." });
+        }
+        const order = await Order.findOne({
+            invoiceNumber: inv,
+            userEmail: email,
+            status: { $nin: HIDDEN_FROM_LISTS },
+        }).select("invoiceNumber status paymentMethod totalAmount shipping codFee discountAmount couponCode items carrierName trackingNumber createdAt paidAt shippedAt deliveredAt cancelledAt shippingAddress.city shippingAddress.state shippingAddress.pincode").lean();
+        if (!order) {
+            return res.status(404).json({ message: "No order matched that invoice number and email." });
+        }
+        const { shippingAddress, ...rest } = order;
+        res.json({
+            ...rest,
+            shippingSummary: shippingAddress
+                ? {
+                    city: shippingAddress.city || "",
+                    state: shippingAddress.state || "",
+                    pincode: shippingAddress.pincode || "",
+                }
+                : null,
+            trackingUrl: order.trackingNumber ? trackingUrlFor(order.carrierName, order.trackingNumber) : "",
+        });
+    } catch (error) {
+        handleError(res, error, "Track order");
+    }
+};
+
+// POST /api/orders/:id/cancel — customer cancels a paid/confirmed order before it ships
 export const cancelOrder = async (req, res) => {
     try {
         const reason = cleanText(req.body.reason) || "Customer request";
@@ -109,13 +162,17 @@ export const cancelOrder = async (req, res) => {
 
         await releaseOrderStock(order._id);
         await releaseCouponForOrder(order._id);
-        const refund = await issueRefund(order._id, `Cancelled by customer: ${reason}`, `user:${req.user.id}`);
+        const refund = order.paymentMethod === "cod"
+            ? { skipped: "cod" }
+            : await issueRefund(order._id, `Cancelled by customer: ${reason}`, `user:${req.user.id}`);
         notifyCustomer(order, "cancelled", { refundAmount: refund.amount });
 
         res.json({
-            message: refund.failed
-                ? "Order cancelled. We couldn't start your refund automatically; our team will process it shortly."
-                : "Order cancelled successfully. Your refund has been initiated.",
+            message: order.paymentMethod === "cod"
+                ? "Cash on Delivery order cancelled successfully."
+                : refund.failed
+                    ? "Order cancelled. We couldn't start your refund automatically; our team will process it shortly."
+                    : "Order cancelled successfully. Your refund has been initiated.",
         });
     } catch (error) {
         handleError(res, error, "Cancel order");
@@ -144,7 +201,7 @@ export const requestReturn = async (req, res) => {
 
         notifyAdmin(
             `Return Request — ${order.invoiceNumber}`,
-            `Return request from ${order.userName} (${order.userEmail})\n\nInvoice: ${order.invoiceNumber}\nReason: ${reason}\nOrder Total: Rs.${order.totalAmount + (order.shipping || 0)}\n\nItems:\n${order.items.map((i) => `- ${i.name}${i.size ? ` (${i.size})` : ""} x${i.quantity} @ Rs.${i.price}`).join("\n")}`,
+            `Return request from ${order.userName} (${order.userEmail})\n\nInvoice: ${order.invoiceNumber}\nReason: ${reason}\nOrder Total: Rs.${order.totalAmount + (order.shipping || 0) + (order.codFee || 0)}\n\nItems:\n${order.items.map((i) => `- ${i.name}${i.size ? ` (${i.size})` : ""} x${i.quantity} @ Rs.${i.price}`).join("\n")}`,
             order.userEmail
         );
         res.json({ message: "Return request submitted successfully" });
@@ -208,7 +265,7 @@ export const getOrderStats = async (req, res) => {
     try {
         const byStatus = await Order.aggregate([
             { $match: { status: { $nin: HIDDEN_FROM_LISTS } } },
-            { $group: { _id: "$status", count: { $sum: 1 }, amount: { $sum: { $add: ["$totalAmount", { $ifNull: ["$shipping", 0] }] } } } },
+            { $group: { _id: "$status", count: { $sum: 1 }, amount: { $sum: { $add: ["$totalAmount", { $ifNull: ["$shipping", 0] }, { $ifNull: ["$codFee", 0] }] } } } },
         ]);
         const stats = { totalOrders: 0, revenue: 0, pendingReturns: 0, pendingExchanges: 0, byStatus: {} };
         for (const row of byStatus) {

@@ -161,7 +161,19 @@ export function rupeesInWords(amount) {
     return `${base} Only`;
 }
 
-export const generateInvoicePDFBuffer = async (order) => {
+export const generateInvoicePDFBuffer = async (order, storeProfileOverride = null) => {
+    const store = {
+        ...STORE,
+        ...(storeProfileOverride ? {
+            legalName: storeProfileOverride.legalName || STORE.legalName,
+            location: storeProfileOverride.officeAddress || STORE.location,
+            gstin: storeProfileOverride.gstin || STORE.gstin,
+            email: storeProfileOverride.grievanceOfficerEmail || STORE.email,
+            stateCode: /^[0-9]{2}/.test(storeProfileOverride.gstin || "")
+                ? String(storeProfileOverride.gstin).slice(0, 2)
+                : STORE.stateCode,
+        } : {}),
+    };
     // compress keeps the attachment light for reliable email delivery
     const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
     const pw = doc.internal.pageSize.getWidth();   // 210
@@ -170,11 +182,15 @@ export const generateInvoicePDFBuffer = async (order) => {
     const contentW = pw - M * 2;                   // 178
 
     const shipping = Number(order.shipping || 0);
+    const codFee = Number(order.codFee || 0);
     const discount = Number(order.discountAmount || 0);
     const totalAmount = Number(order.totalAmount || 0);
     const itemsSubtotal = totalAmount + discount;
-    const grandTotal = totalAmount + shipping;
-    const statusMeta = STATUS_META[order.status] || STATUS_META.paid;
+    const grandTotal = totalAmount + shipping + codFee;
+    const isCod = order.paymentMethod === "cod";
+    const statusMeta = isCod && order.status === "paid"
+        ? { label: "COD CONFIRMED", fg: PALETTE.ink, bg: PALETTE.ivoryDeep }
+        : (STATUS_META[order.status] || STATUS_META.paid);
 
     // ─── Top hairline ink bar + quiet warm ivory letterhead band ───
     const headerH = 44;
@@ -211,16 +227,16 @@ export const generateInvoicePDFBuffer = async (order) => {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     doc.setTextColor(...PALETTE.soft);
-    doc.text(pdfSafe(`${STORE.location} (State Code: ${STORE.stateCode})`), M, sellerY);
+    doc.text(pdfSafe(`${store.location} (State Code: ${store.stateCode})`), M, sellerY);
 
     doc.setFont("helvetica", "bold");
     doc.setTextColor(...PALETTE.ink);
-    doc.text(`GSTIN: ${pdfSafe(STORE.gstin)}`, M, sellerY + 4.4);
+    doc.text(`GSTIN: ${pdfSafe(store.gstin)}`, M, sellerY + 4.4);
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.6);
     doc.setTextColor(...PALETTE.muted);
-    doc.text(pdfSafe(`${STORE.email}  |  ${STORE.phones}`), M, sellerY + 8.6);
+    doc.text(pdfSafe(`${store.email}  |  ${store.phones}`), M, sellerY + 8.6);
 
     // ─── Invoice Heading, Statutory Copy Label & Status Stamp (Right) ───
     doc.setFont("times", "normal");
@@ -251,11 +267,11 @@ export const generateInvoicePDFBuffer = async (order) => {
     let y = headerH + 7;
     const addr = order.shippingAddress || {};
     const placeOfSupply = pdfSafe(addr.state || "Telangana");
-    const paymentRef = pdfSafe(order.razorpayPaymentId || "-");
+    const paymentRef = isCod ? "Cash on Delivery" : pdfSafe(order.razorpayPaymentId || "-");
     const metaCols = [
         { label: "INVOICE NO.", value: pdfSafe(order.invoiceNumber || "-") },
         { label: "INVOICE DATE (IST)", value: formatDateIST(order.paidAt || order.createdAt) },
-        { label: "PAYMENT (RAZORPAY)", value: paymentRef },
+        { label: isCod ? "PAYMENT MODE" : "PAYMENT (RAZORPAY)", value: paymentRef },
         { label: "PLACE OF SUPPLY", value: placeOfSupply },
     ];
     const colW = contentW / metaCols.length;
@@ -471,13 +487,15 @@ export const generateInvoicePDFBuffer = async (order) => {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.8);
     const taxNote = doc.splitTextToSize(
-        "All prices are inclusive of applicable GST. Prepaid online via Razorpay (UPI, cards, net banking, or wallets).",
+        isCod
+            ? "All prices are inclusive of applicable GST. Cash on Delivery — payable by cash or UPI upon delivery."
+            : "All prices are inclusive of applicable GST. Prepaid online via Razorpay (UPI, cards, net banking, or wallets).",
         leftBlockW,
     );
 
     const hasRefund = Boolean(order.refund?.status);
     const leftHeight = 4.6 + wrappedWords.length * 4.1 + 4 + 4.4 + taxNote.length * 3.8 + (hasRefund ? 17.5 : 2);
-    const rightHeight = (discount > 0 ? 41 : 34.5);
+    const rightHeight = (discount > 0 ? 41 : 34.5) + (codFee > 0 ? 6.5 : 0);
     const neededH = Math.max(leftHeight, rightHeight) + 5;
 
     if (summaryY + neededH > ph - 25) {
@@ -560,6 +578,7 @@ export const generateInvoicePDFBuffer = async (order) => {
     }
 
     drawSummaryRow("Delivery", shipping > 0 ? formatRs(shipping) : "Free");
+    if (codFee > 0) drawSummaryRow("COD handling fee", formatRs(codFee));
 
     // Highlighted Total Paid band (ivory fill + strong ink rules top & bottom)
     ry += 1;
@@ -572,7 +591,11 @@ export const generateInvoicePDFBuffer = async (order) => {
     doc.setLineWidth(0.75);
     doc.line(rightStartX - 3, ry + totalBoxH, pw - M, ry + totalBoxH);
 
-    const totalLabel = ["cancelled", "failed", "created"].includes(order.status) ? "ORDER TOTAL" : "TOTAL PAID";
+    const totalLabel = ["cancelled", "failed", "created"].includes(order.status)
+        ? "ORDER TOTAL"
+        : isCod && order.status !== "delivered"
+            ? "PAYABLE ON DELIVERY"
+            : "TOTAL PAID";
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8.5);
     doc.setTextColor(...PALETTE.ink);
@@ -645,7 +668,7 @@ export const generateInvoicePDFBuffer = async (order) => {
         doc.setFontSize(7);
         doc.setTextColor(...PALETTE.muted);
         doc.text(
-            pdfSafe(`${STORE.legalName}, Hyderabad  |  GSTIN ${STORE.gstin}  |  ${STORE.email}  |  ${STORE.website}`),
+            pdfSafe(`${store.legalName}  |  GSTIN ${store.gstin}  |  ${store.email}  |  ${store.website}`),
             pw / 2,
             footTop + 11.4,
             { align: "center" },

@@ -39,7 +39,20 @@ const chip = (active, empty) =>
 
 const Count = ({ n }) => <span className="ml-auto pl-2 text-[14px] font-bold tabular-nums opacity-70">{n}</span>;
 
-export const EMPTY_FILTERS = { price: "", fabric: [], style: [], size: [], color: [], sale: false, stock: false };
+export const EMPTY_FILTERS = {
+    price: "",
+    brand: [],
+    fit: [],
+    pattern: [],
+    collar: [],
+    sleeve: [],
+    fabric: [],
+    style: [],
+    size: [],
+    color: [],
+    sale: false,
+    stock: false,
+};
 
 const SIZE_ORDER = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL", "3XL", "4XL"];
 const sizeRank = (s) => {
@@ -296,11 +309,18 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
     };
 
     const styleLabel = category === "shirt" ? "Style" : "Type";
-    const activeCount = value.fabric.length + value.style.length + value.size.length + value.color.length
+    const activeCount = (value.brand?.length || 0) + (value.fit?.length || 0) + (value.pattern?.length || 0)
+        + (value.collar?.length || 0) + (value.sleeve?.length || 0)
+        + value.fabric.length + value.style.length + value.size.length + value.color.length
         + (value.price ? 1 : 0) + (value.sale ? 1 : 0) + (value.stock ? 1 : 0);
 
     const sizes = withSelected(facets?.size, value.size).sort((a, b) => sizeRank(a.value) - sizeRank(b.value));
     const colors = withSelected(facets?.color, value.color);
+    const brands = withSelected(facets?.brand, value.brand || []);
+    const fits = withSelected(facets?.fit, value.fit || []);
+    const patterns = withSelected(facets?.pattern, value.pattern || []);
+    const collars = withSelected(facets?.collar, value.collar || []);
+    const sleeves = withSelected(facets?.sleeve, value.sleeve || []);
     const fabrics = withSelected(facets?.fabric, value.fabric);
     const styles = withSelected(facets?.style, value.style);
 
@@ -433,6 +453,26 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
                                 })}
                             </div>
                         </FilterSection>
+                    )}
+
+                    {brands.length > 0 && (
+                        <FilterSection title="Brand" count={value.brand?.length || 0}>{listOf("brand", brands)}</FilterSection>
+                    )}
+
+                    {fits.length > 0 && (
+                        <FilterSection title="Fit" count={value.fit?.length || 0}>{listOf("fit", fits)}</FilterSection>
+                    )}
+
+                    {patterns.length > 0 && (
+                        <FilterSection title="Pattern" count={value.pattern?.length || 0}>{listOf("pattern", patterns)}</FilterSection>
+                    )}
+
+                    {category === "shirt" && collars.length > 0 && (
+                        <FilterSection title="Collar" count={value.collar?.length || 0}>{listOf("collar", collars)}</FilterSection>
+                    )}
+
+                    {category === "shirt" && sleeves.length > 0 && (
+                        <FilterSection title="Sleeve" count={value.sleeve?.length || 0}>{listOf("sleeve", sleeves)}</FilterSection>
                     )}
 
                     {fabrics.length > 0 && (

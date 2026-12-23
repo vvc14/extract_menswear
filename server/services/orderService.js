@@ -1,20 +1,34 @@
+import crypto from "crypto";
 import Order from "../models/Order.js";
 import Cart from "../models/Cart.js";
 import Coupon from "../models/Coupon.js";
 import Counter from "../models/Counter.js";
+import StockAlert from "../models/StockAlert.js";
 import razorpayInstance from "../config/razorpay.js";
 import { reserveItems, releaseItems, releaseLine } from "../utils/inventory.js";
 import { sendEmail, isEmailConfigured } from "../utils/emailTransporter.js";
 import { buildOrderConfirmationHtml, buildOrderConfirmationText, buildStatusEmailHtml, buildStatusEmailText } from "../utils/emailTemplates.js";
 import { generateInvoicePDFBuffer } from "../utils/pdfGenerator.js";
-import { httpError } from "../utils/httpError.js";
+import { getStoreProfile } from "../utils/storeProfile.js";
+import { httpError, escapeHtml } from "../utils/httpError.js";
 
 // How long a created (unpaid) order holds its stock and coupon
 export const RESERVATION_MINUTES = 30;
 export const RETURN_WINDOW_DAYS = 7;
 
 export const toPaise = (rupees) => Math.round(Number(rupees) * 100);
-export const orderChargeRupees = (order) => (order.totalAmount || 0) + (order.shipping || 0);
+export const orderChargeRupees = (order) => (order.totalAmount || 0) + (order.shipping || 0) + (order.codFee || 0);
+
+// HMAC-SHA256 hash for guest order tokens (raw token is never stored in MongoDB)
+export const generateGuestToken = () => crypto.randomBytes(32).toString("hex");
+export const hashGuestToken = (token) =>
+    crypto.createHmac("sha256", process.env.JWT_SECRET).update(String(token || "")).digest("hex");
+export const verifyGuestToken = (order, token) => {
+    if (!order?.guestAccessHash || typeof token !== "string" || token.length < 32) return false;
+    const expected = Buffer.from(order.guestAccessHash, "utf8");
+    const given = Buffer.from(hashGuestToken(token), "utf8");
+    return expected.length === given.length && crypto.timingSafeEqual(expected, given);
+};
 
 export const adminNotifyEmail = () =>
     process.env.ADMIN_NOTIFY_EMAIL || process.env.EMAIL_REPLY_TO || process.env.EMAIL_FROM || process.env.EMAIL_USER || null;
@@ -45,6 +59,7 @@ export const reserveCouponUse = async (coupon, userId) => {
     };
     const update = { $inc: { usedCount: 1 } };
     if (coupon.oncePerUser) {
+        if (!userId) return null;
         filter.usedBy = { $ne: userId };
         update.$addToSet = { usedBy: userId };
     }
@@ -105,7 +120,7 @@ export const refundIsStuck = (refund) =>
 export const issueRefund = async (orderId, reason, actor = "system") => {
     const current = await Order.findById(orderId);
     if (!current) throw httpError(404, "Order not found");
-    if (!current.razorpayPaymentId) return { skipped: "no-payment" };
+    if (current.paymentMethod === "cod" || !current.razorpayPaymentId) return { skipped: "no-payment" };
 
     const amount = orderChargeRupees(current);
     const claimed = await Order.findOneAndUpdate(
@@ -198,12 +213,13 @@ export const sendOrderConfirmation = (order) => {
     if (!order.userEmail || !isEmailConfigured()) return null;
     return (async () => {
         try {
-            const pdfBuffer = await generateInvoicePDFBuffer(order);
+            const storeProfile = await getStoreProfile();
+            const pdfBuffer = await generateInvoicePDFBuffer(order, storeProfile);
             await sendEmail({
                 to: order.userEmail,
                 subject: `Order Confirmed — ${order.invoiceNumber}`,
-                html: buildOrderConfirmationHtml(order),
-                text: buildOrderConfirmationText(order),
+                html: buildOrderConfirmationHtml(order, storeProfile),
+                text: buildOrderConfirmationText(order, storeProfile),
                 attachments: [{ filename: `Invoice_${order.invoiceNumber}.pdf`, content: pdfBuffer, contentType: "application/pdf" }],
             });
         } catch (err) {
@@ -213,66 +229,111 @@ export const sendOrderConfirmation = (order) => {
 };
 
 export const notifyCustomer = (order, status, extra = {}) => {
-    if (!order.userEmail) return;
+    if (!order.userEmail || !isEmailConfigured()) return;
     const name = order.userName || "Customer";
     const inv = order.invoiceNumber || "";
     const refundLine = extra.refundAmount
         ? `A refund of ₹${Number(extra.refundAmount).toLocaleString("en-IN")} has been initiated to your original payment method. It usually reaches you within 5-7 business days.`
         : null;
+    const siteBase = (process.env.CLIENT_URL || "https://www.extractmenswear.com").trim().replace(/\/+$/, "");
+    const firstItemId = order.items?.[0]?.productId ? String(order.items[0].productId) : "";
 
     const templates = {
         shipped: [`Shipping Update for Order ${inv}`, "Order Shipped!", [
             `Hi ${name}, great news! Your order (${inv}) has been shipped and is on its way to you.`,
             `Carrier: ${order.carrierName || "Standard Shipping"}\nTracking Number: ${order.trackingNumber || "N/A"}`,
-            "Estimated delivery: 3-5 business days.",
-        ]],
+            "Estimated delivery: 2-5 business days depending on your PIN code.",
+        ], {}],
         delivered: [`Delivery Confirmation: Order ${inv}`, "Order Delivered!", [
             `Hi ${name}, your order (${inv}) has been marked as delivered. We hope you love your new menswear.`,
+            "How did it fit? Share a quick fit rating and review to help other shoppers pick their size.",
             `If you have any issues, you can request a return within ${RETURN_WINDOW_DAYS} days from your Orders page.`,
-        ]],
+        ], firstItemId ? { ctaUrl: `${siteBase}/product/${firstItemId}#reviews-section`, ctaLabel: "Rate fit & leave a review" } : {}],
         "return-approved": [`Return Update: Order ${inv}`, "Return Approved", [
             `Hi ${name}, your return request for order ${inv} has been approved.`,
             "Our courier partner will arrange a pickup from your door, usually within 3 to 5 working days. Once the items reach us and are checked, your refund will be started.",
-        ]],
+        ], {}],
         "return-closed": [`Return Update: Order ${inv}`, "Return Request Closed", [
             `Hi ${name}, your return request for order ${inv} has been closed as the items were not returned. Please contact us if you still need help.`,
-        ]],
+        ], {}],
         "return-received": [`Return Update: Order ${inv}`, "Return Received", [
             `Hi ${name}, the items from order ${inv} have reached us. Your refund will be started shortly.`,
-        ]],
+        ], {}],
         returned: [`Return Update: Order ${inv}`, "Order Returned", [
             `Hi ${name}, order ${inv} came back to us undelivered.`,
             refundLine,
-        ]],
+        ], {}],
         refund: [`Refund Update: Order ${inv}`, "Refund Initiated", [
             `Hi ${name}, here is an update on order ${inv}.`,
             refundLine,
-        ]],
+        ], {}],
         "return-rejected": [`Return Update: Order ${inv}`, "Return Request Declined", [
             `Hi ${name}, we were unable to approve the return request for order ${inv}. Please contact us if you have questions.`,
-        ]],
+        ], {}],
         exchanged: [`Exchange Update: Order ${inv}`, "Exchange Approved", [
             `Hi ${name}, your exchange request for order ${inv} has been approved.`,
             "We will arrange the replacement and notify you once it ships.",
-        ]],
+        ], {}],
         "exchange-rejected": [`Exchange Update: Order ${inv}`, "Exchange Request Declined", [
             `Hi ${name}, we were unable to approve the exchange request for order ${inv}. Please contact us if you have questions.`,
-        ]],
+        ], {}],
         cancelled: [`Order Cancelled: ${inv}`, "Order Cancelled", [
             `Hi ${name}, your order (${inv}) has been cancelled.`,
             order.cancelReason ? `Reason: ${order.cancelReason}` : null,
             refundLine,
-        ]],
+        ], {}],
     };
     const tpl = templates[status];
     if (!tpl) return;
-    const [subject, title, paragraphs] = tpl;
-    safeSend({
-        to: order.userEmail,
-        subject,
-        html: buildStatusEmailHtml(order, title, paragraphs),
-        text: buildStatusEmailText(order, title, paragraphs),
-    }, `Status (${status})`);
+    const [subject, title, paragraphs, tplExtra] = tpl;
+    (async () => {
+        try {
+            const storeProfile = await getStoreProfile();
+            await sendEmail({
+                to: order.userEmail,
+                subject,
+                html: buildStatusEmailHtml(order, title, paragraphs, storeProfile, tplExtra),
+                text: buildStatusEmailText(order, title, paragraphs, storeProfile, tplExtra),
+            });
+        } catch (err) {
+            console.error(`Status (${status}) email error:`, err.message);
+        }
+    })();
+};
+
+// Fire-and-forget back-in-stock notifications when admin restocks a product or specific sizes
+export const notifyRestockAlerts = (product, restockedSizes = []) => {
+    if (!product?._id || !isEmailConfigured()) return;
+    (async () => {
+        try {
+            const sizeFilter = restockedSizes.length > 0 ? ["", ...restockedSizes] : [""];
+            const waiting = await StockAlert.find({
+                productId: product._id,
+                notified: false,
+                size: { $in: sizeFilter },
+            }).limit(100).lean();
+            if (!waiting.length) return;
+            const siteBase = (process.env.CLIENT_URL || "https://www.extractmenswear.com").trim().replace(/\/+$/, "");
+            const productUrl = `${siteBase}/product/${product._id}`;
+            for (const alert of waiting) {
+                const claimed = await StockAlert.updateOne(
+                    { _id: alert._id, notified: false },
+                    { $set: { notified: true } }
+                );
+                if (claimed.modifiedCount !== 1) continue;
+                const sizeText = alert.size ? ` (Size ${alert.size})` : "";
+                const safeSubject = `Back in stock: ${String(product.name || "").replace(/[\r\n]+/g, " ")}${sizeText.replace(/[\r\n]+/g, " ")}`;
+                sendEmail({
+                    to: alert.email,
+                    subject: safeSubject,
+                    html: `<div style="font-family:Helvetica,Arial,sans-serif;color:#1c1a17;max-width:540px;margin:0 auto;padding:24px;border:1px solid #e6e1d7"><p style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#787268;margin:0 0 8px">Back on the rack</p><h2 style="font-family:Georgia,serif;font-weight:400;margin:0 0 12px">${escapeHtml(product.name)}${escapeHtml(sizeText)} is back in stock</h2><p style="font-size:14px;line-height:1.6;color:#4d4943;margin:0 0 20px">You asked us to let you know when this piece returned. Grab it before it sells out again.</p><a href="${escapeHtml(productUrl)}" style="display:inline-block;background:#1c1a17;color:#f7f5f0;text-decoration:none;padding:12px 24px;font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase">View piece</a></div>`,
+                    text: `${product.name}${sizeText} is back in stock at EXTRACT Premium Wear.\n\nShop now: ${productUrl}`,
+                }).catch((err) => console.error("Restock alert email error:", err.message));
+            }
+        } catch (err) {
+            console.error("Restock alert batch error:", err.message);
+        }
+    })();
 };
 
 export const notifyAdmin = (subject, text, replyTo) => {

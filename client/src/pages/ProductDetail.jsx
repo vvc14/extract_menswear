@@ -10,23 +10,31 @@ import { stockForSize } from "../utils/stock";
 import { motion } from "framer-motion";
 import HangTag from "../components/brand/HangTag";
 import ImageViewer, { IMAGE_VIEWER_VARIANTS, Lightbox } from "../components/ImageViewer";
-import { HiOutlineShoppingCart, HiStar, HiOutlineStar, HiOutlineTruck, HiOutlineRefresh, HiOutlineShieldCheck, HiOutlineHeart, HiHeart, HiOutlineArrowLeft, HiOutlineExclamation, HiOutlineChatAlt2, HiOutlinePhotograph, HiOutlineTrash } from "react-icons/hi";
+import { HiOutlineShoppingCart, HiStar, HiOutlineStar, HiOutlineTruck, HiOutlineRefresh, HiOutlineShieldCheck, HiOutlineHeart, HiHeart, HiOutlineArrowLeft, HiOutlineExclamation, HiOutlineChatAlt2, HiOutlinePhotograph, HiOutlineTrash, HiOutlineLocationMarker, HiOutlineBell, HiOutlineCheck } from "react-icons/hi";
 import ProductCard from "../components/ProductCard";
 import { swatchFor } from "../utils/colors";
 import { fabricNoteFor, fabricCareFor } from "../utils/fabrics";
 import { getRecentlyViewed, recordRecentlyViewed } from "../utils/recentlyViewed";
+import { estimateDeliveryForPin, readSavedPin, savePin } from "../utils/deliveryEstimate";
+import useStorefrontSettings from "../hooks/useStorefrontSettings";
 import usePageTitle, { breadcrumbLd, resolveSiteUrl } from "../hooks/usePageTitle";
 import { optimizeImageUrl, srcSetFor } from "../utils/imageSrcSet";
 import { isLowBandwidth, isOffline } from "../utils/network";
 
 const VIEWER_STORAGE_KEY = "extract-product-viewer";
 const VALID_VIEWER_IDS = new Set(IMAGE_VIEWER_VARIANTS.map((v) => v.id));
+const ALERT_EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}$/;
+const FIT_LABELS = { small: "Runs small", true: "True to size", large: "Runs large" };
 
 const isTouchPrimary = () =>
     typeof window !== "undefined" && Boolean(window.matchMedia?.("(hover: none)").matches);
 
+const isMobileViewport = () =>
+    typeof window !== "undefined" && window.innerWidth < 640;
+
 function readStoredViewer() {
-    const fallback = isTouchPrimary() ? "carousel" : "lens";
+    const fallback = (isTouchPrimary() || isMobileViewport()) ? "carousel" : "lens";
+    if (isMobileViewport()) return "carousel";
     try {
         const saved = sessionStorage.getItem(VIEWER_STORAGE_KEY);
         return saved && VALID_VIEWER_IDS.has(saved) ? saved : fallback;
@@ -40,6 +48,7 @@ export default function ProductDetail() {
     const dispatch = useDispatch();
     const navigate = useNavigate();
     const confirm = useConfirm();
+    const { storeProfile, cod } = useStorefrontSettings();
     const user = useSelector((s) => s.auth.user);
     const wishlistItems = useSelector((s) => s.wishlist.items);
     const cartItems = useSelector((s) => s.cart.items);
@@ -52,9 +61,11 @@ export default function ProductDetail() {
     const [viewerMode, setViewerMode] = useState(readStoredViewer);
     const [selectedSize, setSelectedSize] = useState("");
     const [colorSiblings, setColorSiblings] = useState([]);
+    const [pairProducts, setPairProducts] = useState([]);
     const [similarProducts, setSimilarProducts] = useState([]);
     const [recentlyViewed, setRecentlyViewed] = useState([]);
     const [reviewRating, setReviewRating] = useState(5);
+    const [reviewFitRating, setReviewFitRating] = useState("");
     const [reviewComment, setReviewComment] = useState("");
     const [imageFile, setImageFile] = useState(null);
     const [imagePreview, setImagePreview] = useState("");
@@ -63,12 +74,27 @@ export default function ProductDetail() {
     const [deletingReview, setDeletingReview] = useState(false);
     const [reviewSuccess, setReviewSuccess] = useState(false);
     const [showReviewForm, setShowReviewForm] = useState(false);
+    // PIN-code delivery estimator
+    const [pinInput, setPinInput] = useState(() => readSavedPin());
+    const [checkedPin, setCheckedPin] = useState(() => readSavedPin());
+    const [pinError, setPinError] = useState("");
+    // Back-in-stock alert
+    const [alertEmail, setAlertEmail] = useState(() => user?.email || "");
+    const alertEmailTouchedRef = useRef(false);
+    const [alertState, setAlertState] = useState({ status: "idle", message: "" });
+    // Phones & tablets fixed buy bar visibility
     const [ctaVisible, setCtaVisible] = useState(true);
     const ctaRef = useRef(null);
     const addedTimerRef = useRef(null);
     const reviewTimerRef = useRef(null);
     const showReviews = true;
     const isWishlisted = wishlistItems.some((i) => i._id === product?._id);
+
+    useEffect(() => {
+        if (user?.email && !alertEmailTouchedRef.current) {
+            setAlertEmail(user.email);
+        }
+    }, [user?.email]);
 
     useEffect(() => () => {
         if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
@@ -78,12 +104,12 @@ export default function ProductDetail() {
     // Phones and tablets: show the fixed buy bar only while the page's own buttons are off-screen
     const showBuyBar = !loading && !loadError && product?.stock > 0 && !ctaVisible && !showReviewForm;
     useEffect(() => {
-        if (loading || !ctaRef.current) return;
+        if (loading || !ctaRef.current || typeof IntersectionObserver === "undefined") return;
         const observer = new IntersectionObserver(([entry]) => setCtaVisible(entry.isIntersecting));
         observer.observe(ctaRef.current);
         return () => { observer.disconnect(); setCtaVisible(true); };
     }, [loading, product?._id]);
-    // Lets the footer and the back-to-top button make room for the bar
+    // Lets the footer, back-to-top button, and alerts make room for the bar
     useEffect(() => {
         if (!showBuyBar) return;
         const root = document.documentElement;
@@ -152,7 +178,7 @@ export default function ProductDetail() {
             category: `Men's ${categoryLabel}`,
             ...(product.color ? { color: product.color } : {}),
             ...(product.fabric ? { material: product.fabric } : {}),
-            brand: { "@type": "Brand", name: "EXTRACT Premium Wear" },
+            brand: { "@type": "Brand", name: product.brand || "EXTRACT Premium Wear" },
             offers: {
                 "@type": "Offer",
                 url: resolveSiteUrl(canonicalPath),
@@ -202,15 +228,19 @@ export default function ProductDetail() {
         setLoading(true);
         setLoadError(null);
         setProduct(null);
+        setCtaVisible(true);
         setAdded(false);
         setQty(1);
         setSelectedSize("");
         setColorSiblings([]);
+        setPairProducts([]);
         setSimilarProducts([]);
         setRecentlyViewed(getRecentlyViewed(id).slice(0, 4));
         setShowReviewForm(false);
         setReviewComment("");
         setReviewRating(5);
+        setReviewFitRating("");
+        setAlertState({ status: "idle", message: "" });
         setImageFile(null);
         setImagePreview("");
         setLightboxImg("");
@@ -224,12 +254,15 @@ export default function ProductDetail() {
                     recordRecentlyViewed(data);
                     setRecentlyViewed(getRecentlyViewed(data._id).slice(0, 4));
                     try {
-                        const params = new URLSearchParams();
-                        params.set("category", data.category);
-                        params.set("limit", "24");
-                        const { data: similar } = await API.get(`/products?${params.toString()}`, { signal: controller.signal });
+                        const oppositeCategory = data.category === "shirt" ? "trouser" : "shirt";
+                        const sameParams = new URLSearchParams({ category: data.category, limit: "24" });
+                        const pairParams = new URLSearchParams({ category: oppositeCategory, inStock: "true", limit: "12" });
+                        const [sameRes, pairRes] = await Promise.all([
+                            API.get(`/products?${sameParams.toString()}`, { signal: controller.signal }),
+                            API.get(`/products?${pairParams.toString()}`, { signal: controller.signal }).catch(() => ({ data: [] })),
+                        ]);
                         if (controller.signal.aborted) return;
-                        const list = Array.isArray(similar) ? similar : [];
+                        const list = Array.isArray(sameRes.data) ? sameRes.data : [];
                         const targetName = (data.name || "").trim().toLowerCase();
                         // Collect sibling color variants sharing the exact same garment name
                         const seenColors = new Set();
@@ -251,9 +284,24 @@ export default function ProductDetail() {
                         });
                         const inStock = filtered.filter((p) => p.stock > 0);
                         setSimilarProducts((inStock.length >= 4 ? inStock : filtered).slice(0, 4));
+
+                        // "Pairs well with" from the complementary rack (prefer matching style, deduplicated by name)
+                        const rawPairs = Array.isArray(pairRes.data) ? pairRes.data : [];
+                        const pairSeen = new Set();
+                        const dedupPairs = rawPairs.filter((p) => {
+                            if (!p || p.stock <= 0 || pairSeen.has(p.name)) return false;
+                            pairSeen.add(p.name);
+                            return true;
+                        });
+                        const styleMatches = data.style
+                            ? dedupPairs.filter((p) => (p.style || "").toLowerCase() === data.style.toLowerCase())
+                            : [];
+                        const others = dedupPairs.filter((p) => !styleMatches.includes(p));
+                        setPairProducts([...styleMatches, ...others].slice(0, 4));
                     } catch {
                         if (!controller.signal.aborted) {
                             setColorSiblings([]);
+                            setPairProducts([]);
                             setSimilarProducts([]);
                         }
                     }
@@ -377,6 +425,9 @@ export default function ProductDetail() {
             const formData = new FormData();
             formData.append("rating", reviewRating);
             formData.append("comment", reviewComment);
+            if (reviewFitRating) {
+                formData.append("fitRating", reviewFitRating);
+            }
             if (imageFile) {
                 formData.append("image", imageFile);
             }
@@ -389,6 +440,7 @@ export default function ProductDetail() {
             });
             setProduct(data);
             setReviewComment("");
+            setReviewFitRating("");
             setImageFile(null);
             setImagePreview("");
             setReviewRating(5);
@@ -419,6 +471,61 @@ export default function ProductDetail() {
         setImagePreview("");
     };
 
+    const handleCheckPincode = (e) => {
+        e.preventDefault();
+        const cleaned = pinInput.replace(/\D/g, "").slice(0, 6);
+        setPinInput(cleaned);
+        if (!/^[1-9]\d{5}$/.test(cleaned)) {
+            setPinError("Enter a valid 6-digit Indian PIN code.");
+            setCheckedPin("");
+            return;
+        }
+        setPinError("");
+        setCheckedPin(cleaned);
+        savePin(cleaned);
+    };
+
+    const handleStockAlert = async (e) => {
+        e.preventDefault();
+        const email = alertEmail.trim().toLowerCase();
+        if (!ALERT_EMAIL_RE.test(email)) {
+            setAlertState({ status: "error", message: "Enter a valid email address." });
+            return;
+        }
+        setAlertState({ status: "submitting", message: "" });
+        try {
+            const { data } = await API.post(`/products/${product._id}/stock-alert`, {
+                email,
+                size: isSized ? selectedSize : "",
+            });
+            setAlertState({ status: "done", message: data?.message || "We'll email you as soon as this piece is restocked." });
+        } catch (err) {
+            setAlertState({ status: "error", message: apiErrorMessage(err, "Could not save alert right now.") });
+        }
+    };
+
+    const deliveryEstimate = useMemo(() => (checkedPin ? estimateDeliveryForPin(checkedPin) : null), [checkedPin]);
+
+    const fitSummary = useMemo(() => {
+        const list = (product?.reviews || []).filter((r) => ["small", "true", "large"].includes(r.fitRating));
+        if (list.length === 0) return null;
+        const counts = { small: 0, true: 0, large: 0 };
+        for (const r of list) counts[r.fitRating] += 1;
+        const total = list.length;
+        const winner = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+        return {
+            total,
+            counts,
+            pct: {
+                small: Math.round((counts.small / total) * 100),
+                true: Math.round((counts.true / total) * 100),
+                large: Math.round((counts.large / total) * 100),
+            },
+            winner,
+            winnerLabel: FIT_LABELS[winner],
+        };
+    }, [product?.reviews]);
+
     const originalPrice = product?.originalPrice || 0;
     const discount = product?.discount || 0;
     // Ratings shown on this page come only from reviews left on this site
@@ -428,6 +535,7 @@ export default function ProductDetail() {
     const selectedStock = product ? (isSized ? (selectedSize ? stockForSize(product, selectedSize) : null) : stockForSize(product, "")) : null;
     const maxQty = Math.max(1, product ? addableFor(isSized ? selectedSize : "") : 1);
     const cannotBuy = !product || product.stock <= 0 || (isSized && selectedSize && selectedStock <= 0);
+    const codEligibleForPiece = cod.enabled && (cod.maxOrderAmount === 0 || (product?.price || 0) <= cod.maxOrderAmount);
 
     // Clamp qty cleanly whenever live stock drops or items are added to bag
     useEffect(() => {
@@ -495,15 +603,15 @@ export default function ProductDetail() {
                 </div>
             </div>
 
-            <div className="page-wrap pt-4 sm:pt-6 pb-16 lg:pb-20">
+            <div className="page-wrap pt-4 sm:pt-6 pb-24 lg:pb-20">
                 <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     transition={{ duration: 0.3 }}
-                    className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-14 xl:gap-16 items-start"
+                    className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 lg:gap-10 xl:gap-14 items-start"
                 >
                     {/* Image Viewer */}
-                    <div className="mx-auto w-full max-w-[540px] lg:sticky lg:top-24 lg:self-start">
+                    <div className="md:col-span-6 mx-auto w-full max-w-[540px] md:sticky md:top-24 md:self-start">
                         <ImageViewer
                             key={product._id}
                             variant={viewerMode}
@@ -527,8 +635,8 @@ export default function ProductDetail() {
                             }
                         />
 
-                        {/* Viewer style switcher so shoppers/team can compare all AvaraUI viewer modes */}
-                        <div className="mt-3 flex flex-col gap-1.5">
+                        {/* Viewer style switcher: shown on tablet/desktop; hidden on small phones to keep price & Add to bag higher */}
+                        <div className="mt-3 hidden sm:flex flex-col gap-1.5">
                             <div
                                 role="group"
                                 aria-label="Image viewer style"
@@ -566,26 +674,32 @@ export default function ProductDetail() {
                     </div>
 
                     {/* Details */}
-                    <div className="py-2">
+                    <div className="md:col-span-6 py-1">
                         {/* Badges */}
-                        <div className="flex flex-wrap items-center gap-2.5 mb-3">
+                        <div className="flex flex-wrap items-center gap-2 mb-2.5">
+                            {product.brand && (
+                                <span className="text-[13px] font-bold uppercase tracking-[0.08em] text-white bg-ink dark:bg-[#ece8e1] dark:text-ink border border-line px-2.5 py-1">{product.brand}</span>
+                            )}
                             {product.fabric && (
-                                <span className="text-[14px] font-medium uppercase text-ink bg-sign border border-line px-2.5 py-1">{product.fabric}</span>
+                                <span className="text-[13px] font-medium uppercase text-ink bg-sign border border-line px-2.5 py-1">{product.fabric}</span>
+                            )}
+                            {product.fit && (
+                                <span className="text-[13px] font-medium uppercase text-slate-700 dark:text-slate-200 border border-line px-2.5 py-1">{product.fit}</span>
                             )}
                             {product.style && (
-                                <span className="text-[14px] font-medium uppercase text-slate-700 dark:text-slate-200 border border-line px-2.5 py-1">{product.style}</span>
+                                <span className="text-[13px] font-medium uppercase text-slate-700 dark:text-slate-200 border border-line px-2.5 py-1">{product.style}</span>
                             )}
                             {product.color && (
-                                <span className="inline-flex items-center gap-2 text-[14px] font-medium uppercase text-slate-700 dark:text-slate-200 border border-line px-2.5 py-1">
+                                <span className="inline-flex items-center gap-2 text-[13px] font-medium uppercase text-slate-700 dark:text-slate-200 border border-line px-2.5 py-1">
                                     {swatchFor(product.color) && <span className="w-3.5 h-3.5 border border-line" style={{ background: swatchFor(product.color) }} aria-hidden="true" />}
                                     {product.color}
                                 </span>
                             )}
-                            <span className="text-[14px] font-medium uppercase text-slate-700 dark:text-slate-200 border border-line px-2.5 py-1">{product.category}</span>
+                            <span className="text-[13px] font-medium uppercase text-slate-700 dark:text-slate-200 border border-line px-2.5 py-1">{product.category}</span>
                         </div>
 
                         {/* Name */}
-                        <h1 className="text-[26px] sm:text-[32px] lg:text-[36px] font-medium text-slate-900 dark:text-white leading-tight mb-3">
+                        <h1 className="text-[24px] sm:text-[30px] lg:text-[34px] font-medium text-slate-900 dark:text-white leading-tight mb-2.5">
                             {product.name}
                         </h1>
 
@@ -691,29 +805,41 @@ export default function ProductDetail() {
 
                         {/* Size Selection */}
                         {product.sizes && product.sizes.length > 0 && (
-                            <div className="mb-6">
-                                <div className="flex items-center justify-between mb-2.5">
-                                    <p className="text-[15px] font-medium text-slate-900 dark:text-white">Pick a size</p>
+                            <div className="mb-5 scroll-mt-24">
+                                <div className="flex items-center justify-between gap-2 mb-2">
+                                    <div className="flex items-center gap-2.5 flex-wrap">
+                                        <p className="text-[15px] font-medium text-slate-900 dark:text-white">Pick a size</p>
+                                        {fitSummary && (
+                                            <span className="text-[12px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-line">
+                                                Buyers say: {fitSummary.winnerLabel}
+                                            </span>
+                                        )}
+                                    </div>
                                     <Link
                                         to="/size-guide"
                                         state={{ tab: product.category === "trouser" ? "trousers" : "shirts" }}
-                                        className="min-h-[44px] inline-flex items-center text-[14px] font-bold text-primary dark:text-sign underline underline-offset-4"
+                                        className="min-h-[44px] inline-flex items-center text-[14px] font-bold text-primary dark:text-sign underline underline-offset-4 shrink-0"
                                     >
                                         Size guide
                                     </Link>
                                 </div>
-                                <div className="flex flex-wrap gap-2.5">
+                                {product.modelInfo && (
+                                    <p className="mb-2.5 text-[13px] font-medium text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/70 border border-line px-3 py-2">
+                                        {product.modelInfo}
+                                    </p>
+                                )}
+                                <div className="flex flex-wrap gap-2">
                                     {product.sizes.map((s) => (
                                         <button
                                             key={s}
                                             type="button"
-                                            onClick={() => { setSelectedSize(s); setQty(1); }}
+                                            onClick={() => { setSelectedSize(s); setQty(1); setAlertState({ status: "idle", message: "" }); }}
                                             title={stockForSize(product, s) <= 0 ? "Out of stock" : undefined}
                                             aria-pressed={selectedSize === s}
-                                            className={`min-w-[52px] h-[48px] px-3 text-[15px] font-medium border transition-colors cursor-pointer ${stockForSize(product, s) <= 0 ? "line-through opacity-50 " : ""}${
+                                            className={`min-w-[50px] h-[46px] px-3 text-[15px] font-medium border transition-colors cursor-pointer ${stockForSize(product, s) <= 0 ? "line-through opacity-50 " : ""}${
                                                 selectedSize === s
-                                                    ? "bg-primary border-line text-white dark:bg-sign  dark:text-ink  "
-                                                    : "bg-white border-line text-slate-900 dark:bg-slate-900  dark:text-white  dark:hover:border-sign"
+                                                    ? "bg-primary border-line text-white dark:bg-sign dark:text-ink"
+                                                    : "bg-white border-line text-slate-900 dark:bg-slate-900 dark:text-white dark:hover:border-sign"
                                             }`}
                                         >
                                             {s}
@@ -748,12 +874,12 @@ export default function ProductDetail() {
                         )}
 
                         {/* CTA buttons */}
-                        <div ref={ctaRef} className="flex flex-col sm:flex-row gap-3 mb-6">
+                        <div ref={ctaRef} className="flex flex-col sm:flex-row gap-3 mb-5">
                             <button
                                 type="button"
                                 onClick={handleAdd}
                                 disabled={cannotBuy}
-                                className={`btn-primary flex-1 !px-4 xl:!px-6 text-[15px] sm:text-[16px] py-4 whitespace-nowrap ${added ? "!bg-emerald !text-white dark:!text-ink" : ""}`}
+                                className={`btn-primary flex-1 !px-4 xl:!px-6 text-[15px] sm:text-[16px] py-3.5 whitespace-nowrap ${added ? "!bg-emerald !text-white dark:!text-ink" : ""}`}
                             >
                                 {added ? "Added to bag" : (
                                     <>
@@ -766,7 +892,7 @@ export default function ProductDetail() {
                                 type="button"
                                 onClick={handleBuyNow}
                                 disabled={cannotBuy}
-                                className="btn-buy flex-1 !px-4 xl:!px-6 text-[15px] sm:text-[16px] py-4 whitespace-nowrap"
+                                className="btn-buy flex-1 !px-4 xl:!px-6 text-[15px] sm:text-[16px] py-3.5 whitespace-nowrap"
                             >
                                 Buy now
                             </button>
@@ -780,11 +906,96 @@ export default function ProductDetail() {
                                     dispatch(toggleWishlist(product));
                                 }}
                                 aria-pressed={isWishlisted}
-                                className={`flex items-center justify-center min-h-[52px] px-5 border border-line transition-colors cursor-pointer ${isWishlisted ? "bg-hot text-white" : "bg-white dark:bg-slate-900 text-slate-900 dark:text-white hover:bg-sign hover:text-ink"}`}
+                                className={`flex items-center justify-center min-h-[50px] px-5 border border-line transition-colors cursor-pointer ${isWishlisted ? "bg-hot text-white" : "bg-white dark:bg-slate-900 text-slate-900 dark:text-white hover:bg-sign hover:text-ink"}`}
                                 aria-label="Save to wishlist"
                             >
                                 {isWishlisted ? <HiHeart className="w-5.5 h-5.5" aria-hidden="true" /> : <HiOutlineHeart className="w-5.5 h-5.5" aria-hidden="true" />}
                             </button>
+                        </div>
+
+                        {/* Notify me when back in stock */}
+                        {cannotBuy && (
+                            <form onSubmit={handleStockAlert} className="mb-5 max-w-[440px] border border-line bg-slate-50 dark:bg-slate-900/70 p-4 space-y-2.5" noValidate>
+                                <p className="flex items-center gap-2 text-[14px] font-bold text-slate-900 dark:text-white">
+                                    <HiOutlineBell className="w-4 h-4 text-primary dark:text-sign shrink-0" aria-hidden="true" />
+                                    Notify me when {isSized && selectedSize ? `size ${selectedSize} is` : "this piece is"} back
+                                </p>
+                                <div className="flex items-stretch gap-2">
+                                    <label htmlFor="stock-alert-email" className="sr-only">Email for restock alert</label>
+                                    <input
+                                        id="stock-alert-email"
+                                        type="email"
+                                        inputMode="email"
+                                        value={alertEmail}
+                                        onChange={(e) => { alertEmailTouchedRef.current = true; setAlertEmail(e.target.value); if (alertState.status !== "idle") setAlertState({ status: "idle", message: "" }); }}
+                                        placeholder="you@example.com"
+                                        className="flex-1 min-w-0 min-h-[44px] px-3.5 text-[14px] bg-white dark:bg-slate-950 border border-control text-slate-900 dark:text-white outline-none focus:border-primary dark:focus:border-sign"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={alertState.status === "submitting"}
+                                        className="btn-primary !min-h-[44px] !px-4 text-[13px] shrink-0"
+                                    >
+                                        {alertState.status === "submitting" ? "..." : "Notify me"}
+                                    </button>
+                                </div>
+                                {alertState.status === "done" && (
+                                    <p role="status" className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald">
+                                        <HiOutlineCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                        {alertState.message}
+                                    </p>
+                                )}
+                                {alertState.status === "error" && (
+                                    <p role="alert" className="text-[13px] font-semibold text-hot dark:text-rose-400">
+                                        {alertState.message}
+                                    </p>
+                                )}
+                            </form>
+                        )}
+
+                        {/* PIN-code delivery date estimator */}
+                        <div className="mb-5 max-w-[440px] border border-line bg-white dark:bg-slate-900/60 p-4">
+                            <form onSubmit={handleCheckPincode} className="space-y-2.5" noValidate>
+                                <label htmlFor="pdp-pincode" className="flex items-center gap-1.5 text-[13px] font-bold uppercase tracking-[0.08em] text-slate-800 dark:text-slate-200">
+                                    <HiOutlineLocationMarker className="w-4 h-4 text-primary dark:text-sign shrink-0" aria-hidden="true" />
+                                    Check delivery date
+                                </label>
+                                <div className="flex items-stretch gap-2">
+                                    <input
+                                        id="pdp-pincode"
+                                        type="text"
+                                        inputMode="numeric"
+                                        maxLength={6}
+                                        value={pinInput}
+                                        onChange={(e) => {
+                                            const digits = e.target.value.replace(/\D/g, "").slice(0, 6);
+                                            setPinInput(digits);
+                                            if (pinError) setPinError("");
+                                        }}
+                                        placeholder="Enter 6-digit PIN code"
+                                        className="flex-1 min-w-0 min-h-[44px] px-3.5 text-[15px] tabular-nums bg-slate-50 dark:bg-slate-950 border border-control text-slate-900 dark:text-white outline-none focus:border-primary dark:focus:border-sign"
+                                    />
+                                    <button type="submit" className="min-h-[44px] px-4 border border-line bg-ink text-white dark:bg-sign dark:text-ink text-[13px] font-bold uppercase tracking-[0.06em] hover:opacity-90 transition-opacity shrink-0">
+                                        Check
+                                    </button>
+                                </div>
+                                {pinError && <p role="alert" className="text-[13px] font-semibold text-hot dark:text-rose-400">{pinError}</p>}
+                                {deliveryEstimate && (
+                                    <div className="pt-1 space-y-1 text-[13px] text-slate-700 dark:text-slate-300" role="status">
+                                        <p className="font-semibold text-slate-900 dark:text-white">
+                                            Estimated delivery to {checkedPin} ({deliveryEstimate.zone}):{" "}
+                                            <span className="text-emerald">{deliveryEstimate.rangeLabel}</span>
+                                        </p>
+                                        <p className="text-slate-600 dark:text-slate-400">
+                                            {deliveryEstimate.dispatchNote} ·{" "}
+                                            {Number(product.shippingCost) > 0
+                                                ? `Delivery ₹${Number(product.shippingCost).toLocaleString("en-IN")}/pc`
+                                                : "Free delivery"}
+                                            {codEligibleForPiece ? ` · COD available${cod.fee > 0 ? ` (+₹${cod.fee})` : ""}` : ""}
+                                        </p>
+                                    </div>
+                                )}
+                            </form>
                         </div>
 
                         {/* The shop tag tied to every piece: this piece's real delivery charge and the store's policies */}
@@ -794,7 +1005,7 @@ export default function ProductDetail() {
                                 {[
                                     { icon: HiOutlineTruck, label: "Delivery", value: Number(product.shippingCost) > 0 ? `₹${Number(product.shippingCost).toLocaleString("en-IN")} per piece` : "Free on this piece", to: "/shipping" },
                                     { icon: HiOutlineRefresh, label: "Returns", value: "7 days from delivery for returns", to: "/returns" },
-                                    { icon: HiOutlineShieldCheck, label: "Sold by", value: "EXTRACT Premium Wear, Hyderabad", to: "/about" },
+                                    { icon: HiOutlineShieldCheck, label: "Sold by", value: `${storeProfile.legalName || "EXTRACT Premium Wear"}, Hyderabad`, to: "/about" },
                                 ].map((row) => (
                                     <div key={row.label} className="flex items-start gap-3 py-3">
                                         <dt className="flex items-center gap-2 w-[92px] shrink-0 text-[14px] font-medium text-ink">
@@ -807,14 +1018,20 @@ export default function ProductDetail() {
                                 ))}
                             </dl>
                         </HangTag>
-                        {/* Fabric, Fit & Wash Care details */}
+                        {/* Fabric, Fit, Specs & Statutory Origin */}
                         <div className="mt-6 max-w-[440px] border-t border-line divide-y divide-line">
                             <details open className="group py-3.5">
                                 <summary className="list-none [&::-webkit-details-marker]:hidden flex items-center justify-between cursor-pointer text-[14px] font-semibold uppercase tracking-[0.08em] text-slate-900 dark:text-white">
-                                    <span>Fabric, Fit &amp; Care</span>
+                                    <span>Fabric, Fit &amp; Product Details</span>
                                     <span className="text-[18px] leading-none text-slate-500 group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
                                 </summary>
                                 <dl className="mt-3 space-y-2 text-[14px] leading-relaxed text-slate-600 dark:text-slate-300">
+                                    {product.brand && (
+                                        <div>
+                                            <dt className="inline font-semibold text-slate-900 dark:text-white">Brand: </dt>
+                                            <dd className="inline">{product.brand}</dd>
+                                        </div>
+                                    )}
                                     {product.fabric && (
                                         <div>
                                             <dt className="inline font-semibold text-slate-900 dark:text-white">Fabric: </dt>
@@ -822,6 +1039,30 @@ export default function ProductDetail() {
                                                 {product.fabric}
                                                 {fabricNoteFor(product.fabric) ? ` — ${fabricNoteFor(product.fabric)}` : ""}
                                             </dd>
+                                        </div>
+                                    )}
+                                    {product.fit && (
+                                        <div>
+                                            <dt className="inline font-semibold text-slate-900 dark:text-white">Fit: </dt>
+                                            <dd className="inline">{product.fit}</dd>
+                                        </div>
+                                    )}
+                                    {product.pattern && (
+                                        <div>
+                                            <dt className="inline font-semibold text-slate-900 dark:text-white">Pattern: </dt>
+                                            <dd className="inline">{product.pattern}</dd>
+                                        </div>
+                                    )}
+                                    {product.collar && (
+                                        <div>
+                                            <dt className="inline font-semibold text-slate-900 dark:text-white">Collar: </dt>
+                                            <dd className="inline">{product.collar}</dd>
+                                        </div>
+                                    )}
+                                    {product.sleeve && (
+                                        <div>
+                                            <dt className="inline font-semibold text-slate-900 dark:text-white">Sleeve: </dt>
+                                            <dd className="inline">{product.sleeve}</dd>
                                         </div>
                                     )}
                                     {product.style && (
@@ -835,14 +1076,49 @@ export default function ProductDetail() {
                                         <dd className="inline">{fabricCareFor(product.fabric)}</dd>
                                     </div>
                                     <div>
-                                        <dt className="inline font-semibold text-slate-900 dark:text-white">Dispatch &amp; payment: </dt>
-                                        <dd className="inline">Packed from our Hyderabad racks and shipped pan-India. Prepaid via Razorpay (UPI, cards, net banking, wallets).</dd>
+                                        <dt className="inline font-semibold text-slate-900 dark:text-white">Country of origin: </dt>
+                                        <dd className="inline">{storeProfile.countryOfOrigin || "India"}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="inline font-semibold text-slate-900 dark:text-white">Packed &amp; marketed by: </dt>
+                                        <dd className="inline">{storeProfile.manufacturer || "EXTRACT Premium Wear, Hyderabad, Telangana"}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="inline font-semibold text-slate-900 dark:text-white">Payment: </dt>
+                                        <dd className="inline">
+                                            Prepaid via Razorpay (UPI, cards, net banking, wallets){codEligibleForPiece ? ` or Cash on Delivery${cod.fee > 0 ? ` (+₹${cod.fee})` : ""}` : ""}.
+                                        </dd>
                                     </div>
                                 </dl>
                             </details>
                         </div>
                     </div>
                 </motion.div>
+
+                {/* ════════════════════ PAIRS WELL WITH (Complete the Look) ════════════════════ */}
+                {pairProducts.length > 0 && (
+                    <div className="mt-14 border-t border-line pt-12">
+                        <div className="flex items-end justify-between gap-4 mb-7">
+                            <div>
+                                <p className="text-[12px] font-bold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">Complete the look</p>
+                                <h2 className="display text-[32px] sm:text-[44px] text-slate-900 dark:text-white">
+                                    Pairs Well With
+                                </h2>
+                            </div>
+                            <Link
+                                to={product.category === "shirt" ? "/trousers" : "/shirts"}
+                                className="min-h-[44px] inline-flex items-center text-[14px] font-bold text-primary dark:text-sign underline underline-offset-4 shrink-0"
+                            >
+                                See all {product.category === "shirt" ? "trousers" : "shirts"} →
+                            </Link>
+                        </div>
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
+                            {pairProducts.map((p) => (
+                                <ProductCard key={p._id} product={p} compact={true} />
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 {/* ════════════════════ SIMILAR PRODUCTS (You Might Also Like) ════════════════════ */}
                 {similarProducts.length > 0 && (
@@ -925,6 +1201,28 @@ export default function ProductDetail() {
                                     })}
                                 </div>
 
+                                {/* Fit Feedback Meter */}
+                                {fitSummary && (
+                                    <div className="pb-6 pt-4 border-t border-line space-y-2.5">
+                                        <p className="text-[13px] font-bold uppercase tracking-[0.1em] text-slate-600 dark:text-slate-300">
+                                            Fit feedback ({fitSummary.total})
+                                        </p>
+                                        {[
+                                            { key: "small", label: "Runs small" },
+                                            { key: "true", label: "True to size" },
+                                            { key: "large", label: "Runs large" },
+                                        ].map(({ key, label }) => (
+                                            <div key={key} className="flex items-center gap-3 text-[13px]">
+                                                <span className="w-24 text-slate-600 dark:text-slate-400 font-medium">{label}</span>
+                                                <div className="flex-1 h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                                                    <div className="h-full bg-primary dark:bg-sign rounded-full" style={{ width: `${fitSummary.pct[key]}%` }} />
+                                                </div>
+                                                <span className="w-9 text-right font-bold tabular-nums text-slate-600 dark:text-slate-300">{fitSummary.pct[key]}%</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
                                 {/* Write Review trigger or Login prompt */}
                                 {user ? (
                                     <button
@@ -971,6 +1269,34 @@ export default function ProductDetail() {
                                                                     aria-hidden="true"
                                                                     className={`w-8 h-8 ${star <= reviewRating ? "text-primary dark:text-sign" : "text-slate-500 dark:text-slate-400"}`}
                                                                 />
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <p id="review-fit-label" className="block text-[14px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-2">How did it fit? (Optional)</p>
+                                                <div className="flex flex-wrap gap-2" role="group" aria-labelledby="review-fit-label">
+                                                    {[
+                                                        { id: "small", label: "Runs small" },
+                                                        { id: "true", label: "True to size" },
+                                                        { id: "large", label: "Runs large" },
+                                                    ].map((opt) => {
+                                                        const active = reviewFitRating === opt.id;
+                                                        return (
+                                                            <button
+                                                                key={opt.id}
+                                                                type="button"
+                                                                onClick={() => setReviewFitRating(active ? "" : opt.id)}
+                                                                aria-label={`Fit rating: ${opt.label}`}
+                                                                aria-pressed={active}
+                                                                className={`min-h-[40px] px-3.5 rounded-full text-[13px] font-semibold border transition-colors cursor-pointer ${
+                                                                    active
+                                                                        ? "bg-primary text-white border-primary dark:bg-sign dark:text-ink dark:border-sign"
+                                                                        : "bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-line hover:border-slate-500"
+                                                                }`}
+                                                            >
+                                                                {opt.label}
                                                             </button>
                                                         );
                                                     })}
@@ -1072,9 +1398,16 @@ export default function ProductDetail() {
                                                         )}
                                                     </div>
                                                 </div>
-                                                {review.verifiedPurchase && (
-                                                    <p className="text-[14px] font-bold text-emerald -mt-2 mb-2">Verified purchase</p>
-                                                )}
+                                                <div className="flex flex-wrap items-center gap-2 -mt-2 mb-2">
+                                                    {review.verifiedPurchase && (
+                                                        <span className="text-[13px] font-bold text-emerald">Verified purchase</span>
+                                                    )}
+                                                    {review.fitRating && FIT_LABELS[review.fitRating] && (
+                                                        <span className="text-[12px] font-semibold px-2 py-0.5 rounded-full border border-line bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                                                            Fit: {FIT_LABELS[review.fitRating]}
+                                                        </span>
+                                                    )}
+                                                </div>
                                                 <p className="text-[15px] text-slate-600 dark:text-slate-300 leading-relaxed">
                                                     {review.comment}
                                                 </p>
@@ -1143,7 +1476,7 @@ export default function ProductDetail() {
                             <select
                                 aria-label="Size"
                                 value={selectedSize}
-                                onChange={(e) => { setSelectedSize(e.target.value); setQty(1); }}
+                                onChange={(e) => { setSelectedSize(e.target.value); setQty(1); setAlertState({ status: "idle", message: "" }); }}
                                 className="h-12 w-[84px] shrink-0 border border-line bg-[#ffffff] dark:bg-[#22211f] px-2 text-[16px] font-medium text-slate-900 dark:text-white cursor-pointer"
                             >
                                 <option value="" disabled>Size</option>

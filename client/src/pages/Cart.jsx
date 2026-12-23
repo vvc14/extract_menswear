@@ -10,7 +10,7 @@ import {
     HiOutlineTrash, HiMinus, HiPlus,
     HiOutlineShieldCheck, HiOutlineArrowLeft, HiOutlineHome,
     HiOutlinePhone, HiOutlineUser, HiOutlinePlus,
-    HiOutlinePencil
+    HiOutlinePencil, HiOutlineCash, HiOutlineCreditCard, HiOutlineTruck
 } from "react-icons/hi";
 import Receipt, { ReceiptHead, ReceiptLine, ReceiptRule } from "../components/brand/Receipt";
 import Hanger from "../components/brand/Hanger";
@@ -18,19 +18,36 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useConfirm } from "../context/ConfirmContext";
 import { suppressBackToTop } from "../components/BackToTop";
 import usePageTitle from "../hooks/usePageTitle";
+import useStorefrontSettings from "../hooks/useStorefrontSettings";
+import { estimateDeliveryForPin, readSavedPin, savePin } from "../utils/deliveryEstimate";
 import { optimizeImageUrl, srcSetFor } from "../utils/imageSrcSet";
 import { isLowBandwidth, isOffline, useNetworkStatus } from "../utils/network";
+
+const GUEST_EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}$/;
 
 export default function Cart() {
     usePageTitle("Your bag", { noindex: true });
     const { online } = useNetworkStatus();
     const offline = !online;
+    const { cod } = useStorefrontSettings();
     const items = useSelector((s) => s.cart.items);
     const user = useSelector((s) => s.auth.user);
     const dispatch = useDispatch();
     const navigate = useNavigate();
     const confirm = useConfirm();
     const location = useLocation();
+    const [paymentMethod, setPaymentMethod] = useState("razorpay"); // "razorpay" | "cod"
+    const [guestEmail, setGuestEmail] = useState("");
+    const [guestAddress, setGuestAddress] = useState(() => ({
+        name: "",
+        phone: "",
+        street: "",
+        city: "",
+        state: "",
+        pincode: readSavedPin(),
+        country: "India",
+    }));
+    const guestSectionRef = useRef(null);
 
     // Back from the bank (redirect-mode payment on phones) after a failed or cancelled payment
     useEffect(() => {
@@ -380,17 +397,7 @@ export default function Cart() {
         if (placingOrder) return;
         setCheckoutError("");
         if (isOffline()) {
-            setCheckoutError("You're offline. Reconnect to complete your payment.");
-            return;
-        }
-        if (!user) {
-            navigate("/login?redirect=cart");
-            return;
-        }
-
-        if (selectedIdx === null || !addresses[selectedIdx]) {
-            dispatch(showAlert({ title: "Address Required", message: "Please provide and select a delivery address before proceeding to payment." }));
-            setShowForm(true);
+            setCheckoutError("You're offline. Reconnect to complete your order.");
             return;
         }
 
@@ -410,39 +417,105 @@ export default function Cart() {
             return;
         }
 
-        const selectedAddress = addresses[selectedIdx];
+        let selectedAddress = null;
+        let normalizedGuestEmail = "";
+
+        if (user) {
+            if (selectedIdx === null || !addresses[selectedIdx]) {
+                dispatch(showAlert({ title: "Address Required", message: "Please provide and select a delivery address before proceeding." }));
+                setShowForm(true);
+                return;
+            }
+            selectedAddress = addresses[selectedIdx];
+        } else {
+            normalizedGuestEmail = guestEmail.trim().toLowerCase();
+            if (!GUEST_EMAIL_RE.test(normalizedGuestEmail)) {
+                setCheckoutError("Enter a valid email address so we can send your invoice and tracking link.");
+                guestSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                return;
+            }
+            const trimmedGuest = {
+                name: guestAddress.name.trim(),
+                phone: guestAddress.phone.trim(),
+                street: guestAddress.street.trim(),
+                city: guestAddress.city.trim(),
+                state: guestAddress.state.trim(),
+                pincode: guestAddress.pincode.trim(),
+                country: guestAddress.country.trim() || "India",
+            };
+            if (!trimmedGuest.name || !trimmedGuest.street || !trimmedGuest.city || !trimmedGuest.state) {
+                setCheckoutError("Please fill in your full name, street address, city, and state.");
+                guestSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                return;
+            }
+            selectedAddress = trimmedGuest;
+        }
+
         if (!/^\d{10}$/.test(selectedAddress.phone)) {
-            dispatch(showAlert({ title: "Invalid Address Data", message: "The selected address contains an invalid phone number. It must be exactly 10 digits." }));
+            dispatch(showAlert({ title: "Invalid Phone Number", message: "Phone number must be exactly 10 digits." }));
             return;
         }
         if (!/^\d{6}$/.test(selectedAddress.pincode)) {
-            dispatch(showAlert({ title: "Invalid Address Data", message: "The selected address contains an invalid pincode. It must be exactly 6 digits and numeric only." }));
+            dispatch(showAlert({ title: "Invalid Pin Code", message: "Pin code must be exactly 6 digits and numeric only." }));
+            return;
+        }
+        savePin(selectedAddress.pincode);
+
+        const baseTotal = subtotal - actualDiscount + shipping;
+        const canUseCod = cod.enabled && (cod.maxOrderAmount === 0 || baseTotal <= cod.maxOrderAmount);
+        const chosenMethod = paymentMethod === "cod" && canUseCod ? "cod" : "razorpay";
+        const orderPayload = {
+            shippingAddress: selectedAddress,
+            couponCode: appliedCoupon ? appliedCoupon.code : undefined,
+            items: items.map((i) => ({ productId: i._id, quantity: i.quantity, size: i.size || "" })),
+            ...(!user ? { guestEmail: normalizedGuestEmail } : {}),
+        };
+
+        // Cash on Delivery path
+        if (chosenMethod === "cod") {
+            setCheckoutStage("creating");
+            try {
+                const { data } = await API.post("/payment/cod/order", orderPayload, { timeout: 45000 });
+                if (data.guestToken && data.orderId) {
+                    try { sessionStorage.setItem(`extractGuestOrder:${data.orderId}`, data.guestToken); } catch { /* ignore */ }
+                }
+                dispatch(clearCart());
+                navigate("/payment-success", {
+                    state: {
+                        orderId: data.orderId,
+                        invoiceNumber: data.invoiceNumber,
+                        paymentMethod: "cod",
+                        guestToken: data.guestToken || "",
+                    },
+                });
+            } catch (err) {
+                setCheckoutError(apiErrorMessage(err, "Could not place Cash on Delivery order. Please try again."));
+            } finally {
+                setCheckoutStage("");
+            }
             return;
         }
 
+        // Prepaid Razorpay path
         setCheckoutStage("creating");
         let razorpayOrderId = null;
+        let guestToken = "";
         try {
             // The server prices everything from the database; we only send what was chosen
-            const { data } = await API.post(
-                "/payment/razorpay/order",
-                {
-                    shippingAddress: selectedAddress,
-                    couponCode: appliedCoupon ? appliedCoupon.code : undefined,
-                    items: items.map((i) => ({ productId: i._id, quantity: i.quantity, size: i.size || "" })),
-                },
-                { timeout: 45000 },
-            );
+            const { data } = await API.post("/payment/razorpay/order", orderPayload, { timeout: 45000 });
             razorpayOrderId = data.orderId;
+            guestToken = data.guestToken || "";
+            if (guestToken && data.orderDbId) {
+                try { sessionStorage.setItem(`extractGuestOrder:${data.orderDbId}`, guestToken); } catch { /* ignore */ }
+            }
 
             // Prices may have changed since the items were added: confirm the real amount first
-            const displayedTotal = subtotal - actualDiscount + shipping;
-            if (data.summary && Math.round(data.summary.total) !== Math.round(displayedTotal)) {
+            if (data.summary && Math.round(data.summary.total) !== Math.round(baseTotal)) {
                 const proceed = await confirm(
-                    `Prices were updated since you added these items. Your new total is ₹${data.summary.total.toLocaleString("en-IN")} (was ₹${displayedTotal.toLocaleString("en-IN")}). Continue to payment?`
+                    `Prices were updated since you added these items. Your new total is ₹${data.summary.total.toLocaleString("en-IN")} (was ₹${baseTotal.toLocaleString("en-IN")}). Continue to payment?`
                 );
                 if (!proceed) {
-                    await API.post("/payment/razorpay/cancel", { razorpayOrderId }).catch(() => {});
+                    await API.post("/payment/razorpay/cancel", { razorpayOrderId, ...(guestToken ? { guestToken } : {}) }).catch(() => {});
                     dispatch(updateCartStocks((data.items || []).map((line) => ({
                         id: String(line.productId),
                         size: line.size,
@@ -460,7 +533,11 @@ export default function Cart() {
                 orderId: data.orderId,
                 amount: data.amount,
                 currency: data.currency,
-                prefill: { name: user.name, email: user.email, contact: selectedAddress.phone },
+                prefill: {
+                    name: user ? user.name : selectedAddress.name,
+                    email: user ? user.email : normalizedGuestEmail,
+                    contact: selectedAddress.phone,
+                },
                 onSuccess: async (response) => {
                     setCheckoutStage("verifying");
                     try {
@@ -478,8 +555,18 @@ export default function Cart() {
                                 await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
                             }
                         }
+                        if (guestToken && verifyRes.data.orderId) {
+                            try { sessionStorage.setItem(`extractGuestOrder:${verifyRes.data.orderId}`, guestToken); } catch { /* ignore */ }
+                        }
                         dispatch(clearCart());
-                        navigate("/payment-success", { state: { orderId: verifyRes.data.orderId, invoiceNumber: verifyRes.data.invoiceNumber } });
+                        navigate("/payment-success", {
+                            state: {
+                                orderId: verifyRes.data.orderId,
+                                invoiceNumber: verifyRes.data.invoiceNumber,
+                                paymentMethod: "razorpay",
+                                guestToken,
+                            },
+                        });
                     } catch (err) {
                         if (err.response?.status === 409) {
                             dispatch(clearCart());
@@ -497,14 +584,14 @@ export default function Cart() {
                     }
                 },
                 onDismiss: () => {
-                    API.post("/payment/razorpay/cancel", { razorpayOrderId }).catch(() => {});
+                    API.post("/payment/razorpay/cancel", { razorpayOrderId, ...(guestToken ? { guestToken } : {}) }).catch(() => {});
                     setCheckoutStage("");
                 },
                 onFailure: (message) => setCheckoutError(message),
             });
         } catch (err) {
             if (razorpayOrderId) {
-                API.post("/payment/razorpay/cancel", { razorpayOrderId }).catch(() => {});
+                API.post("/payment/razorpay/cancel", { razorpayOrderId, ...(guestToken ? { guestToken } : {}) }).catch(() => {});
             }
             setCheckoutError(apiErrorMessage(err, "Could not start checkout. Please try again."));
             setCheckoutStage("");
@@ -515,7 +602,13 @@ export default function Cart() {
     const labelClass = "block text-[14px] font-medium text-slate-700 dark:text-slate-300 mb-1.5";
     const hintClass = "text-[14px] text-slate-600 dark:text-slate-400 mt-1";
     const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
-    const total = subtotal - actualDiscount + shipping;
+    const baseTotal = subtotal - actualDiscount + shipping;
+    const codAvailable = cod.enabled && (cod.maxOrderAmount === 0 || baseTotal <= cod.maxOrderAmount);
+    const effectivePaymentMethod = paymentMethod === "cod" && codAvailable ? "cod" : "razorpay";
+    const codFee = effectivePaymentMethod === "cod" ? cod.fee : 0;
+    const total = baseTotal + codFee;
+    const activePincode = user ? addresses[selectedIdx]?.pincode : guestAddress.pincode;
+    const activeEta = activePincode && /^[1-9]\d{5}$/.test(activePincode) ? estimateDeliveryForPin(activePincode) : null;
 
     if (items.length === 0) {
         return (
@@ -802,16 +895,77 @@ export default function Cart() {
                                 </AnimatePresence>
                             </section>
                         ) : (
-                            <section className="board border border-line p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-                                <div className="flex items-start gap-4">
-                                    <HiOutlineUser className="w-10 h-10 text-sign shrink-0" aria-hidden="true" />
+                            <section ref={guestSectionRef} aria-labelledby="guest-checkout-heading" className="bg-white dark:bg-slate-900 border border-line p-5 sm:p-8 space-y-6">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-line">
                                     <div>
-                                        <h2 className="text-[20px] font-medium">Sign in to check out</h2>
-                                        <p className="mt-1 text-[15px] text-white/90 max-w-sm">We need an account to save your delivery address and send your bill.</p>
+                                        <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">No account needed</p>
+                                        <h2 id="guest-checkout-heading" className="mt-1 flex items-center gap-2 text-[22px] font-medium text-slate-900 dark:text-white">
+                                            <HiOutlineHome className="w-6 h-6 text-primary dark:text-sign" aria-hidden="true" />
+                                            Guest delivery details
+                                        </h2>
+                                    </div>
+                                    <Link to="/login?redirect=cart" className="inline-flex items-center gap-2 min-h-[44px] px-4 border border-line text-[14px] font-semibold text-slate-900 dark:text-white hover:bg-sign hover:text-ink transition-colors shrink-0 self-start sm:self-center">
+                                        <HiOutlineUser className="w-4 h-4" aria-hidden="true" />
+                                        Have an account? Sign in
+                                    </Link>
+                                </div>
+
+                                <div className="space-y-4">
+                                    <div>
+                                        <label htmlFor="guest-email" className={labelClass}>Email for invoice &amp; tracking</label>
+                                        <input
+                                            id="guest-email"
+                                            type="email"
+                                            autoComplete="email"
+                                            inputMode="email"
+                                            value={guestEmail}
+                                            onChange={(e) => { setGuestEmail(e.target.value); if (checkoutError) setCheckoutError(""); }}
+                                            placeholder="you@example.com"
+                                            required
+                                            className={inputClass}
+                                        />
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div>
+                                            <label htmlFor="guest-name" className={labelClass}>Recipient name</label>
+                                            <input id="guest-name" type="text" autoComplete="name" value={guestAddress.name} onChange={(e) => setGuestAddress({ ...guestAddress, name: e.target.value })} placeholder="Full name" required className={inputClass} />
+                                        </div>
+                                        <div>
+                                            <label htmlFor="guest-phone" className={labelClass}>Phone number</label>
+                                            <input id="guest-phone" type="tel" autoComplete="tel-national" inputMode="numeric" maxLength={10} value={guestAddress.phone} onChange={(e) => setGuestAddress({ ...guestAddress, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} placeholder="10-digit mobile number" required className={inputClass} />
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label htmlFor="guest-street" className={labelClass}>Street address</label>
+                                        <input id="guest-street" type="text" autoComplete="street-address" value={guestAddress.street} onChange={(e) => setGuestAddress({ ...guestAddress, street: e.target.value })} placeholder="Flat / house no., street, landmark" required className={inputClass} />
+                                    </div>
+
+                                    <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 gap-4">
+                                        <div>
+                                            <label htmlFor="guest-city" className={labelClass}>City</label>
+                                            <input id="guest-city" type="text" autoComplete="address-level2" value={guestAddress.city} onChange={(e) => setGuestAddress({ ...guestAddress, city: e.target.value })} placeholder="City" required className={inputClass} />
+                                        </div>
+                                        <div>
+                                            <label htmlFor="guest-state" className={labelClass}>State</label>
+                                            <input id="guest-state" type="text" autoComplete="address-level1" value={guestAddress.state} onChange={(e) => setGuestAddress({ ...guestAddress, state: e.target.value })} placeholder="State" required className={inputClass} />
+                                        </div>
+                                        <div className="min-[380px]:col-span-2 sm:col-span-1">
+                                            <label htmlFor="guest-pin" className={labelClass}>Pin code</label>
+                                            <input id="guest-pin" type="text" autoComplete="postal-code" inputMode="numeric" maxLength={6} value={guestAddress.pincode} onChange={(e) => setGuestAddress({ ...guestAddress, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} placeholder="6 digits" required className={inputClass} />
+                                        </div>
                                     </div>
                                 </div>
-                                <Link to="/login?redirect=cart" className="btn-buy shrink-0">Sign in to continue</Link>
                             </section>
+                        )}
+                        {activeEta && (
+                            <p className="flex items-center gap-2 text-[14px] font-medium text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/60 border border-line px-4 py-3">
+                                <HiOutlineTruck className="w-4 h-4 text-primary dark:text-sign shrink-0" aria-hidden="true" />
+                                <span>
+                                    Estimated delivery to <strong>{activePincode}</strong> ({activeEta.zone}): <strong>{activeEta.rangeLabel}</strong> · {activeEta.dispatchNote}
+                                </span>
+                            </p>
                         )}
                     </div>
 
@@ -826,7 +980,66 @@ export default function Cart() {
                                     <ReceiptLine label={`${totalItems} piece${totalItems !== 1 ? "s" : ""}`} value={inr(subtotal)} />
                                     {appliedCoupon && <ReceiptLine label={`Coupon ${appliedCoupon.code}`} value={`- ${inr(actualDiscount)}`} tone="text-hot dark:text-rose-400" />}
                                     <ReceiptLine label="Delivery" value={shipping === 0 ? "Free" : inr(shipping)} tone={shipping === 0 ? "text-slate-900 dark:text-white" : ""} />
+                                    {codFee > 0 && <ReceiptLine label="COD handling fee" value={inr(codFee)} />}
                                 </dl>
+
+                                {cod.enabled && (
+                                    <>
+                                        <ReceiptRule />
+                                        <fieldset className="space-y-2">
+                                            <legend className="text-[13px] font-semibold uppercase tracking-[0.12em] text-slate-600 dark:text-slate-300 mb-2">
+                                                Payment method
+                                            </legend>
+                                            <label className={`flex items-start gap-3 p-3 border cursor-pointer transition-colors ${effectivePaymentMethod === "razorpay" ? "border-ink dark:border-sign bg-sign/20 dark:bg-sign/10" : "border-line"}`}>
+                                                <input
+                                                    type="radio"
+                                                    name="payment-method"
+                                                    value="razorpay"
+                                                    checked={effectivePaymentMethod === "razorpay"}
+                                                    onChange={() => setPaymentMethod("razorpay")}
+                                                    className="mt-0.5 w-4 h-4 accent-primary dark:accent-[#ffffff]"
+                                                />
+                                                <span className="flex-1 min-w-0">
+                                                    <span className="flex items-center justify-between gap-2 text-[14px] font-bold text-slate-900 dark:text-white">
+                                                        <span className="inline-flex items-center gap-1.5">
+                                                            <HiOutlineCreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                                            Pay Online
+                                                        </span>
+                                                        <span className="text-[12px] font-semibold text-emerald-700 dark:text-emerald-400">No extra fee</span>
+                                                    </span>
+                                                    <span className="block text-[12px] text-slate-600 dark:text-slate-400 mt-0.5">UPI, debit/credit cards, net banking, wallets</span>
+                                                </span>
+                                            </label>
+                                            <label className={`flex items-start gap-3 p-3 border transition-colors ${!codAvailable ? "border-line opacity-60 cursor-not-allowed" : effectivePaymentMethod === "cod" ? "border-ink dark:border-sign bg-sign/20 dark:bg-sign/10 cursor-pointer" : "border-line cursor-pointer"}`}>
+                                                <input
+                                                    type="radio"
+                                                    name="payment-method"
+                                                    value="cod"
+                                                    disabled={!codAvailable}
+                                                    checked={effectivePaymentMethod === "cod"}
+                                                    onChange={() => setPaymentMethod("cod")}
+                                                    className="mt-0.5 w-4 h-4 accent-primary dark:accent-[#ffffff]"
+                                                />
+                                                <span className="flex-1 min-w-0">
+                                                    <span className="flex items-center justify-between gap-2 text-[14px] font-bold text-slate-900 dark:text-white">
+                                                        <span className="inline-flex items-center gap-1.5">
+                                                            <HiOutlineCash className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                                            Cash on Delivery
+                                                        </span>
+                                                        <span className="text-[12px] font-semibold tabular-nums text-slate-700 dark:text-slate-300">
+                                                            {cod.fee > 0 ? `+${inr(cod.fee)}` : "Free"}
+                                                        </span>
+                                                    </span>
+                                                    <span className="block text-[12px] text-slate-600 dark:text-slate-400 mt-0.5">
+                                                        {codAvailable
+                                                            ? "Pay in cash or UPI at your doorstep"
+                                                            : `Available for orders up to ${inr(cod.maxOrderAmount)}`}
+                                                    </span>
+                                                </span>
+                                            </label>
+                                        </fieldset>
+                                    </>
+                                )}
 
                                 <ReceiptRule />
                                 <div>
@@ -886,7 +1099,7 @@ export default function Cart() {
                                 </div>
 
                                 <ReceiptRule />
-                                <dl><ReceiptLine label="To pay" value={inr(total)} strong /></dl>
+                                <dl><ReceiptLine label={effectivePaymentMethod === "cod" ? "Payable on delivery" : "To pay"} value={inr(total)} strong /></dl>
                                 <p className="mt-1 text-right text-[12px] text-slate-500 dark:text-slate-400">All prices inclusive of applicable GST</p>
                                 {actualDiscount > 0 && <p className="mt-1 text-right text-[14px] font-medium text-hot dark:text-rose-400">You save {inr(actualDiscount)} with the coupon</p>}
 
@@ -906,7 +1119,9 @@ export default function Cart() {
                                                     ? "Opening Razorpay..."
                                                     : checkoutStage === "verifying"
                                                         ? "Confirming your order..."
-                                                        : `Pay ${inr(total)}`}
+                                                        : effectivePaymentMethod === "cod"
+                                                            ? `Place COD order · ${inr(total)}`
+                                                            : `Pay ${inr(total)}`}
                                 </button>
                                 {checkoutStage === "verifying" && (
                                     <p role="status" aria-live="polite" className="mt-3 text-[13px] font-semibold text-slate-600 dark:text-slate-300 text-center">
@@ -919,7 +1134,9 @@ export default function Cart() {
                                 )}
                                 <p className="mt-4 flex items-center justify-center gap-2 text-[14px] font-semibold text-slate-600 dark:text-slate-400">
                                     <HiOutlineShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                    Paid through Razorpay: UPI, cards, wallets
+                                    {effectivePaymentMethod === "cod"
+                                        ? "Pay by cash or UPI when your order arrives"
+                                        : "Paid through Razorpay: UPI, cards, wallets"}
                                 </p>
                                 <p className="mt-2.5 text-center text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">
                                     By paying, you agree to our{" "}

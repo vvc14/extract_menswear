@@ -21,6 +21,8 @@ import { getPublicSettings } from "./controllers/adminController.js";
 import { createApiGuard } from "./middleware/apiGuard.js";
 import { expireStaleOrders } from "./services/orderService.js";
 import Product from "./models/Product.js";
+import Subscriber from "./models/Subscriber.js";
+import { validateEmail } from "./utils/emailValidator.js";
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -53,7 +55,7 @@ app.use(cors({
         if (!origin || allowedOrigins.includes(origin)) cb(null, true);
         else cb(null, false);
     },
-    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-Client-Key", "Cache-Control"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-Client-Key", "X-Guest-Token", "Cache-Control"],
     credentials: true,
 }));
 
@@ -262,6 +264,31 @@ app.use("/api/wishlist", wishlistRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/coupons", couponRoutes);
 app.get("/api/settings/storefront", getPublicSettings);
+
+const newsletterLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 15,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: "Too many signup attempts. Please try again later." },
+});
+app.post("/api/newsletter/subscribe", newsletterLimiter, async (req, res) => {
+    try {
+        const raw = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+        const check = await validateEmail(raw);
+        if (!check.valid) return res.status(400).json({ message: check.message || "Please enter a valid email address" });
+        const source = typeof req.body?.source === "string" ? req.body.source.trim().slice(0, 40) : "footer";
+        await Subscriber.updateOne(
+            { email: raw },
+            { $setOnInsert: { email: raw, source, subscribedAt: new Date() } },
+            { upsert: true }
+        );
+        return res.status(201).json({ message: "You're on the list for new arrivals and store drops." });
+    } catch (error) {
+        console.error("Newsletter subscribe error:", error.message);
+        return res.status(500).json({ message: "Could not save your email right now." });
+    }
+});
 
 app.use("/api", (req, res) => res.status(404).json({ message: "Not found" }));
 
