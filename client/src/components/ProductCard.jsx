@@ -242,7 +242,7 @@ function ProductCard({ product, colorVariants = [], compact = false, eager = fal
                     )}
                 </div>
 
-                <Link to={`/product/${active._id}`} className="group/title block">
+                <Link to={`/product/${active._id}`} className="group/title block min-h-6">
                     <h3
                         className={`${compact ? "text-[14px]" : "text-[15px] sm:text-[17px]"} font-serif font-normal text-slate-900 dark:text-white leading-snug line-clamp-1 group-hover/title:underline underline-offset-4 decoration-line`}
                     >
@@ -251,7 +251,7 @@ function ProductCard({ product, colorVariants = [], compact = false, eager = fal
                 </Link>
 
                 {/* Price row: selling price + struck MRP + % OFF */}
-                <Link to={`/product/${active._id}`} className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <Link to={`/product/${active._id}`} className="mt-1 min-h-6 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <span className={`price-tag font-bold text-slate-900 dark:text-white ${compact ? "text-[14px]" : "text-[15px] sm:text-[16px]"}`}>
                         ₹{active.price.toLocaleString("en-IN")}
                     </span>
@@ -271,7 +271,7 @@ function ProductCard({ product, colorVariants = [], compact = false, eager = fal
                 {visibleSwatches.length > 0 && (
                     <div className="mt-2.5 pt-0.5 flex items-center justify-between gap-2 min-w-0">
                         {visibleSwatches.length === 1 ? (
-                            <Link to={`/product/${active._id}`} className="flex items-center gap-2 min-w-0">
+                            <Link to={`/product/${active._id}`} className="flex items-center gap-2 min-w-0 min-h-6">
                                 <span className="relative grid size-5 shrink-0 place-items-center rounded-full ring-1 ring-slate-900 dark:ring-[#dcd6cc] ring-offset-2 ring-offset-white dark:ring-offset-[#22211f]">
                                     <span
                                         className={`block size-3.5 rounded-full ${

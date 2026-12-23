@@ -1244,6 +1244,42 @@ await test("the team is emailed when a refund fails, at once or later from Razor
     }
 });
 
+await test("the shop gets one email per new order, paid online or cash on delivery", async () => {
+    const u = await makeUser();
+    const p = await makeProduct();
+    const sent = [];
+    const originalFetch = globalThis.fetch;
+    Object.assign(process.env, { BREVO_API_KEY: "test", EMAIL_FROM: "shop@test.dev", ADMIN_NOTIFY_EMAIL: "team@test.dev" });
+    globalThis.fetch = async (_url, opts) => { sent.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({}) }; };
+    const toTeam = () => sent.filter((m) => m.to[0].email === "team@test.dev");
+    try {
+        const { body } = await checkout(u.auth, [{ productId: p._id, size: "M", quantity: 2 }]);
+        await new Promise((r) => setTimeout(r, 200));
+        assert.equal(toTeam().length, 0); // nothing until it is paid
+        const proof = pay(body.orderId);
+        await Promise.all([request(app).post("/api/payment/razorpay/verify").send(proof), request(app).post("/api/payment/razorpay/verify").send(proof)]);
+        await request(app).post("/api/payment/razorpay/verify").send(proof);
+        await new Promise((r) => setTimeout(r, 300));
+        assert.equal(toTeam().length, 1);
+        const paid = await Order.findOne({ razorpayOrderId: body.orderId }).lean();
+        assert.ok(toTeam()[0].subject.includes(paid.invoiceNumber));
+        assert.match(toTeam()[0].textContent, /Paid online: Rs\.2100[\s\S]*Shirt \(Size M\) x2[\s\S]*411001[\s\S]*9876543210/);
+        assert.equal(toTeam()[0].replyTo.email, u.user.email);
+
+        const cod = await request(app).post("/api/payment/cod/order").set(u.auth).send({ items: [{ productId: p._id, size: "S", quantity: 1 }], shippingAddress: address });
+        assert.ok(cod.status < 300, JSON.stringify(cod.body));
+        await new Promise((r) => setTimeout(r, 300));
+        assert.equal(toTeam().length, 2);
+        assert.match(toTeam()[1].subject, /^New COD order/);
+        assert.match(toTeam()[1].textContent, /collect Rs\./);
+    } finally {
+        globalThis.fetch = originalFetch;
+        delete process.env.BREVO_API_KEY;
+        delete process.env.EMAIL_FROM;
+        delete process.env.ADMIN_NOTIFY_EMAIL;
+    }
+});
+
 console.log("\nCheckout safety");
 await test("COD asks again when the total differs from what the shopper saw", async () => {
     const u = await makeUser();

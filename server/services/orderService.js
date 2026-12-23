@@ -232,8 +232,8 @@ export const issueRefund = async (orderId, reason, actor = "system") => {
 
 // ─── Notifications (never throw) ───
 const safeSend = (options, label) => {
-    if (!isEmailConfigured() || !options.to) return;
-    sendEmail(options).catch((err) => console.error(`${label} email error:`, err.message));
+    if (!isEmailConfigured() || !options.to) return null;
+    return sendEmail(options).catch((err) => console.error(`${label} email error:`, err.message));
 };
 
 export const sendOrderConfirmation = (order) => {
@@ -389,8 +389,30 @@ export const notifyRestockAlerts = (product, restockedSizes = []) => {
 
 export const notifyAdmin = (subject, text, replyTo) => {
     const to = adminNotifyEmail();
-    if (!to) return;
-    safeSend({ to, subject, text, replyTo }, "Admin notification");
+    if (!to) return null;
+    return safeSend({ to, subject, text, replyTo }, "Admin notification");
+};
+
+const notifyNewOrder = (order) => {
+    const isCod = order.paymentMethod === "cod";
+    const total = `Rs.${orderChargeRupees(order)}`;
+    const a = order.shippingAddress || {};
+    return notifyAdmin(
+        `New ${isCod ? "COD order" : "order"} — ${order.invoiceNumber} — ${total}`,
+        [
+            isCod ? `Cash on delivery: collect ${total}` : `Paid online: ${total}`,
+            `Invoice: ${order.invoiceNumber}`,
+            "",
+            ...order.items.map((i) => `- ${i.name}${i.size ? ` (Size ${i.size})` : ""} x${i.quantity}`),
+            "",
+            `Customer: ${order.userName || a.name || "-"}${order.isGuest ? " (guest)" : ""}, ${order.userEmail || "-"}`,
+            `Deliver to: ${[a.name, a.street, a.city, a.state, a.pincode].filter(Boolean).join(", ")}`,
+            `Phone: ${a.phone || "-"}`,
+            "",
+            "Open Orders in the admin panel to ship it.",
+        ].join("\n"),
+        order.userEmail
+    );
 };
 
 export const notifyRefundFailed = (order, reason) =>
@@ -689,9 +711,9 @@ export const finishPaidOrder = async (paid, razorpayOrderId, razorpayPaymentId, 
     if (assigned.userId) await Cart.updateOne({ userId: assigned.userId }, { $set: { items: [] } });
 
     log("order.paid", { orderId: String(assigned._id), razorpayOrderId, razorpayPaymentId, amount: orderChargeRupees(assigned), source });
-    const emailTask = sendOrderConfirmation(assigned);
-    // On Cloud Run (K_SERVICE) with request-based CPU, await briefly so invoice emails finish before CPU throttles
-    if (emailTask && process.env.K_SERVICE) {
+    const emailTask = Promise.all([sendOrderConfirmation(assigned), notifyNewOrder(assigned)]);
+    // On Cloud Run (K_SERVICE) with request-based CPU, await briefly so the invoice and new-order emails finish before CPU throttles
+    if (process.env.K_SERVICE) {
         let timer;
         await Promise.race([
             emailTask,

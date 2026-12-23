@@ -41,7 +41,6 @@ const Count = ({ n }) => <span className="ml-auto pl-2 text-[14px] font-bold tab
 
 export const EMPTY_FILTERS = {
     price: "",
-    brand: [],
     fit: [],
     pattern: [],
     collar: [],
@@ -309,14 +308,13 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
     };
 
     const styleLabel = category === "shirt" ? "Style" : "Type";
-    const activeCount = (value.brand?.length || 0) + (value.fit?.length || 0) + (value.pattern?.length || 0)
+    const activeCount = (value.fit?.length || 0) + (value.pattern?.length || 0)
         + (value.collar?.length || 0) + (value.sleeve?.length || 0)
         + value.fabric.length + value.style.length + value.size.length + value.color.length
         + (value.price ? 1 : 0) + (value.sale ? 1 : 0) + (value.stock ? 1 : 0);
 
     const sizes = withSelected(facets?.size, value.size).sort((a, b) => sizeRank(a.value) - sizeRank(b.value));
     const colors = withSelected(facets?.color, value.color);
-    const brands = withSelected(facets?.brand, value.brand || []);
     const fits = withSelected(facets?.fit, value.fit || []);
     const patterns = withSelected(facets?.pattern, value.pattern || []);
     const collars = withSelected(facets?.collar, value.collar || []);
@@ -453,10 +451,6 @@ export default function FilterSidebar({ category, value = EMPTY_FILTERS, onChang
                                 })}
                             </div>
                         </FilterSection>
-                    )}
-
-                    {brands.length > 0 && (
-                        <FilterSection title="Brand" count={value.brand?.length || 0}>{listOf("brand", brands)}</FilterSection>
                     )}
 
                     {fits.length > 0 && (

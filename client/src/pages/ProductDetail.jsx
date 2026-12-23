@@ -677,9 +677,6 @@ export default function ProductDetail() {
                     <div className="md:col-span-6 py-1">
                         {/* Badges */}
                         <div className="flex flex-wrap items-center gap-2 mb-2.5">
-                            {product.brand && (
-                                <span className="text-[13px] font-bold uppercase tracking-[0.08em] text-white bg-ink dark:bg-[#ece8e1] dark:text-ink border border-line px-2.5 py-1">{product.brand}</span>
-                            )}
                             {product.fabric && (
                                 <span className="text-[13px] font-medium uppercase text-ink bg-sign border border-line px-2.5 py-1">{product.fabric}</span>
                             )}
@@ -1026,12 +1023,6 @@ export default function ProductDetail() {
                                     <span className="text-[18px] leading-none text-slate-500 group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
                                 </summary>
                                 <dl className="mt-3 space-y-2 text-[14px] leading-relaxed text-slate-600 dark:text-slate-300">
-                                    {product.brand && (
-                                        <div>
-                                            <dt className="inline font-semibold text-slate-900 dark:text-white">Brand: </dt>
-                                            <dd className="inline">{product.brand}</dd>
-                                        </div>
-                                    )}
                                     {product.fabric && (
                                         <div>
                                             <dt className="inline font-semibold text-slate-900 dark:text-white">Fabric: </dt>

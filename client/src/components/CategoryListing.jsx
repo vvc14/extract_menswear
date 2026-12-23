@@ -26,7 +26,7 @@ const SORTS = [
     { value: "name-az", label: "Name: A to Z" },
     { value: "name-za", label: "Name: Z to A" },
 ];
-const LIST_KEYS = ["brand", "fit", "pattern", "collar", "sleeve", "fabric", "style", "size", "color"];
+const LIST_KEYS = ["fit", "pattern", "collar", "sleeve", "fabric", "style", "size", "color"];
 
 // Keep previously seen options for this category visible at count 0 when another filter
 // narrows the rack, so sections above the cursor never collapse and shift the sidebar scroll.
@@ -193,7 +193,6 @@ export default function CategoryListing({ config }) {
         !filters.size.length &&
         !filters.color.length &&
         !filters.style.length &&
-        !filters.brand.length &&
         !filters.fit.length &&
         !filters.pattern.length &&
         !filters.collar.length &&
@@ -416,7 +415,6 @@ export default function CategoryListing({ config }) {
                     _category: category,
                     size: mergeFacetList(prev.size, incoming.size),
                     color: mergeFacetList(prev.color, incoming.color),
-                    brand: mergeFacetList(prev.brand, incoming.brand),
                     fit: mergeFacetList(prev.fit, incoming.fit),
                     pattern: mergeFacetList(prev.pattern, incoming.pattern),
                     collar: mergeFacetList(prev.collar, incoming.collar),
@@ -483,7 +481,6 @@ export default function CategoryListing({ config }) {
         ...(activePriceObj ? [{ key: "price", label: formatPriceLabel(activePriceObj.min, activePriceObj.max), remove: () => setFilters({ ...filters, price: "" }) }] : []),
         ...filters.size.map((s) => ({ key: `size-${s}`, label: `Size ${s}`, remove: () => setFilters(drop("size", s)) })),
         ...filters.color.map((c) => ({ key: `color-${c}`, label: c, remove: () => setFilters(drop("color", c)) })),
-        ...filters.brand.map((b) => ({ key: `brand-${b}`, label: b, remove: () => setFilters(drop("brand", b)) })),
         ...filters.fit.map((f) => ({ key: `fit-${f}`, label: f, remove: () => setFilters(drop("fit", f)) })),
         ...filters.pattern.map((p) => ({ key: `pattern-${p}`, label: p, remove: () => setFilters(drop("pattern", p)) })),
         ...filters.collar.map((c) => ({ key: `collar-${c}`, label: c, remove: () => setFilters(drop("collar", c)) })),
@@ -532,7 +529,7 @@ export default function CategoryListing({ config }) {
                             value={searchDraft}
                             onChange={(e) => setSearchDraft(e.target.value)}
                             maxLength={100}
-                            placeholder={`Search ${plural}: brand, colour, fit`}
+                            placeholder={`Search ${plural}: colour, fit`}
                             className="w-full min-h-[44px] pl-10 pr-3 bg-white dark:bg-slate-900 border border-control text-[16px] lg:text-[15px] text-slate-900 dark:text-white placeholder-slate-500 outline-none"
                         />
                     </div>
@@ -709,7 +706,7 @@ export default function CategoryListing({ config }) {
                                     {!hasMore && !loadingMore && !loadMoreError && (
                                         <p className="text-[15px] font-bold text-slate-600 dark:text-slate-400">
                                             You've reached the end of the rack.{" "}
-                                            <Link to={other.to} className="text-primary dark:text-sign underline underline-offset-4">{other.label}</Link>
+                                            <Link to={other.to} className="tap text-primary dark:text-sign underline underline-offset-4">{other.label}</Link>
                                         </p>
                                     )}
                                 </div>

@@ -14,24 +14,6 @@ import Subscriber from "../models/Subscriber.js";
 const MIGRATION_KEY = "_startupMigrationVersion";
 const CURRENT_MIGRATION_VERSION = 2;
 
-const KNOWN_BRANDS = [
-    "Louis Philippe",
-    "Peter England",
-    "Van Heusen",
-    "Allen Solly",
-    "Park Avenue",
-    "U.S. Polo Assn.",
-    "Indian Terrain",
-    "John Players",
-    "Rare Rabbit",
-    "Blackberrys",
-    "Raymond",
-    "Arrow",
-    "Mufti",
-    "Snitch",
-    "Levi's",
-];
-
 // One-time legacy data backfills run once per database (versioned in Setting) so cold starts
 // do not re-scan every collection on every deploy; index syncs always run to keep schemas aligned.
 export const runStartupMigrations = async () => {
@@ -99,16 +81,6 @@ export const runStartupMigrations = async () => {
         await Order.updateMany({ $or: [{ "items.size": lower }, { "exchangeItems.fromSize": lower }, { "exchangeItems.toSize": lower }] }, [
             { $set: { items: upLines("items", ["size"]), exchangeItems: upLines("exchangeItems", ["fromSize", "toSize"]) } },
         ], pipeline);
-
-        // 9. Backfill `brand` from known menswear brand prefixes in product names when brand is not yet set
-        const unbranded = await Product.find({ $or: [{ brand: { $exists: false } }, { brand: "" }] }).select("_id name").lean();
-        for (const p of unbranded) {
-            const lowerName = String(p.name || "").toLowerCase();
-            const hit = KNOWN_BRANDS.find((b) => lowerName.startsWith(b.toLowerCase()));
-            if (hit) {
-                await Product.updateOne({ _id: p._id, $or: [{ brand: { $exists: false } }, { brand: "" }] }, { $set: { brand: hit } });
-            }
-        }
 
         await Setting.updateOne(
             { key: MIGRATION_KEY },
