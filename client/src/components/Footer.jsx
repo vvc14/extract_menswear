@@ -185,7 +185,7 @@ export default function Footer() {
                                 <HiOutlineMail className="w-5 h-5 text-sign shrink-0" aria-hidden="true" />
                                 <span>
                                     Any other question?{" "}
-                                    <Link to="/contact" className="inline-flex items-center min-h-[44px] underline underline-offset-4 hover:text-sign transition-colors">Contact us</Link>
+                                    <Link to="/contact#write" className="inline-flex items-center min-h-[44px] underline underline-offset-4 hover:text-sign transition-colors">Contact us</Link>
                                 </span>
                             </li>
                         </ul>

@@ -208,7 +208,7 @@ export default function Contact() {
                     </div>
 
                     {/* Form */}
-                    <div className="lg:col-span-7 bg-white dark:bg-slate-900 p-6 sm:p-10">
+                    <div id="write" className="scroll-mt-24 lg:col-span-7 bg-white dark:bg-slate-900 p-6 sm:p-10">
                         <h2 className="display text-[32px] sm:text-[40px] text-slate-900 dark:text-white mb-2">Send a note</h2>
                         <p className="text-[15px] text-slate-600 dark:text-slate-400 mb-8">Goes straight to the shop inbox.</p>
 
