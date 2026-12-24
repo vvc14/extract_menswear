@@ -336,7 +336,7 @@ export default function Home() {
             )}
             {/* ═══════════ BIGGEST CUTS: one lead piece, the rest as a bill-style list ═══════════ */}
             {lead && (
-                <section id="cuts" aria-labelledby="cuts-heading" className="bg-[#1c1a17] dark:bg-[var(--page-alt)] text-[#e0dbd2] scroll-mt-28">
+                <section id="cuts" aria-labelledby="cuts-heading" className="bg-[#1c1a17] dark:bg-[var(--page-alt)] text-[#e0dbd2] scroll-mt-14">
                     <div className="page-wrap py-16 sm:py-20">
                         <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
                             <h2 id="cuts-heading" className="display text-[44px] sm:text-[68px] lg:text-[80px]">

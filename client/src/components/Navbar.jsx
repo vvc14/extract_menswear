@@ -685,8 +685,7 @@ export default function Navbar() {
 
                 <li>
                   <Link
-                    to="/shirts"
-                    state={{ rackState: { filters: { sale: true } } }}
+                    to="/#cuts"
                     data-pill
                     onMouseEnter={scheduleClose}
                     className="relative z-10 flex items-center gap-1.5 rounded-full px-2.5 min-[1400px]:px-3.5 py-1.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-[#1c1a17] dark:text-[#ece8e1]"
@@ -1271,8 +1270,7 @@ export default function Navbar() {
                 </p>
 
                 <Link
-                  to="/shirts"
-                  state={{ rackState: { filters: { sale: true } } }}
+                  to="/#cuts"
                   onClick={() => setMobileOpen(false)}
                   className="flex min-h-[46px] items-center justify-between rounded-[12px] px-2.5 py-2.5 text-[15px] font-semibold hover:bg-[#1c1a17]/[0.05] dark:hover:bg-[#dcd6cc]/[0.07] transition-colors"
                 >

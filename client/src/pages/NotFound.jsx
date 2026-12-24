@@ -68,8 +68,7 @@ const SUGGESTIONS = [
     {
         label: "Deals & Offers",
         description: "Marked-down shirts and trousers on the rack right now",
-        to: "/shirts",
-        state: { rackState: { filters: { sale: true } } },
+        to: "/#cuts",
         category: "Shop",
         icon: HiOutlineTag,
     },
