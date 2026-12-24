@@ -93,6 +93,9 @@ const STATUS_META = {
     failed: { label: "FAILED", fill: PALETTE.oxblood, text: PALETTE.white, border: PALETTE.oxblood },
 };
 
+// True when every character survives pdfSafe below, so checkout can refuse what would print blank
+export const isInvoiceText = (value) => /^[\x20-\x7E\xA0-\xFF\u2018\u2019\u201C\u201D\u2013\u2014\s]*$/.test(value);
+
 // Standard Type1 PDF fonts do not include U+20B9 (₹); sanitize text safely for WinAnsi.
 const pdfSafe = (value) =>
     String(value ?? "")
@@ -305,7 +308,7 @@ export const generateInvoicePDFBuffer = async (order, storeProfileOverride = nul
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
     doc.setTextColor(...PALETTE.ink);
-    const billedNameLines = doc.splitTextToSize(pdfSafe(order.userName || addr.name || "Customer"), halfW);
+    const billedNameLines = doc.splitTextToSize(pdfSafe(order.userName) || pdfSafe(addr.name) || "Customer", halfW);
     doc.text(billedNameLines, M, leftY);
     leftY += billedNameLines.length * 4.5;
 
@@ -608,7 +611,8 @@ export const generateInvoicePDFBuffer = async (order, storeProfileOverride = nul
 
     const totalLabel = ["cancelled", "failed", "created"].includes(order.status)
         ? "ORDER TOTAL"
-        : isCod && order.status !== "delivered"
+        // Returns and exchanges come after delivery, when the cash has already been collected
+        : isCod && !order.deliveredAt && order.status !== "delivered"
             ? "PAYABLE ON DELIVERY"
             : "TOTAL PAID";
     doc.setFont("helvetica", "bold");

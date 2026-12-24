@@ -6,6 +6,7 @@ import { useNavigate, Link, useLocation } from "react-router-dom";
 import { initiateRazorpayPayment, preloadRazorpay, preconnectRazorpay } from "../services/razorpay";
 import API, { apiErrorMessage } from "../services/api";
 import { stockForSize } from "../utils/stock";
+import { addressPrints, ADDRESS_LETTERS_MESSAGE } from "../utils/invoiceText";
 import { 
     HiOutlineTrash, HiMinus, HiPlus,
     HiOutlineShieldCheck, HiOutlineArrowLeft, HiOutlineHome,
@@ -257,6 +258,10 @@ export default function Cart() {
             dispatch(showAlert({ title: "Validation Error", message: "Pincode must be exactly 6 digits and numeric only." }));
             return;
         }
+        if (!addressPrints(addressForm)) {
+            dispatch(showAlert({ title: "Validation Error", message: ADDRESS_LETTERS_MESSAGE }));
+            return;
+        }
 
         setSavingAddress(true);
         try {
@@ -466,6 +471,10 @@ export default function Cart() {
         }
         if (!/^\d{6}$/.test(selectedAddress.pincode)) {
             dispatch(showAlert({ title: "Invalid Pin Code", message: "Pin code must be exactly 6 digits and numeric only." }));
+            return;
+        }
+        if (!addressPrints(selectedAddress)) {
+            dispatch(showAlert({ title: "Check your address", message: ADDRESS_LETTERS_MESSAGE }));
             return;
         }
         savePin(selectedAddress.pincode);

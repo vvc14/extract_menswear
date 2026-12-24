@@ -9,6 +9,7 @@ import Coupon from "../models/Coupon.js";
 import WebhookEvent from "../models/WebhookEvent.js";
 import { reserveItems, releaseItems, availableStock } from "../utils/inventory.js";
 import { validateEmail } from "../utils/emailValidator.js";
+import { isInvoiceText } from "../utils/pdfGenerator.js";
 import { getCodSettings, getStoreProfile } from "../utils/storeProfile.js";
 import { HttpError, handleError, httpError, escapeRegex } from "../utils/httpError.js";
 import {
@@ -43,6 +44,9 @@ const validateAddress = (addr) => {
         if (addr[f].length > 200) throw httpError(400, "Delivery address field is too long");
     }
     if (typeof addr.country === "string" && addr.country.length > 200) throw httpError(400, "Delivery address field is too long");
+    if (![addr.name, addr.street, addr.city, addr.state, String(addr.country || "")].every(isInvoiceText)) {
+        throw httpError(400, "Please write the delivery name and address in English letters, so they print on your invoice");
+    }
     if (!/^\d{10}$/.test(addr.phone.trim())) throw httpError(400, "Phone number must be exactly 10 digits");
     if (!/^\d{6}$/.test(addr.pincode.trim())) throw httpError(400, "Pincode must be exactly 6 digits");
     return {

@@ -784,6 +784,30 @@ await test("a refund stuck at pending with no gateway id can be retried, a fresh
     assert.equal((await Order.findById(order._id)).refund.status, "processed");
 });
 
+// The invoice font only has Latin letters, and a delivered COD order stays paid through returns
+await test("checkout refuses letters the invoice cannot print; a delivered COD invoice stays paid", async () => {
+    const { generateInvoicePDFBuffer } = await imp("utils/pdfGenerator.js");
+    const { inflateSync } = await import("node:zlib");
+    const p = await makeProduct();
+    const u = await makeUser();
+    const order = (shippingAddress) => request(app).post("/api/payment/cod/order").set(u.auth).send({ items: [{ productId: p._id, size: "M", quantity: 1 }], shippingAddress });
+    for (const field of ["name", "street", "city", "state", "country"]) {
+        const res = await order({ ...address, [field]: "\u0C30\u0C35\u0C3F" });
+        assert.equal(res.status, 400, field);
+        assert.match(res.body.message, /English letters/);
+    }
+    assert.equal((await order({ ...address, name: "Ren\u00E9 D\u2019Souza", street: "12\u201314 M.G. Road" })).status, 201);
+
+    const printed = async (extra) => {
+        const pdf = (await generateInvoicePDFBuffer({ paymentMethod: "cod", totalAmount: 999, items: [], shippingAddress: address, ...extra })).toString("latin1");
+        return [...pdf.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)].map((m) => { try { return inflateSync(Buffer.from(m[1], "latin1")).toString("latin1"); } catch { return ""; } }).join("");
+    };
+    for (const status of ["delivered", "return-requested", "exchanged"]) assert.match(await printed({ status, deliveredAt: new Date() }), /TOTAL PAID/, status);
+    assert.match(await printed({ status: "shipped" }), /PAYABLE ON DELIVERY/);
+    // An account name in another script falls back to the delivery name
+    assert.match(await printed({ status: "shipped", userName: "\u0C30\u0C35\u0C3F", shippingAddress: { ...address, name: "Ravi Kumar" } }), /\(Ravi Kumar\) Tj[\s\S]*\(Ravi Kumar\) Tj/);
+});
+
 await test("invoice PDF downloads for the owner and an admin only, and bill templates render cleanly", async () => {
     const u = await makeUser();
     const other = await makeUser();

@@ -13,6 +13,7 @@ import {
 import { useConfirm } from "../context/ConfirmContext";
 import { suppressBackToTop } from "../components/BackToTop";
 import usePageTitle from "../hooks/usePageTitle";
+import { addressPrints, ADDRESS_LETTERS_MESSAGE } from "../utils/invoiceText";
 
 export default function Profile() {
     usePageTitle("My profile", { noindex: true });
@@ -120,6 +121,10 @@ export default function Profile() {
         }
         if (!/^\d{6}$/.test(addressForm.pincode)) {
             dispatch(showAlert({ title: "Validation Error", message: "Pincode must be exactly 6 digits and numeric only." }));
+            return;
+        }
+        if (!addressPrints(addressForm)) {
+            dispatch(showAlert({ title: "Validation Error", message: ADDRESS_LETTERS_MESSAGE }));
             return;
         }
 
