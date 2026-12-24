@@ -11,7 +11,8 @@ export default function Layout() {
             <Navbar />
             <OfflineBanner />
             {/* pages render their own <main id="main-content"> landmark */}
-            <div className="flex-1">
+            {/* Always at least a screen tall below the header, so the footer never shows on a short page (an empty bag) */}
+            <div className="flex-1 min-h-[calc(100dvh-57px)] sm:min-h-[calc(100dvh-65px)] lg:min-h-[calc(100dvh-73px)] [&>main]:min-h-[inherit]">
                 <Outlet />
             </div>
             <Footer />

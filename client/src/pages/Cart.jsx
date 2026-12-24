@@ -633,7 +633,7 @@ export default function Cart() {
 
     if (items.length === 0) {
         return (
-            <main id="main-content" className="bg-slate-50 dark:bg-[var(--page)] min-h-[70dvh]">
+            <main id="main-content" className="bg-slate-50 dark:bg-[var(--page)] flex flex-col justify-center">
                 <div className="page-wrap py-20 sm:py-28 flex flex-col items-center text-center">
                     {/* an empty rail: the bag is the customer's own rack */}
                     <div className="hang-rail w-full max-w-md text-slate-400 dark:text-slate-500" aria-hidden="true">
