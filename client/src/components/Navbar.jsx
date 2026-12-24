@@ -1464,7 +1464,7 @@ export default function Navbar() {
                       }
                     }}
                     autoComplete="off"
-                    className="min-w-0 flex-1 bg-transparent border-none outline-none text-[16px] sm:text-[15px] font-medium text-[#1c1a17] dark:text-[#ece8e1] placeholder-[#4d4943] dark:placeholder-[#b8b2a8]"
+                    className="min-w-0 flex-1 bg-transparent border-none outline-none! text-[16px] sm:text-[15px] font-medium text-[#1c1a17] dark:text-[#ece8e1] placeholder-[#4d4943] dark:placeholder-[#b8b2a8]"
                   />
                 </label>
                 <button

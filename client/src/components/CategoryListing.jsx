@@ -538,7 +538,7 @@ export default function CategoryListing({ config }) {
                             onChange={(e) => setSearchDraft(e.target.value)}
                             maxLength={100}
                             placeholder={`Search ${plural}: colour, fit`}
-                            className="w-full min-h-[44px] pl-10 pr-3 bg-white dark:bg-slate-900 border border-control text-[16px] lg:text-[15px] text-slate-900 dark:text-white placeholder-slate-500 outline-none"
+                            className="w-full min-h-[44px] pl-10 pr-3 bg-white dark:bg-slate-900 border border-control text-[16px] lg:text-[15px] text-slate-900 dark:text-white placeholder-slate-500 outline-none!"
                         />
                     </div>
                     <div className="flex flex-wrap items-center gap-2 min-w-0 order-last lg:order-none w-full lg:w-auto lg:flex-1">

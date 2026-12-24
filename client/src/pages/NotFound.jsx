@@ -423,7 +423,7 @@ export default function NotFound() {
                         <form
                             role="search"
                             onSubmit={handleSearchSubmit}
-                            className="flex items-center gap-2 rounded-full bg-[#efebe3] dark:bg-[#22211f] p-1.5 pl-4 transition-shadow duration-300 focus-within:ring-2 focus-within:ring-[#1c1a17]/20 dark:focus-within:ring-[#ece8e1]/25"
+                            className="flex items-center gap-2 rounded-full bg-[#efebe3] dark:bg-[#22211f] p-1.5 pl-4 transition-shadow duration-300 focus-within:ring-1 focus-within:ring-[#1c1a17] dark:focus-within:ring-[#ece8e1]"
                         >
                             <HiOutlineSearch
                                 className="size-4 shrink-0 text-[#4d4943] dark:text-[#a8a298]"
@@ -435,7 +435,7 @@ export default function NotFound() {
                                 onChange={(e) => setQuery(e.target.value)}
                                 placeholder="Search shirts, trousers, size guide, returns..."
                                 aria-label="Search the store"
-                                className="h-9 min-w-0 flex-1 bg-transparent text-[14px] text-[#1c1a17] dark:text-[#ece8e1] outline-none placeholder:text-[#66615a] dark:placeholder:text-[#9c968d]"
+                                className="h-9 min-w-0 flex-1 bg-transparent text-[14px] text-[#1c1a17] dark:text-[#ece8e1] outline-none! placeholder:text-[#66615a] dark:placeholder:text-[#9c968d]"
                             />
                             <button
                                 type="submit"

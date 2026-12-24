@@ -1034,7 +1034,7 @@ textarea::placeholder {
 
 /* Form fields: a readable edge (3:1) wherever a field uses the soft hairline, ink when focused.
    Unlayered on purpose so it wins over the border-line utility; error colours (border-hot) are untouched. */
-:is(input, select, textarea):is(.border-line, .border-control):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+:is(input, select, textarea):is(.border-line, .border-control):where(:not([type="checkbox"], [type="radio"], [type="range"])) {
   border-color: var(--control);
 }
 
