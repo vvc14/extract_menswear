@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import { showAlert } from "../redux/alertSlice";
 import API, { apiErrorMessage } from "../services/api";
 import { TICKET_STATUS } from "../utils/ticketStatus";
 
-const formatDate = (d) => new Date(d).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+const formatDate = (d) => new Date(d).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 
 export default function AdminMessages() {
     const dispatch = useDispatch();
@@ -12,35 +12,49 @@ export default function AdminMessages() {
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState("");
     const [filter, setFilter] = useState("all");
-    const [savingId, setSavingId] = useState("");
+    const [savingIds, setSavingIds] = useState(() => new Set());
+    const abortRef = useRef(null);
 
     const load = useCallback(async () => {
+        abortRef.current?.abort();
+        const controller = new AbortController();
+        abortRef.current = controller;
         setLoadError("");
         try {
-            const { data } = await API.get("/admin/messages");
-            setMessages(data);
+            const { data } = await API.get("/admin/messages", { signal: controller.signal });
+            if (controller.signal.aborted) return;
+            setMessages(Array.isArray(data) ? data : []);
         } catch (err) {
+            if (controller.signal.aborted || err?.code === "ERR_CANCELED") return;
             setLoadError(apiErrorMessage(err, "Could not load messages. Please try again."));
         } finally {
-            setLoading(false);
+            if (!controller.signal.aborted) setLoading(false);
         }
     }, []);
 
-    useEffect(() => { load(); }, [load]);
+    useEffect(() => {
+        load();
+        return () => { abortRef.current?.abort(); };
+    }, [load]);
 
     const changeStatus = async (id, status) => {
-        setSavingId(id);
+        if (savingIds.has(id)) return;
+        setSavingIds((prev) => new Set(prev).add(id));
         try {
             const { data } = await API.put(`/admin/messages/${id}`, { status });
             setMessages((prev) => prev.map((m) => (m._id === id ? data : m)));
         } catch (err) {
             dispatch(showAlert({ title: "Could not update ticket", message: apiErrorMessage(err, "Please try again.") }));
         } finally {
-            setSavingId("");
+            setSavingIds((prev) => {
+                const next = new Set(prev);
+                next.delete(id);
+                return next;
+            });
         }
     };
 
-    const shown = messages.filter((m) => filter === "all" || m.status === filter);
+    const shown = messages.filter((m) => filter === "all" || (m.status || "received") === filter);
 
     return (
         <div>
@@ -81,7 +95,7 @@ export default function AdminMessages() {
                                     </p>
                                     <p className="text-[14px] text-slate-600">{formatDate(m.createdAt)}</p>
                                 </div>
-                                <select aria-label={`Status of ${m.ticketNumber || `message from ${m.name}`}`} value={m.status} disabled={savingId === m._id}
+                                <select aria-label={`Status of ${m.ticketNumber || `message from ${m.name}`}`} value={m.status || "received"} disabled={savingIds.has(m._id)}
                                     onChange={(e) => changeStatus(m._id, e.target.value)}
                                     className="min-h-[44px] px-3 bg-white border border-control rounded-lg text-[15px] text-slate-900">
                                     {Object.entries(TICKET_STATUS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}

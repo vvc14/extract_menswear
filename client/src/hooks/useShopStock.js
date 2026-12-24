@@ -44,6 +44,13 @@ function writeStoredSnapshot(products) {
 let cache = null; // { at, products }
 let inflight = null;
 
+/** Called after admin product mutations so Home/Navbar reflect changes immediately on return. */
+export function invalidateShopStock() {
+    cache = null;
+    inflight = null;
+    try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+}
+
 function load(force = false) {
     if (!force && cache && Date.now() - cache.at < TTL) return Promise.resolve(cache.products);
     if (isOffline()) {

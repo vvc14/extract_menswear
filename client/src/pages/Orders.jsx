@@ -430,7 +430,7 @@ export default function Orders() {
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
                 {/* Breadcrumb */}
                 <nav aria-label="Breadcrumb" style={{ marginBottom: "21px" }} className="flex items-center gap-4">
-                    <button type="button" onClick={() => navigate(-1)} className="flex items-center min-h-[44px] gap-1.5 text-[14px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0">
+                    <button type="button" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/"))} className="flex items-center min-h-[44px] gap-1.5 text-[14px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0">
                         <HiOutlineArrowLeft className="w-4 h-4" /> Back
                     </button>
                     <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">|</span>

@@ -75,7 +75,7 @@ const SUGGESTIONS = [
     },
     {
         label: "Size Guide",
-        description: "Shirt S–XXL & trouser 28–38 measurement charts in inches",
+        description: "Shirt S–XXL & trouser 28–38 measurement charts in inches & cm",
         to: "/size-guide",
         category: "Help",
         icon: HiOutlineBookOpen,

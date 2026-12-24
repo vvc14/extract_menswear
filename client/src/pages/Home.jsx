@@ -356,7 +356,7 @@ export default function Home() {
                                     <h3 className="mt-6 text-[18px] sm:text-[20px] font-bold leading-snug" style={{ letterSpacing: 0 }}>{lead.name}</h3>
                                     <div className="mt-auto pt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                                         <span className="price-tag text-[26px]">{inr(lead.price)}</span>
-                                        <span className="text-[15px] text-[#4a4a4a]">MRP <s>{inr(lead.originalPrice)}</s></span>
+                                        <span className="text-[15px] text-[#4a4a4a] whitespace-nowrap">MRP <s>{inr(lead.originalPrice)}</s></span>
                                     </div>
                                     <p className="mt-3 text-[15px] font-medium text-hot">You save {inr(lead.originalPrice - lead.price)}</p>
                                 </div>
@@ -372,7 +372,7 @@ export default function Home() {
                                                     <p className="text-[14px] sm:text-[15px] font-bold leading-snug line-clamp-2">{p.name}</p>
                                                     <div className="mt-2 flex flex-wrap items-center gap-2">
                                                         <span className="price-tag text-[15px] sm:text-[16px]">{inr(p.price)}</span>
-                                                        <span className="text-[13px] sm:text-[14px] text-[#4a4a4a]">MRP <s>{inr(p.originalPrice)}</s></span>
+                                                        <span className="text-[13px] sm:text-[14px] text-[#4a4a4a] whitespace-nowrap">MRP <s>{inr(p.originalPrice)}</s></span>
                                                         <span className="stamp text-[12px] sm:hidden">{p.discount}% off</span>
                                                     </div>
                                                 </div>
@@ -412,7 +412,7 @@ export default function Home() {
 
             {/* ═══════════ PRICE TAGS: shop by what you want to spend (counts are live) ═══════════ */}
             {bands.length > 0 && (
-                <section aria-labelledby="budget-heading" className="relative bg-slate-50 dark:bg-[var(--page-alt)] border-b border-line overflow-hidden">
+                <section aria-labelledby="budget-heading" className="relative bg-slate-50 dark:bg-[var(--page-alt)] border-y border-line overflow-hidden">
                     {/* Subtle warm ambient glow so the frosted glass price tag catches light cleanly */}
                     <div
                         aria-hidden="true"

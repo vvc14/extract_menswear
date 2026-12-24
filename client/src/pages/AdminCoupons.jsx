@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useDispatch } from "react-redux";
 import { showAlert } from "../redux/alertSlice";
-import API from "../services/api";
+import API, { apiErrorMessage } from "../services/api";
 import useDialog from "../hooks/useDialog";
 import { lockBodyScroll } from "../utils/scrollLock";
 import { motion, AnimatePresence } from "framer-motion";
@@ -55,7 +55,7 @@ export default function AdminCoupons() {
             if (!signal?.aborted) setCoupons(Array.isArray(data) ? data : []);
         } catch (err) {
             if (signal?.aborted || err?.code === "ERR_CANCELED") return;
-            setLoadError(err.response?.data?.message || "Failed to load coupons. Please try again.");
+            setLoadError(apiErrorMessage(err, "Failed to load coupons. Please try again."));
         } finally {
             if (!signal?.aborted) setLoading(false);
         }
@@ -116,7 +116,7 @@ export default function AdminCoupons() {
             await fetchCoupons();
             setShowForm(false);
         } catch (err) {
-            dispatch(showAlert({ title: "Coupon Error", message: err.response?.data?.message || "Failed to save coupon" }));
+            dispatch(showAlert({ title: "Coupon Error", message: apiErrorMessage(err, "Failed to save coupon") }));
         } finally {
             setSaving(false);
         }
@@ -130,7 +130,7 @@ export default function AdminCoupons() {
             setCoupons(prev => prev.filter(c => c._id !== deleteModal._id));
             setDeleteModal(null);
         } catch (err) {
-            dispatch(showAlert({ title: "Coupon Error", message: err.response?.data?.message || "Failed to delete coupon" }));
+            dispatch(showAlert({ title: "Coupon Error", message: apiErrorMessage(err, "Failed to delete coupon") }));
         } finally {
             setDeleting(false);
         }
@@ -143,7 +143,7 @@ export default function AdminCoupons() {
             const { data } = await API.put(`/admin/coupons/${coupon._id}`, { isActive: !coupon.isActive });
             setCoupons(prev => prev.map(c => c._id === data._id ? data : c));
         } catch (err) {
-            dispatch(showAlert({ title: "Coupon Error", message: err.response?.data?.message || "Failed to update status. Please try again." }));
+            dispatch(showAlert({ title: "Coupon Error", message: apiErrorMessage(err, "Failed to update status. Please try again.") }));
         } finally {
             setTogglingIds((prev) => {
                 const next = new Set(prev);

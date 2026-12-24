@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useDispatch } from "react-redux";
 import { showAlert } from "../redux/alertSlice";
 import API, { apiErrorMessage } from "../services/api";
+import { invalidateShopStock } from "../hooks/useShopStock";
 import { motion, AnimatePresence } from "framer-motion";
 import { HiOutlinePencil, HiOutlineTrash, HiOutlinePlus, HiOutlineX, HiOutlineSearch, HiOutlinePhotograph, HiOutlineCollection, HiOutlineTruck, HiOutlineCog } from "react-icons/hi";
 import { useConfirm } from "../context/ConfirmContext";
@@ -272,6 +273,7 @@ export default function AdminProducts() {
             } else {
                 await API.post("/admin/products", formData, reqOpts);
             }
+            invalidateShopStock();
             setShowForm(false);
             fetchProducts();
         } catch (err) {
@@ -301,6 +303,7 @@ export default function AdminProducts() {
         setDeletingIds((prev) => new Set(prev).add(id));
         try {
             await API.delete(`/admin/products/${id}`);
+            invalidateShopStock();
             setSelectedIds((prev) => prev.filter((x) => x !== id));
             fetchProducts();
         } catch (err) {
@@ -368,6 +371,7 @@ export default function AdminProducts() {
         setBulkUpdating(true);
         try {
             await API.put("/admin/products/bulk-shipping", { productIds: selectedIds, shippingCost: cost });
+            invalidateShopStock();
             setSelectedIds([]);
             setBulkShipping("");
             fetchProducts();
@@ -710,7 +714,7 @@ export default function AdminProducts() {
                                     </div>
                                     <p className="text-[14px] text-slate-400 mt-2">Or enter image URL below and click Add</p>
                                     <div className="flex flex-col min-[380px]:flex-row gap-2 mt-2">
-                                        <input type="url" value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} placeholder="https://... image URL" className={inputClass + " flex-1 min-w-0"} />
+                                        <input type="text" value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} placeholder="https://... or /images/..." className={inputClass + " flex-1 min-w-0"} />
                                         <button type="button" onClick={() => {
                                             const trimmed = form.imageUrl.trim();
                                             if (!trimmed) return;

@@ -260,7 +260,7 @@ export default function OfferPopup({ previewConfig = null, onPreviewClose = null
             animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
             exit={{ opacity: 0, y: -20, scale: 0.97, filter: "blur(6px)" }}
             transition={{ duration: 0.42, ease: EASE }}
-            className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+5rem)] lg:top-[calc(env(safe-area-inset-top)+7.25rem)] z-[60] w-[min(42rem,calc(100vw-1.5rem))] -translate-x-1/2"
+            className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+5rem)] lg:top-[calc(env(safe-area-inset-top)+7.25rem)] z-[45] w-[min(42rem,calc(100vw-1.5rem))] -translate-x-1/2"
           >
             <div
               className={`relative flex flex-col sm:flex-row sm:items-center gap-3.5 rounded-[22px] border p-4 pr-14 backdrop-blur-xl shadow-[0_20px_54px_-16px_rgb(18_17_15/0.42)] ${surfaceClass}`}

@@ -112,7 +112,7 @@ export default function Footer() {
                                         setNewsletterEmail(e.target.value);
                                         if (newsletterState.status !== "idle") setNewsletterState({ status: "idle", message: "" });
                                     }}
-                                    className="flex-1 min-w-0 min-h-[44px] px-3.5 text-[14px] bg-white/10 text-white placeholder-white/55 border border-white/25 rounded-[8px] outline-none focus:border-sign transition-colors"
+                                    className="flex-1 min-w-0 min-h-[44px] px-3.5 text-[14px] bg-white/10 text-white placeholder-white/75 border border-control rounded-[8px] outline-none focus:border-sign transition-colors"
                                 />
                                 <button
                                     type="submit"
@@ -123,13 +123,13 @@ export default function Footer() {
                                 </button>
                             </div>
                             {newsletterState.status === "done" && (
-                                <p role="status" className="mt-2 flex items-center gap-1.5 text-[13px] text-emerald-300 font-medium">
+                                <p role="status" className="mt-2 flex items-center gap-1.5 text-[13px] text-emerald-700 dark:text-emerald-300 font-medium">
                                     <HiOutlineCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
                                     {newsletterState.message}
                                 </p>
                             )}
                             {newsletterState.status === "error" && (
-                                <p role="alert" className="mt-2 text-[13px] text-rose-300 font-medium">
+                                <p role="alert" className="mt-2 text-[13px] text-rose-600 dark:text-rose-300 font-medium">
                                     {newsletterState.message}
                                 </p>
                             )}
@@ -174,7 +174,7 @@ export default function Footer() {
                                         href={whatsappHref}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-3 min-h-[44px] text-[15px] font-semibold text-emerald-300 hover:text-sign transition-colors"
+                                        className="inline-flex items-center gap-3 min-h-[44px] text-[15px] font-semibold text-emerald-700 dark:text-emerald-300 hover:text-sign transition-colors"
                                     >
                                         <FaWhatsapp className="w-5 h-5 shrink-0" aria-hidden="true" />
                                         WhatsApp shop help
@@ -185,7 +185,7 @@ export default function Footer() {
                                 <HiOutlineMail className="w-5 h-5 text-sign shrink-0" aria-hidden="true" />
                                 <span>
                                     Any other question?{" "}
-                                    <Link to="/contact#write" className="inline-flex items-center min-h-[44px] underline underline-offset-4 hover:text-sign transition-colors">Contact us</Link>
+                                    <Link to="/contact#write" className="tap underline underline-offset-4 hover:text-sign transition-colors">Contact us</Link>
                                 </span>
                             </li>
                         </ul>

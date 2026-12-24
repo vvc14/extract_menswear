@@ -12,6 +12,7 @@ import { destroyCloudinaryAsset } from "../middleware/upload.js";
 import { DEFAULT_STORE_PROFILE, DEFAULT_COD_SETTINGS } from "../utils/storeProfile.js";
 import { notifyRestockAlerts, awaitOnServerless } from "../services/orderService.js";
 import Subscriber from "../models/Subscriber.js";
+import StockAlert from "../models/StockAlert.js";
 
 const cleanupUploads = (req) =>
     Promise.all((req.uploadedAssets || []).map((a) => destroyCloudinaryAsset(a.public_id, a.resource_type)));
@@ -325,10 +326,11 @@ export const deleteProduct = async (req, res) => {
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Product not found" });
         const product = await Product.findByIdAndDelete(req.params.id).select("_id").lean();
         if (!product) return res.status(404).json({ message: "Product not found" });
-        // Remove the product from every cart and wishlist (order history keeps its snapshot)
+        // Remove the product from every cart, wishlist, and pending back-in-stock alert (order history keeps its snapshot)
         await Promise.all([
             Cart.updateMany({ "items.productId": product._id }, { $pull: { items: { productId: product._id } } }),
             Wishlist.updateMany({ "items.productId": product._id }, { $pull: { items: { productId: product._id } } }),
+            StockAlert.deleteMany({ productId: product._id }),
         ]);
         cacheClearPrefix("facets:");
         res.json({ message: "Product deleted" });
@@ -512,7 +514,7 @@ const SETTING_RULES = {
     },
     storeProfile: (v) => {
         if (!v || typeof v !== "object" || Array.isArray(v)) throw httpError(400, "Invalid store profile settings");
-        const gstin = String(v.gstin ?? "").trim().toUpperCase().slice(0, 15);
+        const gstin = String(v.gstin ?? "").trim().toUpperCase();
         if (gstin && !GSTIN_FORMAT_RE.test(gstin)) {
             throw httpError(400, "GSTIN must be 15 characters (e.g. 36ANOPH4936K1ZI)");
         }

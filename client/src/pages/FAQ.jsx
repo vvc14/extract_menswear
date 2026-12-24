@@ -37,7 +37,7 @@ function buildFaqs(cod) {
             id: "sizing",
             category: "Sizing & fit",
             items: [
-                { q: "How do I find my size?", plain: "Use the size guide. It has shirt and trouser charts in inches and how to measure yourself.", a: <>Use the <Link to="/size-guide">size guide</Link>. It has shirt and trouser charts in inches and how to measure yourself.</> },
+                { q: "How do I find my size?", plain: "Use the size guide. It has shirt and trouser charts in inches and centimetres and how to measure yourself.", a: <>Use the <Link to="/size-guide">size guide</Link>. It has shirt and trouser charts in inches and centimetres and how to measure yourself.</> },
                 { q: "What if it doesn't fit?", a: "Request a return from My orders within 7 days of delivery, then order the size you need." },
                 { q: "Do your sizes run true?", a: "They follow standard Indian sizing. Between two sizes? Go one up for a relaxed fit, one down for a slim fit, and check the customer fit meter on each product page." },
             ],

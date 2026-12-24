@@ -50,7 +50,7 @@ const EASE = "ease-[cubic-bezier(0.22,1,0.36,1)]";
 const WELL = "bg-[#efebe3] dark:bg-[#302e2a]";
 const HOVER_PILL =
   "pointer-events-none absolute left-0 top-0 rounded-full bg-[#1c1a17]/[0.07] dark:bg-[#dcd6cc]/[0.1] opacity-0";
-const ICON_BTN = `relative grid size-8 min-[380px]:size-9 sm:size-10 shrink-0 place-items-center rounded-full text-[#1c1a17] dark:text-[#dcd6cc] transition-colors duration-300 ${EASE}`;
+const ICON_BTN = `relative grid size-9 min-[380px]:size-10 shrink-0 place-items-center rounded-full text-[#1c1a17] dark:text-[#dcd6cc] transition-colors duration-300 ${EASE}`;
 const SOFT_SHADOW =
   "shadow-[0_1px_2px_rgb(28_26_23/0.05),0_12px_28px_-20px_rgb(28_26_23/0.24)] dark:shadow-[0_1px_2px_rgb(0_0_0/0.2),0_14px_30px_-18px_rgb(0_0_0/0.45)]";
 
@@ -133,12 +133,12 @@ function MegaMenuContent({ category, onNavigate }) {
                     <span className="truncate text-[12px] text-[#4d4943] dark:text-[#b8b2a8] capitalize">
                       {[p.fabric, p.style].filter(Boolean).join(" · ") || category.name}
                     </span>
-                    <span className="mt-0.5 flex items-baseline gap-1.5">
+                    <span className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                       <span className="text-[14px] font-bold tabular-nums text-[#1c1a17] dark:text-[#ece8e1]">
                         {inr(p.price)}
                       </span>
                       {p.originalPrice > p.price && (
-                        <span className="text-[12px] tabular-nums text-[#4d4943] dark:text-[#b8b2a8]">
+                        <span className="text-[12px] tabular-nums whitespace-nowrap text-[#4d4943] dark:text-[#b8b2a8]">
                           MRP <s>{inr(p.originalPrice)}</s>
                         </span>
                       )}

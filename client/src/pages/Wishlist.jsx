@@ -126,7 +126,7 @@ export default function Wishlist() {
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
                 {/* Breadcrumb */}
                 <nav aria-label="Breadcrumb" style={{ marginBottom: "32px" }} className="flex items-center gap-4">
-                    <button type="button" onClick={() => navigate(-1)} className="flex items-center min-h-[44px] gap-1.5 text-[14px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0">
+                    <button type="button" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/"))} className="flex items-center min-h-[44px] gap-1.5 text-[14px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0">
                         <HiOutlineArrowLeft className="w-4 h-4" /> Back
                     </button>
                     <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">|</span>
@@ -207,7 +207,7 @@ export default function Wishlist() {
                                             <div className="mt-auto flex flex-wrap items-end gap-x-2 gap-y-1">
                                                 <span className="price-tag text-[15px] sm:text-[19px]">₹{Number(item.price || 0).toLocaleString("en-IN")}</span>
                                                 {originalPrice > item.price && (
-                                                    <span className="text-[13px] sm:text-[14px] text-slate-600 dark:text-slate-400">MRP <s>₹{originalPrice.toLocaleString("en-IN")}</s></span>
+                                                    <span className="text-[13px] sm:text-[14px] text-slate-600 dark:text-slate-400 whitespace-nowrap">MRP <s>₹{originalPrice.toLocaleString("en-IN")}</s></span>
                                                 )}
                                             </div>
                                         </div>

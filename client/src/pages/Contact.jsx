@@ -15,7 +15,7 @@ const PHONES = ["6303087021", "7842244095"];
 const inputCls =
     "w-full px-4 py-3.5 border border-line  text-[16px] text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 bg-white dark:bg-slate-900 outline-none focus:border-primary dark:focus:border-sign   transition-shadow";
 
-const formatDate = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const formatDate = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
 function TicketCheck() {
     const [ticketNumber, setTicketNumber] = useState("");
@@ -26,11 +26,18 @@ function TicketCheck() {
 
     const handleCheck = async (e) => {
         e.preventDefault();
+        if (busy) return;
+        const trimmedTicket = ticketNumber.trim();
+        const trimmedEmail = email.trim();
+        if (!trimmedTicket || !trimmedEmail) {
+            setError("Please enter both your ticket number and email address.");
+            return;
+        }
         setBusy(true);
         setError("");
         setTicket(null);
         try {
-            const { data } = await API.post("/contact/track", { ticketNumber: ticketNumber.trim(), email: email.trim() });
+            const { data } = await API.post("/contact/track", { ticketNumber: trimmedTicket, email: trimmedEmail });
             setTicket(data);
         } catch (err) {
             setError(apiErrorMessage(err, "Could not check that ticket. Please try again."));
@@ -47,8 +54,8 @@ function TicketCheck() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                     <div>
                         <label className="block text-[14px] font-bold text-slate-800 dark:text-slate-200 mb-2" htmlFor="ticket-number">Ticket number</label>
-                        <input id="ticket-number" type="text" placeholder="TKT-2026-000001" required maxLength={40} autoComplete="off"
-                            value={ticketNumber} onChange={(e) => setTicketNumber(e.target.value)} className={inputCls} />
+                        <input id="ticket-number" type="text" placeholder="TKT-2026-000001" required maxLength={40} autoComplete="off" autoCapitalize="characters" spellCheck={false}
+                            value={ticketNumber} onChange={(e) => setTicketNumber(e.target.value)} className={`${inputCls} uppercase font-mono`} />
                     </div>
                     <div>
                         <label className="block text-[14px] font-bold text-slate-800 dark:text-slate-200 mb-2" htmlFor="ticket-email">Email you wrote from</label>
@@ -63,8 +70,8 @@ function TicketCheck() {
             {error && <p role="alert" className="mt-5 p-3 text-[15px] font-semibold text-rose-600 dark:text-rose-400 border border-rose-500 bg-rose-50 dark:bg-rose-500/10">{error}</p>}
             {ticket && (
                 <div role="status" className="mt-5 border border-line p-5 text-[15px] text-slate-700 dark:text-slate-300">
-                    <p className="text-[18px] font-medium text-slate-900 dark:text-white">{ticket.ticketNumber}: {TICKET_STATUS[ticket.status]}</p>
-                    <p className="mt-1">Sent {formatDate(ticket.createdAt)}. Last updated {formatDate(ticket.updatedAt)}.</p>
+                    <p className="text-[18px] font-medium text-slate-900 dark:text-white">{ticket.ticketNumber}: {TICKET_STATUS[ticket.status] || ticket.status}</p>
+                    <p className="mt-1">Sent {formatDate(ticket.createdAt)}. Last updated {formatDate(ticket.updatedAt || ticket.createdAt)}.</p>
                 </div>
             )}
         </section>
@@ -91,6 +98,7 @@ export default function Contact() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (loading) return;
         setError("");
 
         const payload = {
@@ -175,7 +183,7 @@ export default function Contact() {
                                     href={whatsappHref}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="mt-4 flex items-center justify-center gap-2.5 min-h-[48px] px-4 rounded-[8px] bg-emerald-600 hover:bg-emerald-700 text-white text-[15px] font-bold transition-colors"
+                                    className="mt-4 flex items-center justify-center gap-2.5 min-h-[48px] px-4 rounded-[8px] bg-emerald-600 hover:bg-emerald-700 text-[#ffffff] text-[15px] font-bold transition-colors"
                                 >
                                     <FaWhatsapp className="w-5 h-5 shrink-0" aria-hidden="true" />
                                     Chat on WhatsApp

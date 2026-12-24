@@ -1735,6 +1735,48 @@ console.log("\nGuest returns, restock retries, COD invoices, courier links");
         assert.equal(after.refund.status, "pending");
         assert.equal(after.refund.razorpayRefundId, "rfnd_retry_2");
     });
+
+    await test("contact per-email throttle, invalid message id 404, StockAlert cleanup on delete, strict GSTIN length, and getOrderById trackingUrl", async () => {
+        const { default: StockAlert } = await imp("models/StockAlert.js");
+        // Per-email throttle caps at 3/hour across IPs
+        for (let i = 0; i < 3; i++) {
+            const r = await request(app)
+                .post("/api/contact")
+                .set("X-Forwarded-For", `10.1.0.${i + 1}`)
+                .send({ name: "Flood", email: "flood-target@example.com", message: `Hello ${i}` });
+            assert.equal(r.status, 201);
+        }
+        const fourth = await request(app)
+            .post("/api/contact")
+            .set("X-Forwarded-For", "10.1.0.99")
+            .send({ name: "Flood", email: "flood-target@example.com", message: "Too many" });
+        assert.equal(fourth.status, 429);
+
+        // Malformed message ObjectId returns 404 instead of 400 CastError
+        assert.equal((await request(app).put("/api/admin/messages/not-an-objectid").set(adminAuth).send({ status: "resolved" })).status, 404);
+
+        // Deleting a product removes orphaned StockAlert documents
+        const p = await makeProduct({ sizeStock: [{ size: "M", stock: 0 }], stock: 0 });
+        await StockAlert.create({ productId: p._id, size: "M", email: "alert-orphan@test.dev" });
+        assert.equal((await request(app).delete(`/api/admin/products/${p._id}`).set(adminAuth)).status, 200);
+        assert.equal(await StockAlert.countDocuments({ productId: p._id }), 0);
+
+        // GSTIN > 15 chars is rejected instead of silently truncated
+        const badGstin = await request(app)
+            .put("/api/admin/settings")
+            .set(adminAuth)
+            .send({ key: "storeProfile", value: { gstin: "36ANOPH4936K1ZIEXTRA" } });
+        assert.equal(badGstin.status, 400);
+
+        // getOrderById attaches trackingUrl just like getUserOrders
+        const u = await makeUser();
+        const p2 = await makeProduct();
+        const ordId = await codOrder(u.auth, p2._id);
+        await setStatus(ordId, { status: "shipped", carrierName: "Delhivery", trackingNumber: "TRK99" });
+        const detail = await request(app).get(`/api/orders/${ordId}`).set(u.auth);
+        assert.equal(detail.status, 200);
+        assert.equal(detail.body.trackingUrl, "https://www.delhivery.com/track-v2/package/TRK99");
+    });
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

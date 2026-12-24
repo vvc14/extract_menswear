@@ -10,6 +10,8 @@ import Setting from "../models/Setting.js";
 import WebhookEvent from "../models/WebhookEvent.js";
 import StockAlert from "../models/StockAlert.js";
 import Subscriber from "../models/Subscriber.js";
+import Contact from "../models/Contact.js";
+import CategoryOption from "../models/CategoryOption.js";
 
 const MIGRATION_KEY = "_startupMigrationVersion";
 const CURRENT_MIGRATION_VERSION = 2;
@@ -98,6 +100,7 @@ export const runStartupMigrations = async () => {
             Order.syncIndexes(),
             Otp.syncIndexes(),
             WebhookEvent.syncIndexes(),
+            Contact.syncIndexes(),
             Product.createIndexes(),
             Cart.createIndexes(),
             Wishlist.createIndexes(),
@@ -105,6 +108,8 @@ export const runStartupMigrations = async () => {
             User.createIndexes(),
             StockAlert.createIndexes(),
             Subscriber.createIndexes(),
+            CategoryOption.createIndexes(),
+            Setting.createIndexes(),
         ]);
     } catch (err) {
         // e.g. duplicate razorpayOrderId values in old data block the unique index

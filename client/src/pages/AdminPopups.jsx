@@ -10,7 +10,7 @@ import {
   HiOutlineTrash,
   HiOutlineTag,
 } from "react-icons/hi";
-import API from "../services/api";
+import API, { apiErrorMessage } from "../services/api";
 import { showAlert } from "../redux/alertSlice";
 import OfferPopup from "../components/OfferPopup";
 import {
@@ -163,7 +163,7 @@ export default function AdminPopups() {
       setCoupons(activeCoupons);
     } catch (err) {
       if (signal?.aborted || err?.code === "ERR_CANCELED") return;
-      setLoadError(err.response?.data?.message || "Failed to load pop-up settings. Retry before making changes.");
+      setLoadError(apiErrorMessage(err, "Failed to load pop-up settings. Retry before making changes."));
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -236,7 +236,7 @@ export default function AdminPopups() {
       dispatch(
         showAlert({
           title: "Could not save pop-up",
-          message: err.response?.data?.message || "Please check your inputs and try again.",
+          message: apiErrorMessage(err, "Please check your inputs and try again."),
         }),
       );
     } finally {
@@ -290,7 +290,7 @@ export default function AdminPopups() {
       dispatch(
         showAlert({
           title: "Could not save announcement bar",
-          message: err.response?.data?.message || "Please check your inputs and try again.",
+          message: apiErrorMessage(err, "Please check your inputs and try again."),
         }),
       );
     } finally {

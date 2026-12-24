@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { showAlert } from "../redux/alertSlice";
-import API from "../services/api";
+import API, { apiErrorMessage } from "../services/api";
 import useDialog from "../hooks/useDialog";
 import { lockBodyScroll } from "../utils/scrollLock";
 import { motion, AnimatePresence } from "framer-motion";
@@ -37,7 +37,7 @@ export default function AdminUsers() {
             if (!signal?.aborted) setUsers(Array.isArray(data) ? data : []);
         } catch (err) {
             if (signal?.aborted || err?.code === "ERR_CANCELED") return;
-            setLoadError(err.response?.data?.message || "Failed to load users. Please try again.");
+            setLoadError(apiErrorMessage(err, "Failed to load users. Please try again."));
         } finally {
             if (!signal?.aborted) setLoading(false);
         }
@@ -58,7 +58,7 @@ export default function AdminUsers() {
             const { data } = await API.put(`/admin/users/${userId}/role`, { role: newRole });
             setUsers((prev) => prev.map((u) => (u._id === data._id ? data : u)));
         } catch (err) {
-            dispatch(showAlert({ title: "Could not change role", message: err.response?.data?.message || "Failed to change role. Please try again." }));
+            dispatch(showAlert({ title: "Could not change role", message: apiErrorMessage(err, "Failed to change role. Please try again.") }));
         } finally {
             setUpdatingRoleIds((prev) => {
                 const next = new Set(prev);
@@ -76,7 +76,7 @@ export default function AdminUsers() {
             setUsers((prev) => prev.filter((u) => u._id !== deleteModal._id));
             setDeleteModal(null);
         } catch (err) {
-            dispatch(showAlert({ title: "Delete Error", message: err.response?.data?.message || "Failed to delete user" }));
+            dispatch(showAlert({ title: "Delete Error", message: apiErrorMessage(err, "Failed to delete user") }));
         } finally {
             setDeleting(false);
         }
@@ -99,7 +99,7 @@ export default function AdminUsers() {
             link.remove();
             setTimeout(() => URL.revokeObjectURL(url), 60000);
         } catch (err) {
-            dispatch(showAlert({ title: "Download failed", message: err.response?.data?.message || "Could not load newsletter signups." }));
+            dispatch(showAlert({ title: "Download failed", message: apiErrorMessage(err, "Could not load newsletter signups.") }));
         } finally {
             setDownloadingCsv(false);
         }

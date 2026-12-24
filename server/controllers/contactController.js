@@ -1,9 +1,11 @@
+import mongoose from "mongoose";
 import Contact, { TICKET_STATUSES } from "../models/Contact.js";
 import Counter from "../models/Counter.js";
 import { handleError, httpError } from "../utils/httpError.js";
+import { validateEmail } from "../utils/emailValidator.js";
 import { notifyAdmin, safeSend, awaitOnServerless } from "../services/orderService.js";
 
-const EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}$/;
+const MAX_MESSAGES_PER_EMAIL_PER_HOUR = 3;
 
 const nextTicketNumber = async () => {
     const counter = await Counter.findOneAndUpdate(
@@ -43,8 +45,16 @@ export const submitContact = async (req, res) => {
         if (name.length > 100 || email.length > 200 || message.length > 5000) {
             return res.status(400).json({ message: "Your message is too long" });
         }
-        if (!EMAIL_RE.test(email)) {
-            return res.status(400).json({ message: "Please enter a valid email address (e.g., john@example.com)" });
+        const emailCheck = await validateEmail(email);
+        if (!emailCheck.valid) {
+            return res.status(400).json({ message: emailCheck.message });
+        }
+
+        // MongoDB-backed per-recipient throttle across all IPs & instances to prevent victim inbox harassment
+        const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+        const recentCount = await Contact.countDocuments({ email, createdAt: { $gte: oneHourAgo } });
+        if (recentCount >= MAX_MESSAGES_PER_EMAIL_PER_HOUR) {
+            return res.status(429).json({ message: "We already received several recent messages from this email. Please wait before sending another." });
         }
 
         const contact = await Contact.create({ ticketNumber: await nextTicketNumber(), name, email, message });
@@ -65,12 +75,16 @@ export const submitContact = async (req, res) => {
 // POST /api/contact/track — status of one ticket; needs the email it was sent from
 export const trackContact = async (req, res) => {
     try {
-        const ticketNumber = typeof req.body.ticketNumber === "string" ? req.body.ticketNumber.trim().toUpperCase() : "";
-        const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
+        const ticketNumber = typeof req.body.ticketNumber === "string" ? req.body.ticketNumber.trim().slice(0, 40).toUpperCase() : "";
+        const email = typeof req.body.email === "string" ? req.body.email.trim().slice(0, 200).toLowerCase() : "";
         if (!ticketNumber || !email) throw httpError(400, "Please enter both your ticket number and email address.");
-        const ticket = await Contact.findOne({ ticketNumber, email }).select("ticketNumber status createdAt updatedAt -_id");
+        const ticket = await Contact.findOne({ ticketNumber, email }).select("ticketNumber status createdAt updatedAt -_id").lean();
         if (!ticket) throw httpError(404, "No ticket matched that number and email.");
-        res.json(ticket);
+        res.json({
+            ...ticket,
+            status: ticket.status || "received",
+            updatedAt: ticket.updatedAt || ticket.createdAt,
+        });
     } catch (error) {
         handleError(res, error, "Track contact");
     }
@@ -80,7 +94,12 @@ export const trackContact = async (req, res) => {
 // shortcut: latest 500 only, add paging when the shop gets more than that
 export const getMessages = async (_req, res) => {
     try {
-        res.json(await Contact.find().sort({ createdAt: -1 }).limit(500));
+        const rows = await Contact.find().sort({ createdAt: -1, _id: -1 }).limit(500).lean();
+        res.json(rows.map((m) => ({
+            ...m,
+            status: m.status || "received",
+            updatedAt: m.updatedAt || m.createdAt,
+        })));
     } catch (error) {
         handleError(res, error, "Get messages");
     }
@@ -89,9 +108,14 @@ export const getMessages = async (_req, res) => {
 // PUT /api/admin/messages/:id
 export const updateMessageStatus = async (req, res) => {
     try {
+        if (!mongoose.isValidObjectId(req.params.id)) throw httpError(404, "Message not found");
         const { status } = req.body;
         if (!TICKET_STATUSES.includes(status)) throw httpError(400, "Invalid status");
-        const message = await Contact.findByIdAndUpdate(req.params.id, { status, updatedAt: new Date() }, { returnDocument: "after" });
+        const message = await Contact.findByIdAndUpdate(
+            req.params.id,
+            { $set: { status, updatedAt: new Date() } },
+            { returnDocument: "after" }
+        ).lean();
         if (!message) throw httpError(404, "Message not found");
         res.json(message);
     } catch (error) {

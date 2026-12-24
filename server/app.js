@@ -62,70 +62,10 @@ app.use(cors({
 // Keep search engines from indexing the API host (while allowing dynamic sitemap fetches)
 app.get("/robots.txt", (_, res) => res.type("text/plain").send("User-agent: *\nDisallow: /\n"));
 
-// Dynamic XML sitemap with static storefront pages + live product detail URLs (cached 5 min)
-const SITEMAP_STATIC = [
-    { path: "/", changefreq: "daily", priority: "1.0" },
-    { path: "/shirts", changefreq: "daily", priority: "0.9" },
-    { path: "/trousers", changefreq: "daily", priority: "0.9" },
-    { path: "/about", changefreq: "monthly", priority: "0.7" },
-    { path: "/size-guide", changefreq: "monthly", priority: "0.7" },
-    { path: "/shipping", changefreq: "monthly", priority: "0.6" },
-    { path: "/returns", changefreq: "monthly", priority: "0.6" },
-    { path: "/faq", changefreq: "monthly", priority: "0.6" },
-    { path: "/contact", changefreq: "monthly", priority: "0.6" },
-    { path: "/terms", changefreq: "yearly", priority: "0.3" },
-    { path: "/privacy", changefreq: "yearly", priority: "0.3" },
-];
-const escapeXml = (s) => String(s).replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[c]));
-const sha256Digest = (s) => crypto.createHash("sha256").update(String(s || ""), "utf8").digest();
-let sitemapCache = { xml: "", expiresAt: 0 };
-
-const sitemapLimiter = rateLimit({
-    windowMs: 60 * 1000,
-    limit: 60,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: "Too many requests.",
-});
-
-app.get("/sitemap.xml", sitemapLimiter, async (req, res) => {
-    const now = Date.now();
-    if (sitemapCache.xml && now < sitemapCache.expiresAt) {
-        return res.type("application/xml").set("Cache-Control", "public, max-age=300").send(sitemapCache.xml);
-    }
-    const baseUrl = (process.env.CLIENT_URL || "https://www.extractmenswear.com").trim().replace(/\/+$/, "");
-    let products = [];
-    const dbReady = mongoose.connection.readyState === 1 && startupGate.ready;
-    let queryOk = false;
-    if (dbReady) {
-        try {
-            products = await Product.find({}, "_id createdAt").sort({ createdAt: -1 }).limit(1000).lean();
-            queryOk = true;
-        } catch {
-            products = [];
-        }
-    }
-    const urls = [
-        ...SITEMAP_STATIC.map((u) => `  <url>\n    <loc>${escapeXml(baseUrl + u.path)}</loc>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`),
-        ...products.map((p) => {
-            const parsedDate = p.createdAt ? new Date(p.createdAt) : null;
-            const lastmod = parsedDate && !Number.isNaN(parsedDate.getTime())
-                ? `\n    <lastmod>${parsedDate.toISOString().slice(0, 10)}</lastmod>`
-                : "";
-            return `  <url>\n    <loc>${escapeXml(`${baseUrl}/product/${p._id}`)}</loc>${lastmod}\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>`;
-        }),
-    ];
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
-    if (queryOk) {
-        sitemapCache = { xml, expiresAt: now + (products.length > 0 ? 5 * 60 * 1000 : 60 * 1000) };
-    }
-    return res.type("application/xml").set("Cache-Control", queryOk ? "public, max-age=300" : "no-store").send(xml);
-});
-
 // ─── Startup gate ───
 // server.js starts listening before MongoDB is connected (so the host and the dev proxy never
 // see "connection refused") and marks the app ready once the DB and startup migrations are done.
-// Until then API requests wait briefly instead of failing. Ready by default (e.g. in tests).
+// Until then API/sitemap requests wait briefly instead of failing. Ready by default (e.g. in tests).
 export const startupGate = { ready: true, waiters: [] };
 export const markStarting = () => { startupGate.ready = false; };
 export const markReady = () => {
@@ -159,6 +99,93 @@ const requireReady = async (req, res, next) => {
     if (await waitUntilReady(20000)) return next();
     res.status(503).set("Retry-After", "3").json({ message: "Server is starting, please retry in a moment." });
 };
+
+// Dynamic XML sitemap with static storefront pages + live product detail URLs (cached 5 min)
+const SITEMAP_STATIC = [
+    { path: "/", changefreq: "daily", priority: "1.0" },
+    { path: "/shirts", changefreq: "daily", priority: "0.9" },
+    { path: "/trousers", changefreq: "daily", priority: "0.9" },
+    { path: "/about", changefreq: "monthly", priority: "0.7" },
+    { path: "/size-guide", changefreq: "monthly", priority: "0.7" },
+    { path: "/shipping", changefreq: "monthly", priority: "0.6" },
+    { path: "/returns", changefreq: "monthly", priority: "0.6" },
+    { path: "/faq", changefreq: "monthly", priority: "0.6" },
+    { path: "/contact", changefreq: "monthly", priority: "0.6" },
+    { path: "/terms", changefreq: "yearly", priority: "0.3" },
+    { path: "/privacy", changefreq: "yearly", priority: "0.3" },
+];
+const escapeXml = (s) => String(s).replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[c]));
+const sha256Digest = (s) => crypto.createHash("sha256").update(String(s || ""), "utf8").digest();
+let sitemapCache = { xml: "", expiresAt: 0, ttlSec: 300 };
+
+const sitemapLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 120,
+    // In-memory cache hits do zero DB work and should never 429 shared Vercel Edge IPs
+    skip: () => Boolean(sitemapCache.xml && Date.now() < sitemapCache.expiresAt),
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: "Too many requests.",
+});
+
+app.get("/sitemap.xml", sitemapLimiter, async (req, res) => {
+    const now = Date.now();
+    if (sitemapCache.xml && now < sitemapCache.expiresAt) {
+        const ttl = sitemapCache.ttlSec || 300;
+        return res
+            .type("application/xml")
+            .set("Cache-Control", `public, max-age=${ttl}, s-maxage=${ttl}, stale-while-revalidate=600`)
+            .set("CDN-Cache-Control", `public, s-maxage=${ttl}, stale-while-revalidate=600`)
+            .send(sitemapCache.xml);
+    }
+
+    await waitUntilReady(15000);
+    const dbReady = mongoose.connection.readyState === 1 && startupGate.ready;
+    let products = null;
+    if (dbReady) {
+        try {
+            products = await Product.find({}, "_id createdAt").sort({ createdAt: -1 }).limit(10000).lean();
+        } catch {
+            products = null;
+        }
+    }
+
+    // Never serve a 200 OK product-less sitemap during cold starts or transient DB errors
+    if (products === null) {
+        if (sitemapCache.xml) {
+            return res
+                .type("application/xml")
+                .set("Cache-Control", "public, max-age=60")
+                .send(sitemapCache.xml);
+        }
+        return res
+            .status(503)
+            .set("Retry-After", "60")
+            .set("Cache-Control", "no-store")
+            .type("text/plain")
+            .send("Sitemap temporarily unavailable, please retry.");
+    }
+
+    const baseUrl = (process.env.CLIENT_URL || "https://www.extractmenswear.com").trim().replace(/\/+$/, "");
+    const urls = [
+        ...SITEMAP_STATIC.map((u) => `  <url>\n    <loc>${escapeXml(baseUrl + u.path)}</loc>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`),
+        ...products.map((p) => {
+            const parsedDate = p.createdAt ? new Date(p.createdAt) : null;
+            const lastmod = parsedDate && !Number.isNaN(parsedDate.getTime())
+                ? `\n    <lastmod>${parsedDate.toISOString().slice(0, 10)}</lastmod>`
+                : "";
+            return `  <url>\n    <loc>${escapeXml(`${baseUrl}/product/${p._id}`)}</loc>${lastmod}\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>`;
+        }),
+    ];
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
+    const ttlSec = products.length > 0 ? 300 : 60;
+    sitemapCache = { xml, expiresAt: now + ttlSec * 1000, ttlSec };
+    return res
+        .type("application/xml")
+        .set("Cache-Control", `public, max-age=${ttlSec}, s-maxage=${ttlSec}, stale-while-revalidate=600`)
+        .set("CDN-Cache-Control", `public, s-maxage=${ttlSec}, stale-while-revalidate=600`)
+        .send(xml);
+});
 
 // Default to no-store and noindex across every API route so private / PII responses are never cached
 // by browsers/proxies and API endpoints are never indexed by search engines.

@@ -6,6 +6,7 @@ import { resetCart } from "../redux/cartSlice";
 import { resetWishlist } from "../redux/wishlistSlice";
 import { ADMIN_PATH } from "../config/adminPath";
 import useDialog from "../hooks/useDialog";
+import usePageTitle from "../hooks/usePageTitle";
 import { lockBodyScroll } from "../utils/scrollLock";
 import {
     HiOutlineViewGrid, HiOutlineCollection, HiOutlineUsers,
@@ -80,6 +81,7 @@ export default function AdminLayout() {
         navigate("/login");
     };
     const pageTitle = ALL_NAV.find((n) => pathname.startsWith(n.to))?.label || "Admin";
+    usePageTitle(`Admin · ${pageTitle}`, { noindex: true });
 
     // Admin screens are light-only (dense tables and forms); lift the dark theme while here and put it back on exit
     useEffect(() => {

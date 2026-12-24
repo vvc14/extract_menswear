@@ -596,7 +596,7 @@ export default function ProductDetail() {
             <div className="bg-slate-50 dark:bg-night border-b border-line">
                 <div className="page-wrap py-[5px]">
                     <nav aria-label="Breadcrumb" className="flex items-center gap-3 sm:gap-4 min-w-0">
-                        <button type="button" onClick={() => navigate(-1)} className="flex items-center min-h-[44px] gap-1.5 text-[14px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0">
+                        <button type="button" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate(product.category === "shirt" ? "/shirts" : "/trousers"))} className="flex items-center min-h-[44px] gap-1.5 text-[14px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0">
                             <HiOutlineArrowLeft className="w-4 h-4" /> Back
                         </button>
                         <span className="text-slate-400 dark:text-slate-500">|</span>
@@ -743,7 +743,7 @@ export default function ProductDetail() {
                             <div className="flex flex-wrap items-center gap-3 mb-2">
                                 <span className="price-tag text-[32px] sm:text-[40px]">₹{product.price.toLocaleString("en-IN")}</span>
                                 {originalPrice > product.price && (
-                                    <span className="text-[20px] text-slate-500 dark:text-slate-400">MRP <s>₹{originalPrice.toLocaleString("en-IN")}</s></span>
+                                    <span className="text-[20px] text-slate-500 dark:text-slate-400 whitespace-nowrap">MRP <s>₹{originalPrice.toLocaleString("en-IN")}</s></span>
                                 )}
                                 {discount > 0 && (
                                     <span className="stamp text-[15px]">{discount}% off</span>

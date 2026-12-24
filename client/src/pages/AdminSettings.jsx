@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { showAlert } from "../redux/alertSlice";
-import API from "../services/api";
+import API, { apiErrorMessage } from "../services/api";
 import { ADMIN_PATH } from "../config/adminPath";
 import {
     DEFAULT_STORE_PROFILE,
@@ -74,7 +74,7 @@ export default function AdminSettings() {
             }
         } catch (err) {
             if (signal?.aborted || err?.code === "ERR_CANCELED") return;
-            setLoadError(err.response?.data?.message || "Failed to load current settings. Retry before saving.");
+            setLoadError(apiErrorMessage(err, "Failed to load current settings. Retry before saving."));
         } finally {
             if (!signal?.aborted) setLoading(false);
         }
@@ -107,7 +107,7 @@ export default function AdminSettings() {
         } catch (err) {
             dispatch(showAlert({
                 title: "Settings Error",
-                message: err.response?.data?.message || "Failed to save settings. Please try again.",
+                message: apiErrorMessage(err, "Failed to save settings. Please try again."),
             }));
         } finally {
             setSavingKeys((prev) => {

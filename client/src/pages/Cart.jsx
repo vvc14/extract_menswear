@@ -594,7 +594,9 @@ export default function Cart() {
                             // The payment went through; the server also confirms it via the Razorpay webhook
                             dispatch(showAlert({
                                 title: "Payment Received",
-                                message: "Your payment was received but we could not confirm it just now. It will appear in your orders within a few minutes. Please do not pay again.",
+                                message: user
+                                    ? "Your payment was received but we could not confirm it just now. It will appear in your orders within a few minutes. Please do not pay again."
+                                    : "Your payment was received, and we're confirming it now. Your order confirmation and invoice number will arrive by email within a few minutes. Please do not pay again.",
                             }));
                         }
                         navigate("/orders");
@@ -657,7 +659,7 @@ export default function Cart() {
         <main id="main-content" className="page-wrap py-10 sm:py-14">
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
                 <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-4">
-                    <button type="button" onClick={() => navigate(-1)} className="flex items-center gap-1.5 min-h-[44px] text-[14px] font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0">
+                    <button type="button" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/"))} className="flex items-center gap-1.5 min-h-[44px] text-[14px] font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0">
                         <HiOutlineArrowLeft className="w-4 h-4" aria-hidden="true" /> Back
                     </button>
                     <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">|</span>

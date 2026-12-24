@@ -98,7 +98,7 @@ export const getOrderById = async (req, res) => {
     try {
         const order = await findOrderForAccess(req, req.params.id, { sanitizeForCustomer: true });
         if (!order) return res.status(req.user ? 404 : 401).json({ message: req.user ? "Order not found" : "Please sign in to view this order" });
-        res.json(order);
+        res.json(withTrackingUrl(order));
     } catch (error) {
         handleError(res, error, "Get order");
     }

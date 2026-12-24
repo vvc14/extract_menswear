@@ -52,16 +52,6 @@ export default function PaymentSuccess() {
             setOrderStatus("none");
             return;
         }
-        // Only clear the cart once per completed orderId so reloading a bookmarked receipt doesn't wipe a newer bag
-        try {
-            const key = `extractClearedOrder:${orderId}`;
-            if (!sessionStorage.getItem(key)) {
-                sessionStorage.setItem(key, "1");
-                dispatch(clearCart());
-            }
-        } catch {
-            dispatch(clearCart());
-        }
         const controller = new AbortController();
         setOrder(null);
         setOrderStatus("loading");
@@ -72,6 +62,17 @@ export default function PaymentSuccess() {
                 if (controller.signal.aborted) return;
                 setOrder(data);
                 setOrderStatus("ready");
+                // Clear the cart only after the server confirms a valid order, and only once per orderId
+                // so reloading a bookmarked receipt doesn't wipe a newer bag.
+                try {
+                    const key = `extractClearedOrder:${orderId}`;
+                    if (!sessionStorage.getItem(key)) {
+                        sessionStorage.setItem(key, "1");
+                        dispatch(clearCart());
+                    }
+                } catch {
+                    dispatch(clearCart());
+                }
             })
             .catch((err) => {
                 if (controller.signal.aborted || err?.code === "ERR_CANCELED") return;

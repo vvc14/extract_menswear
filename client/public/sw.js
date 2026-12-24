@@ -2,7 +2,7 @@
 // Caches the app shell, hashed static assets/fonts, images, and public read-only catalog reads.
 // Never caches authenticated account, cart, wishlist, order, payment, or admin requests.
 
-const VERSION = "extract-v4";
+const VERSION = "extract-v5";
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 const IMAGE_CACHE = `${VERSION}-images`;
@@ -90,8 +90,10 @@ self.addEventListener("fetch", (event) => {
   if (!/^https?:$/.test(url.protocol)) return;
 
   // 1. Navigation requests (HTML shell): Network-first with fast cached fallback on stalled 2G/offline.
-  //    Skip /api/* and only store genuine text/html responses so non-HTML files never poison /index.html.
-  if (request.mode === "navigate" && !url.pathname.startsWith("/api/")) {
+  //    Skip /api/* and static/SEO non-HTML files (/sitemap.xml, /robots.txt, manifest, sw.js)
+  //    so they never fall back to /index.html or poison the cached app shell.
+  const NON_HTML_NAV = /^\/(api\/|sitemap\.xml$|robots\.txt$|manifest\.webmanifest$|sw\.js$)/i;
+  if (request.mode === "navigate" && !NON_HTML_NAV.test(url.pathname)) {
     event.respondWith(
       caches.open(SHELL_CACHE).then(async (cache) => {
         const cached = (await cache.match("/index.html")) || (await cache.match("/"));

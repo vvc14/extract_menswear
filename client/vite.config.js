@@ -27,7 +27,18 @@ export default defineConfig(({ mode }) => ({
     allowedHosts: ['.ngrok-free.dev', '.ngrok-free.app', '.ngrok.app', '.ngrok.dev'],
     hmr: mode === 'tunnel' ? { clientPort: 443, protocol: 'wss' } : undefined,
     proxy: {
-      '/sitemap.xml': 'http://127.0.0.1:5000',
+      '/sitemap.xml': {
+        target: 'http://127.0.0.1:5000',
+        changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('error', (_err, _req, res) => {
+            if (res && !res.headersSent) {
+              res.writeHead(502, { 'Content-Type': 'text/plain' });
+              res.end('Cannot reach the API server on port 5000 for /sitemap.xml.');
+            }
+          });
+        },
+      },
       '/api': {
         target: 'http://127.0.0.1:5000',
         changeOrigin: true,
