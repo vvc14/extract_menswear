@@ -36,8 +36,8 @@ if (
     });
 }
 
-// Fade out the branded preloader as soon as React mounts and fonts settle (capped at 250ms
-// so fast visits paint immediately without an artificial stall; instant under reduced motion).
+// Fade out the branded preloader once React has mounted and the logo has finished appearing (about 1.3s
+// after first paint; fading earlier cuts the logo off half drawn). Capped at 1.5s; instant under reduced motion.
 const preloader = document.getElementById("preloader");
 if (preloader) {
     window.__extractBooted = true;
@@ -49,10 +49,13 @@ if (preloader) {
     if (reduced) {
         requestAnimationFrame(dismiss);
     } else {
-        const fontsReady = Promise.race([
-            document.fonts?.ready ?? Promise.resolve(),
-            new Promise((r) => setTimeout(r, 250)),
-        ]);
-        fontsReady.then(() => requestAnimationFrame(dismiss));
+        // The loading line repeats forever, so only wait for the logo's own animations
+        const logoShown = [...preloader.querySelectorAll(".pl-eagle, .pl-word, .pl-tag")]
+            .flatMap((el) => el.getAnimations?.() ?? [])
+            .map((a) => a.finished);
+        Promise.race([
+            Promise.allSettled([document.fonts?.ready, ...logoShown]),
+            new Promise((r) => setTimeout(r, 1500)),
+        ]).then(() => requestAnimationFrame(dismiss));
     }
 }

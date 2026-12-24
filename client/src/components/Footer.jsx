@@ -82,9 +82,9 @@ export default function Footer() {
 
                     {/* The sign itself + Newsletter */}
                     <div className="lg:col-span-4 min-w-0">
-                        <div className="flex items-end gap-3 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0">
                             <Eagle className="h-12 min-[400px]:h-14 sm:h-16 lg:h-12 xl:h-16 w-auto text-white shrink-0" />
-                            <div className="min-w-0">
+                            <div className="min-w-0 translate-y-[2px]">
                                 <p className="display sign-type text-[32px] min-[400px]:text-[42px] sm:text-[54px] lg:text-[38px] xl:text-[50px] tracking-[0.06em]">EXTRACT</p>
                                 <p className="mt-1 text-[13px] sm:text-[14px] font-medium tracking-[0.08em] uppercase text-white">
                                     Wholesale &amp; retail
