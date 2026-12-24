@@ -470,7 +470,7 @@ export const subscribeStockAlert = async (req, res) => {
 
         await StockAlert.findOneAndUpdate(
             { productId: product._id, size, email: rawEmail },
-            { $set: { notified: false, attempts: 0, createdAt: new Date() } },
+            { $set: { notified: false, attempts: 0, createdAt: new Date() }, $unset: { lastFailedAt: 1 } },
             { upsert: true, returnDocument: "after" }
         );
         res.status(200).json({

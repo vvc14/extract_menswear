@@ -367,6 +367,7 @@ export const notifyCustomer = (order, status, extra = {}) => {
 
 // Fire-and-forget back-in-stock notifications when admin restocks a product or specific sizes
 const MAX_ALERT_ATTEMPTS = 5; // so an address that always fails is not retried for ever
+const ALERT_RETRY_MS = 60 * 60 * 1000; // apart, so a short email outage doesn't use up every try
 const ALERT_CLAIM_MS = 60 * 1000; // short lease while SMTP send is in flight so a mid-send crash never loses subscribers
 
 // Send alerts that are still waiting although their piece is in stock (a failed or interrupted send)
@@ -379,6 +380,7 @@ export const retryRestockAlerts = async () => {
         const ids = await StockAlert.distinct("productId", {
             notified: false,
             attempts: { $not: { $gte: MAX_ALERT_ATTEMPTS } },
+            lastFailedAt: { $not: { $gte: new Date(now - ALERT_RETRY_MS) } },
             $or: [{ claimedUntil: null }, { claimedUntil: { $exists: false } }, { claimedUntil: { $lt: now } }],
         });
         for (const product of await Product.find({ _id: { $in: ids }, stock: { $gt: 0 } }).select("name sizes sizeStock stock").lean()) {
@@ -407,6 +409,7 @@ export const notifyRestockAlerts = (product, restockedSizes = []) => {
                     productId: product._id,
                     notified: false,
                     attempts: { $not: { $gte: MAX_ALERT_ATTEMPTS } },
+                    lastFailedAt: { $not: { $gte: new Date(now - ALERT_RETRY_MS) } },
                     size: { $in: sizeFilter },
                     $or: [{ claimedUntil: null }, { claimedUntil: { $exists: false } }, { claimedUntil: { $lt: now } }],
                     ...(after ? { _id: { $gt: after } } : {}),
@@ -437,7 +440,7 @@ export const notifyRestockAlerts = (product, restockedSizes = []) => {
                         await StockAlert.updateOne({ _id: alert._id }, { $set: { notified: true }, $unset: { claimedUntil: 1 } });
                     } catch (err) {
                         console.error("Restock alert email error:", err.message);
-                        await StockAlert.updateOne({ _id: alert._id }, { $unset: { claimedUntil: 1 }, $inc: { attempts: 1 } });
+                        await StockAlert.updateOne({ _id: alert._id }, { $set: { lastFailedAt: new Date() }, $unset: { claimedUntil: 1 }, $inc: { attempts: 1 } });
                     }
                 }
             } while (waiting.length === 100);
@@ -796,7 +799,11 @@ export const finishPaidOrder = async (paid, razorpayOrderId, razorpayPaymentId, 
     }
     if (assigned.status === "cancelled") return assigned;
 
-    if (assigned.userId) await Cart.updateOne({ userId: assigned.userId }, { $set: { items: [] } });
+    // The sweep runs later, when the cart may already hold the shopper's next order
+    if (assigned.userId && source !== "sweep") {
+        await Cart.updateOne({ userId: assigned.userId }, { $set: { items: [] } })
+            .catch((err) => console.error(`Could not empty the cart after order ${assigned._id}:`, err.message));
+    }
 
     log("order.paid", { orderId: String(assigned._id), razorpayOrderId, razorpayPaymentId, amount: orderChargeRupees(assigned), source });
     await awaitOnServerless(Promise.all([sendOrderConfirmation(assigned), notifyNewOrder(assigned)]));
@@ -859,7 +866,7 @@ const runExpirySweep = async ({ awaitAlerts = false } = {}) => {
     }
 
     // Finish paid orders (COD or online) whose invoice step failed after payment/confirmation was saved
-    const unfinished = await Order.find({ status: "paid", invoiceNumber: null, createdAt: { $lt: new Date(Date.now() - LOCK_STALE_MS) } }).limit(100);
+    const unfinished = await Order.find({ status: { $nin: ["created", "failed", "cancelled"] }, invoiceNumber: null, createdAt: { $lt: new Date(Date.now() - LOCK_STALE_MS) } }).limit(100);
     for (const order of unfinished) {
         try {
             await finishPaidOrder(order, order.razorpayOrderId, order.razorpayPaymentId || undefined, "sweep");

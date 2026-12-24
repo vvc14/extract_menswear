@@ -7,6 +7,7 @@ const stockAlertSchema = new mongoose.Schema({
     notified: { type: Boolean, default: false },
     claimedUntil: { type: Date, default: null }, // short lease while SMTP send is in flight
     attempts: { type: Number, default: 0 }, // failed sends
+    lastFailedAt: Date,
     createdAt: { type: Date, default: Date.now },
 });
 

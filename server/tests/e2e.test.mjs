@@ -1557,10 +1557,14 @@ console.log("\nGuest returns, restock retries, COD invoices, courier links");
             const p = await makeProduct();
             const { _id } = await Alert.create({ productId: p._id, size: "M", email: "retry@test.dev" });
             const saved = () => Alert.findById(_id).lean();
-            for (let i = 0; i < 7; i++) await retryRestockAlerts();
+            await retryRestockAlerts();
+            await retryRestockAlerts();
+            assert.equal((await saved()).attempts, 1, "waits an hour before the next try");
+            const hourPasses = () => Alert.updateOne({ _id }, { $set: { lastFailedAt: new Date(Date.now() - 61 * 60 * 1000) } });
+            for (let i = 0; i < 6; i++) { await hourPasses(); await retryRestockAlerts(); }
             assert.equal((await saved()).attempts, 5);
             assert.equal((await saved()).notified, false);
-            await Alert.updateOne({ _id }, { $set: { attempts: 0 } });
+            await Alert.updateOne({ _id }, { $set: { attempts: 0 }, $unset: { lastFailedAt: 1 } });
             failing = false;
             await retryRestockAlerts();
             assert.equal((await saved()).notified, true);
@@ -1578,6 +1582,33 @@ console.log("\nGuest returns, restock retries, COD invoices, courier links");
         await Order.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $unset: { invoiceNumber: 1 }, $set: { createdAt: new Date(Date.now() - 10 * 60 * 1000) } });
         await expireStaleOrders();
         assert.match((await Order.findById(id).lean()).invoiceNumber, /^EXT-\d{4}-\d{6}$/);
+    });
+
+    const unnumber = (id) => Order.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $unset: { invoiceNumber: 1 }, $set: { createdAt: new Date(Date.now() - 10 * 60 * 1000) } });
+
+    await test("the sweep numbers a shipped COD order and leaves the newer cart alone", async () => {
+        const u = await makeUser();
+        const p = await makeProduct();
+        const id = await codOrder(u.auth, p._id);
+        await unnumber(id);
+        await setStatus(id, { status: "shipped" });
+        await Cart.updateOne({ userId: u.user._id }, { $set: { items: [{ productId: p._id, size: "M", quantity: 1 }] } }, { upsert: true });
+        await expireStaleOrders();
+        assert.match((await Order.findById(id).lean()).invoiceNumber || "", /^EXT-/);
+        assert.equal((await Cart.findOne({ userId: u.user._id }).lean()).items.length, 1);
+    });
+
+    await test("a COD order is still confirmed when the cart cannot be emptied", async () => {
+        const u = await makeUser();
+        const p = await makeProduct();
+        const real = Cart.updateOne;
+        Cart.updateOne = async () => { throw new Error("cart down"); };
+        try {
+            const res = await request(app).post("/api/payment/cod/order").set(u.auth).send({ shippingAddress: address, items: [{ productId: p._id, size: "M", quantity: 1 }] });
+            assert.match(res.body.invoiceNumber || "", /^EXT-/, JSON.stringify(res.body));
+        } finally {
+            Cart.updateOne = real;
+        }
     });
 
     await test("order lists carry the courier link", async () => {
