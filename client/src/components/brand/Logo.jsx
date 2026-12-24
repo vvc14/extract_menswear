@@ -32,9 +32,9 @@ export default function Logo({ size = "md", className = "" }) {
     }[size];
 
     return (
-        <span className={`inline-flex items-center ${s.gap} ${className}`}>
+        <span className={`flex w-fit items-center ${s.gap} ${className}`}>
             <Eagle className={`${s.eagle} text-white shrink-0`} />
-            <span className="flex flex-col leading-none">
+            <span className="flex flex-col leading-none translate-y-px">
                 <span className={`logo-word ${s.word}`}>EXTRACT</span>{" "}
                 <span className={`logo-tag ${s.tag}`}>PREMIUM WEAR</span>
             </span>

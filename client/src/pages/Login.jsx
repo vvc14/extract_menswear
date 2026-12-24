@@ -401,7 +401,7 @@ export default function Login() {
                 {/* Logo */}
                 <div className="text-center mb-6 sm:mb-8">
                     <Link to="/" className="inline-block" aria-label="EXTRACT Premium Wear home">
-                        <span className="sm:hidden"><Logo size="md" /></span>
+                        <span className="inline-block sm:hidden"><Logo size="md" /></span>
                         <span className="hidden sm:inline-block"><Logo size="lg" /></span>
                     </Link>
                 </div>
