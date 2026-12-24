@@ -507,6 +507,38 @@ const confirmPaymentWithGateway = async (order, razorpayPaymentId) => {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// A paid order that can no longer be filled: record the payment, cancel and refund in full.
+// releaseOther gives back whatever the order still holds (the coupon use, or the stock).
+const cancelPaidOrder = async ({ locked, lockTime, razorpayOrderId, razorpayPaymentId, source, attempt, cancelReason, note, set, releaseOther, event }) => {
+    const cancelled = await Order.findOneAndUpdate(
+        { _id: locked._id, status: { $in: ["created", "failed"] }, paymentLockAt: lockTime },
+        {
+            $set: { status: "cancelled", razorpayPaymentId, paidAt: new Date(), cancelledAt: new Date(), cancelReason, ...set },
+            $unset: { paymentLockAt: 1 },
+            $push: { statusHistory: { status: "cancelled", by: source, note } },
+        },
+        { returnDocument: "after" }
+    );
+    if (!cancelled) {
+        await Order.updateOne({ _id: locked._id, paymentLockAt: lockTime }, { $unset: { paymentLockAt: 1 } }).catch(() => {});
+        const latest = await Order.findById(locked._id);
+        if (latest && !["created", "failed"].includes(latest.status)) {
+            if (latest.status === "paid" && !latest.invoiceNumber) {
+                return { order: await finishPaidOrder(latest, razorpayOrderId, razorpayPaymentId, source), alreadyProcessed: true };
+            }
+            return { order: latest, alreadyProcessed: true };
+        }
+        if (latest && attempt < 3) return markOrderPaid({ razorpayOrderId, razorpayPaymentId, source }, attempt + 1);
+        throw httpError(503, "Order state changed during confirmation, please retry");
+    }
+    await releaseOther(locked._id);
+    const refund = await issueRefund(locked._id, note, source);
+    const fresh = await Order.findById(locked._id);
+    await awaitOnServerless(notifyCustomer(fresh, "cancelled", { refundAmount: refund.amount }));
+    log(event, { orderId: String(locked._id), ...(locked.couponCode ? { couponCode: locked.couponCode } : {}), source });
+    return { order: fresh, alreadyProcessed: false, cancelled: true };
+};
+
 export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source }, attempt = 1) => {
     const order = await Order.findOne({ razorpayOrderId });
     if (!order) throw httpError(404, "Order not found");
@@ -562,44 +594,14 @@ export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source
             const reservation = await reserveItems(locked.items.map((i) => ({ productId: i.productId, size: i.size, quantity: i.quantity })));
             if (!reservation.ok) {
                 // Paid but the stock is gone: record the payment, cancel and refund in full
-                const cancelled = await Order.findOneAndUpdate(
-                    { _id: locked._id, status: { $in: ["created", "failed"] }, paymentLockAt: lockTime },
-                    {
-                        $set: {
-                            status: "cancelled",
-                            razorpayPaymentId,
-                            paidAt: new Date(),
-                            cancelledAt: new Date(),
-                            cancelReason: "Item went out of stock before payment completed",
-                            stockReserved: false,
-                        },
-                        $unset: { paymentLockAt: 1 },
-                        $push: { statusHistory: { status: "cancelled", by: source, note: "Out of stock at payment confirmation" } },
-                    },
-                    { returnDocument: "after" }
-                );
-                if (!cancelled) {
-                    await Order.updateOne({ _id: locked._id, paymentLockAt: lockTime }, { $unset: { paymentLockAt: 1 } }).catch(() => {});
-                    lockReleased = true;
-                    const latest = await Order.findById(locked._id);
-                    if (latest && !["created", "failed"].includes(latest.status)) {
-                        if (latest.status === "paid" && !latest.invoiceNumber) {
-                            return { order: await finishPaidOrder(latest, razorpayOrderId, razorpayPaymentId, source), alreadyProcessed: true };
-                        }
-                        return { order: latest, alreadyProcessed: true };
-                    }
-                    if (latest && ["created", "failed"].includes(latest.status) && attempt < 3) {
-                        return markOrderPaid({ razorpayOrderId, razorpayPaymentId, source }, attempt + 1);
-                    }
-                    throw httpError(503, "Order state changed during confirmation, please retry");
-                }
-                lockReleased = true;
-                await releaseCouponForOrder(locked._id);
-                const refund = await issueRefund(locked._id, "Out of stock at payment confirmation", source);
-                const fresh = await Order.findById(locked._id);
-                await awaitOnServerless(notifyCustomer(fresh, "cancelled", { refundAmount: refund.amount }));
-                log("order.paid_out_of_stock", { orderId: String(locked._id), source });
-                return { order: fresh, alreadyProcessed: false, cancelled: true };
+                return await cancelPaidOrder({
+                    locked, lockTime, razorpayOrderId, razorpayPaymentId, source, attempt,
+                    cancelReason: "Item went out of stock before payment completed",
+                    note: "Out of stock at payment confirmation",
+                    set: { stockReserved: false },
+                    releaseOther: releaseCouponForOrder,
+                    event: "order.paid_out_of_stock",
+                });
             }
             reservedNow = true;
         }
@@ -614,44 +616,14 @@ export const markOrderPaid = async ({ razorpayOrderId, razorpayPaymentId, source
                     await releaseItems(locked.items.map((i) => ({ productId: i.productId, size: i.size, quantity: i.quantity })));
                     reservedNow = false;
                 }
-                const cancelled = await Order.findOneAndUpdate(
-                    { _id: locked._id, status: { $in: ["created", "failed"] }, paymentLockAt: lockTime },
-                    {
-                        $set: {
-                            status: "cancelled",
-                            razorpayPaymentId,
-                            paidAt: new Date(),
-                            cancelledAt: new Date(),
-                            cancelReason: "Coupon was no longer available before payment completed",
-                            couponReserved: false,
-                        },
-                        $unset: { paymentLockAt: 1 },
-                        $push: { statusHistory: { status: "cancelled", by: source, note: "Coupon unavailable at payment confirmation" } },
-                    },
-                    { returnDocument: "after" }
-                );
-                if (!cancelled) {
-                    await Order.updateOne({ _id: locked._id, paymentLockAt: lockTime }, { $unset: { paymentLockAt: 1 } }).catch(() => {});
-                    lockReleased = true;
-                    const latest = await Order.findById(locked._id);
-                    if (latest && !["created", "failed"].includes(latest.status)) {
-                        if (latest.status === "paid" && !latest.invoiceNumber) {
-                            return { order: await finishPaidOrder(latest, razorpayOrderId, razorpayPaymentId, source), alreadyProcessed: true };
-                        }
-                        return { order: latest, alreadyProcessed: true };
-                    }
-                    if (latest && ["created", "failed"].includes(latest.status) && attempt < 3) {
-                        return markOrderPaid({ razorpayOrderId, razorpayPaymentId, source }, attempt + 1);
-                    }
-                    throw httpError(503, "Order state changed during confirmation, please retry");
-                }
-                lockReleased = true;
-                await releaseOrderStock(locked._id);
-                const refund = await issueRefund(locked._id, "Coupon unavailable at payment confirmation", source);
-                const fresh = await Order.findById(locked._id);
-                await awaitOnServerless(notifyCustomer(fresh, "cancelled", { refundAmount: refund.amount }));
-                log("order.paid_coupon_unavailable", { orderId: String(locked._id), couponCode: locked.couponCode, source });
-                return { order: fresh, alreadyProcessed: false, cancelled: true };
+                return await cancelPaidOrder({
+                    locked, lockTime, razorpayOrderId, razorpayPaymentId, source, attempt,
+                    cancelReason: "Coupon was no longer available before payment completed",
+                    note: "Coupon unavailable at payment confirmation",
+                    set: { couponReserved: false },
+                    releaseOther: releaseOrderStock,
+                    event: "order.paid_coupon_unavailable",
+                });
             }
             couponReservedNow = true;
             reservedCouponId = claimed._id;

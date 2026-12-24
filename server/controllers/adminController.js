@@ -226,6 +226,13 @@ export const updateProduct = async (req, res) => {
             if (req.body.expectedStock !== undefined && req.body.expectedStock !== "" && Number(req.body.expectedStock) !== current.stock) {
                 return res.status(409).json({ message: `Stock changed since you opened this product (now ${current.stock}). Reload and try again.` });
             }
+            // The total can stay the same while sizes move (one M sold, one L returned)
+            if (req.body.expectedSizeStock && current.sizeStock?.length) {
+                const counts = (raw) => JSON.stringify(normalizeSizeStock(raw, current.sizes).sizeStock);
+                if (counts(req.body.expectedSizeStock) !== counts(current.sizeStock)) {
+                    return res.status(409).json({ message: "Stock of a size changed since you opened this product. Reload and try again." });
+                }
+            }
             if (req.body.sizeStock !== undefined) {
                 try {
                     const { sizeStock, total } = normalizeSizeStock(req.body.sizeStock, sizes);
@@ -268,7 +275,11 @@ export const updateProduct = async (req, res) => {
 
         const stockModified = stockTouched || updates.stock !== undefined;
         const filter = { _id: current._id };
-        if (stockModified) filter.stock = current.stock; // lost-update guard
+        if (stockModified) {
+            // lost-update guard
+            filter.stock = current.stock;
+            if (current.sizeStock?.length) filter.sizeStock = current.sizeStock;
+        }
         const product = await Product.findOneAndUpdate(filter, { $set: updates }, { returnDocument: "after", runValidators: true }).select("-reviews").lean();
         if (!product) return res.status(409).json({ message: "Stock changed while saving (an order came in). Reload and try again." });
         committed = true;

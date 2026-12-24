@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node --test tests/mergeCart.test.mjs",
+    "test": "node --test tests/mergeCart.test.mjs tests/syncSlices.test.mjs",
     "dev:tunnel": "vite --mode tunnel",
     "test:ui": "node tests/browser/click.mjs && node tests/browser/filters.mjs && node tests/browser/contrast.mjs && node tests/browser/spill.mjs && node tests/browser/edges.mjs"
   },

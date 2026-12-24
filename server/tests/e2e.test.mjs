@@ -637,6 +637,20 @@ await test("admin product stock edit is rejected if orders changed stock meanwhi
     assert.equal(bad.status, 400);
 });
 
+await test("a stock edit is rejected when sizes moved even though the total did not", async () => {
+    const p = await makeProduct();
+    const save = (body) => request(app).put(`/api/admin/products/${p._id}`).set(adminAuth)
+        .send({ sizes: JSON.stringify(["S", "M"]), ...body });
+    await save({ sizeStock: JSON.stringify({ S: 5, M: 5 }) });
+    // The form is open with S 5, M 5. Meanwhile one M sells and one S comes back.
+    await Product.updateOne({ _id: p._id }, { $set: { sizeStock: [{ size: "S", stock: 6 }, { size: "M", stock: 4 }] } });
+    const stale = await save({ sizeStock: JSON.stringify({ S: 5, M: 5 }), expectedStock: 10, expectedSizeStock: JSON.stringify({ S: 5, M: 5 }) });
+    assert.equal(stale.status, 409, JSON.stringify(stale.body));
+    const fresh = await save({ sizeStock: JSON.stringify({ S: 8, M: 4 }), expectedStock: 10, expectedSizeStock: JSON.stringify({ S: 6, M: 4 }) });
+    assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
+    assert.equal(fresh.body.stock, 12);
+});
+
 console.log("\nLegacy data migration");
 await test("pre-existing paid order without flags restores stock exactly once", async () => {
     const u = await makeUser();

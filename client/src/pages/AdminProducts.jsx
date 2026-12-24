@@ -143,6 +143,7 @@ export default function AdminProducts() {
             stockDirty: false,
             legacyStock: perSize ? null : (p.stock || 0),
             originalStock: p.stock || 0,
+            originalSizeStock: perSize ? p.sizeStock : null,
             images: [], imageUrl: "", videoFile: null, videoUrl: p.videoUrl || "", selectedSizes: p.sizes || [],
             existingImages: p.images || [p.imageUrl].filter(Boolean),
         });
@@ -253,6 +254,7 @@ export default function AdminProducts() {
         if (sendSizeStock) {
             formData.append("sizeStock", JSON.stringify(Object.fromEntries(form.selectedSizes.map((sz) => [sz, Number(form.sizeStock[sz] || 0)]))));
             if (editing) formData.append("expectedStock", form.originalStock);
+            if (editing && form.originalSizeStock) formData.append("expectedSizeStock", JSON.stringify(form.originalSizeStock));
         }
         formData.append("sizes", JSON.stringify(form.selectedSizes || []));
         formData.append("videoUrl", form.videoUrl || "");
@@ -285,6 +287,7 @@ export default function AdminProducts() {
                     setForm((prev) => ({
                         ...prev,
                         originalStock: latest.stock || 0,
+                        originalSizeStock: perSize ? latest.sizeStock : null,
                         legacyStock: perSize ? null : (latest.stock || 0),
                         sizeStock: perSize ? Object.fromEntries(latest.sizeStock.map((s) => [s.size, String(s.stock)])) : prev.sizeStock,
                         stockDirty: false,
