@@ -1,12 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
-import { fetchCart, syncCartToDB } from "../redux/cartSlice";
+import { fetchCart, syncCartToDB, cartSignature } from "../redux/cartSlice";
 import { isOffline } from "../utils/network";
-
-// What the server stores for a cart: product, size and quantity per line.
-// Price/stock/name refreshes from the server must not trigger another save.
-const cartSignature = (items) =>
-    items.map((i) => `${i._id}:${i.size || ""}:${i.quantity}`).sort().join(",");
 
 // Hook: fetch cart on login, save it to the DB when its contents change, and recover on reconnect
 export default function useCartSync() {
@@ -14,6 +9,7 @@ export default function useCartSync() {
     const user = useSelector((s) => s.auth.user);
     const items = useSelector((s) => s.cart.items);
     const synced = useSelector((s) => s.cart.synced);
+    const serverSignature = useSelector((s) => s.cart.serverSignature);
     const prevUser = useRef(null);
     const syncTimeout = useRef(null);
     const lastSaved = useRef(null);
@@ -26,20 +22,22 @@ export default function useCartSync() {
 
     // Fetch cart from DB when user logs in
     useEffect(() => {
-        if (user && user.id !== prevUser.current) {
+        const userId = user?.id || user?._id || null;
+        if (!userId) {
+            lastSaved.current = null;
+        } else if (userId !== prevUser.current) {
             lastSaved.current = null;
             if (!isOffline()) dispatch(fetchCart());
         }
-        prevUser.current = user?.id || null;
+        prevUser.current = userId;
     }, [user, dispatch]);
 
-    // Debounced save, only when product/size/quantity actually changed
+    // Debounced save, only when product/size/quantity actually differs from what the server holds
     useEffect(() => {
         if (!user || !synced) return;
-        // The cart just loaded from the server is already saved
+        // Initialize from what the server actually returned so mid-flight local edits still flush
         if (lastSaved.current === null) {
-            lastSaved.current = signature;
-            return;
+            lastSaved.current = serverSignature ?? signature;
         }
         if (signature === lastSaved.current || isOffline()) return;
 
@@ -49,12 +47,12 @@ export default function useCartSync() {
             const targetSignature = signature;
             dispatch(syncCartToDB())
                 .unwrap()
-                .then(() => { lastSaved.current = targetSignature; })
+                .then((res) => { if (res) lastSaved.current = targetSignature; })
                 .catch(() => { /* keep previous lastSaved so next change or reconnect retries */ });
         }, 500);
 
         return () => { if (syncTimeout.current) clearTimeout(syncTimeout.current); };
-    }, [signature, user, synced, dispatch]);
+    }, [signature, serverSignature, user, synced, dispatch]);
 
     // Recover failed initial fetches and flush offline cart edits as soon as the connection returns
     useEffect(() => {
@@ -66,7 +64,7 @@ export default function useCartSync() {
                 const targetSignature = latestSignatureRef.current;
                 dispatch(syncCartToDB())
                     .unwrap()
-                    .then(() => { lastSaved.current = targetSignature; })
+                    .then((res) => { if (res) lastSaved.current = targetSignature; })
                     .catch(() => {});
             }
         };

@@ -64,12 +64,15 @@ function load(force = false) {
             const settled = extraCount > 0
                 ? await Promise.allSettled(Array.from({ length: extraCount }, (_, i) => page(i + 2)))
                 : [];
+            const allFulfilled = settled.every((r) => r.status === "fulfilled");
             const rest = settled
                 .filter((r) => r.status === "fulfilled")
                 .map((r) => r.value);
             const products = [first, ...rest].flatMap((d) => d.products || []);
-            cache = { at: Date.now(), products };
-            writeStoredSnapshot(products);
+            if (allFulfilled) {
+                cache = { at: Date.now(), products };
+                writeStoredSnapshot(products);
+            }
             return products;
         })
         .finally(() => {

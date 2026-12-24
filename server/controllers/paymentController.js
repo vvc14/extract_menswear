@@ -10,7 +10,7 @@ import WebhookEvent from "../models/WebhookEvent.js";
 import { reserveItems, releaseItems, availableStock } from "../utils/inventory.js";
 import { validateEmail } from "../utils/emailValidator.js";
 import { getCodSettings, getStoreProfile } from "../utils/storeProfile.js";
-import { handleError, httpError } from "../utils/httpError.js";
+import { HttpError, handleError, httpError, escapeRegex } from "../utils/httpError.js";
 import {
     RESERVATION_MINUTES,
     toPaise,
@@ -23,6 +23,7 @@ import {
     hashGuestToken,
     verifyGuestToken,
     notifyRefundFailed,
+    awaitOnServerless,
     discountFor,
 } from "../services/orderService.js";
 
@@ -163,21 +164,32 @@ const resolveBuyer = async (req, address) => {
 // shortcut: in-memory, so it only serialises guest checkouts on one server; move to the DB if the API runs on several
 const guestCheckoutsInFlight = new Set();
 
-// One guest checkout at a time per connection, so parallel requests can't all pass the open-order count
+// One guest checkout at a time per connection, so parallel requests can't all pass the open-order count.
+// Returns a release callback to invoke in the route's finally block (never on socket close, which an attacker could abort early).
 const limitGuest = async (ipHash, items, res) => {
     if (items.reduce((sum, i) => sum + i.quantity, 0) > MAX_GUEST_PIECES) {
         throw httpError(400, `Guest orders are limited to ${MAX_GUEST_PIECES} pieces. Please sign in to order more.`);
     }
     const busy = () => httpError(429, "You have several unfinished orders. Please sign in, or try again later.");
-    // res.closed: the shopper already left, so "close" will never fire to release the lock
     if (res.closed || guestCheckoutsInFlight.has(ipHash)) throw busy();
     guestCheckoutsInFlight.add(ipHash);
-    res.once("close", () => guestCheckoutsInFlight.delete(ipHash));
-    const open = await Order.countDocuments({
-        guestIpHash: ipHash,
-        $or: [{ status: "created" }, { status: "paid", paymentMethod: "cod" }],
-    });
-    if (open >= MAX_GUEST_OPEN_ORDERS) throw busy();
+    let released = false;
+    const release = () => {
+        if (released) return;
+        released = true;
+        guestCheckoutsInFlight.delete(ipHash);
+    };
+    try {
+        const open = await Order.countDocuments({
+            guestIpHash: ipHash,
+            $or: [{ status: "created" }, { status: "paid", paymentMethod: "cod" }],
+        });
+        if (open >= MAX_GUEST_OPEN_ORDERS) throw busy();
+        return release;
+    } catch (err) {
+        release();
+        throw err;
+    }
 };
 
 // Everything both payment methods do before stock is held: check the request, free this
@@ -202,23 +214,28 @@ const prepareCheckout = async (req, res, supersedeNote, checkBuyer) => {
     for (const p of previous) await failUnpaidOrder(p._id, supersedeNote, "system");
 
     const { verifiedItems, subtotal, shipping } = await priceItems(items);
-    if (buyer.isGuest) await limitGuest(guestIpHash, verifiedItems, res);
+    const releaseGuestLock = buyer.isGuest ? await limitGuest(guestIpHash, verifiedItems, res) : null;
 
-    let coupon = null;
-    let discountAmount = 0;
-    if (couponCode) {
-        if (typeof couponCode !== "string" || couponCode.length > 50) throw httpError(400, "Invalid coupon code");
-        coupon = await Coupon.findOne({ code: couponCode.trim().toUpperCase() }).lean();
-        if (!coupon) throw httpError(400, "Invalid coupon code");
-        discountAmount = computeDiscount(coupon, subtotal, buyer.userId);
-    }
+    try {
+        let coupon = null;
+        let discountAmount = 0;
+        if (couponCode) {
+            if (typeof couponCode !== "string" || couponCode.length > 50) throw httpError(400, "Invalid coupon code");
+            coupon = await Coupon.findOne({ code: couponCode.trim().toUpperCase() }).lean();
+            if (!coupon) throw httpError(400, "Invalid coupon code");
+            discountAmount = computeDiscount(coupon, subtotal, buyer.userId);
+        }
 
-    const totalAmount = subtotal - discountAmount; // excludes shipping
-    const profile = await getStoreProfile();
-    for (const item of verifiedItems) {
-        Object.assign(item, gstForLine(profile, item.category, (item.price * totalAmount) / subtotal));
+        const totalAmount = subtotal - discountAmount; // excludes shipping
+        const profile = await getStoreProfile();
+        for (const item of verifiedItems) {
+            Object.assign(item, gstForLine(profile, item.category, (item.price * totalAmount) / subtotal));
+        }
+        return { address, buyer, guestIpHash, releaseGuestLock, items: verifiedItems, subtotal, shipping, coupon, discountAmount, totalAmount };
+    } catch (err) {
+        releaseGuestLock?.();
+        throw err;
     }
-    return { address, buyer, guestIpHash, items: verifiedItems, subtotal, shipping, coupon, discountAmount, totalAmount };
 };
 
 // Take the stock and the coupon use together. release() gives both back.
@@ -282,8 +299,10 @@ const pricedLines = (items) => items.map((i) => ({
 export const createOrder = async (req, res) => {
     let hold = null;
     let pendingId = null;
+    let releaseGuestLock = null;
     try {
         const checkout = await prepareCheckout(req, res, "Superseded by a new checkout");
+        releaseGuestLock = checkout.releaseGuestLock;
         const { buyer, items, subtotal, shipping, discountAmount, totalAmount } = checkout;
         const charge = totalAmount + shipping;
         if (charge < 1) throw httpError(400, "Order total must be at least ₹1");
@@ -310,7 +329,10 @@ export const createOrder = async (req, res) => {
             receipt: `rcpt_${buyer.userId ? buyer.userId.slice(-8) : "guest"}_${Date.now()}`,
             notes: buyer.userId ? { userId: buyer.userId } : { guestEmail: buyer.userEmail },
         });
-        await Order.updateOne({ _id: order._id }, { $set: { razorpayOrderId: razorpayOrder.id } });
+        const stamped = await Order.updateOne({ _id: order._id, status: "created" }, { $set: { razorpayOrderId: razorpayOrder.id } });
+        if (stamped.modifiedCount !== 1) {
+            throw httpError(409, "This checkout was replaced by a newer attempt. Please continue from your latest checkout.");
+        }
         hold = null;
         pendingId = null;
 
@@ -333,12 +355,15 @@ export const createOrder = async (req, res) => {
         }
         if (hold) await hold.release();
         handleError(res, error, "Create order");
+    } finally {
+        releaseGuestLock?.();
     }
 };
 
 // POST /api/payment/cod/order — Cash on Delivery checkout (signed-in or guest)
 export const createCodOrder = async (req, res) => {
     let hold = null;
+    let releaseGuestLock = null;
     try {
         const codSettings = await getCodSettings();
         if (!codSettings.enabled) {
@@ -357,6 +382,7 @@ export const createCodOrder = async (req, res) => {
                 throw httpError(429, "You already have pending Cash on Delivery orders awaiting dispatch. Please pay online or wait for dispatch.");
             }
         });
+        releaseGuestLock = checkout.releaseGuestLock;
         const { buyer, items, subtotal, shipping, discountAmount, totalAmount } = checkout;
         if (codSettings.maxOrderAmount > 0 && totalAmount + shipping > codSettings.maxOrderAmount) {
             throw httpError(400, `Cash on Delivery is available on orders up to ₹${codSettings.maxOrderAmount.toLocaleString("en-IN")}. Please use UPI or card for this order.`);
@@ -412,6 +438,8 @@ export const createCodOrder = async (req, res) => {
     } catch (error) {
         if (hold) await hold.release();
         handleError(res, error, "Create COD order");
+    } finally {
+        releaseGuestLock?.();
     }
 };
 
@@ -446,6 +474,9 @@ export const verifyPayment = async (req, res) => {
                     : "Sorry, an item sold out while you were paying. Your order was cancelled and a full refund has been initiated.",
                 orderId: order._id,
             });
+        }
+        if (["created", "failed"].includes(order.status)) {
+            throw httpError(503, "Order confirmation in progress, please retry");
         }
 
         res.json({ message: "Payment verified successfully", orderId: order._id, invoiceNumber: order.invoiceNumber, status: order.status });
@@ -529,6 +560,7 @@ export const razorpayCallback = async (req, res) => {
 
         const { order, cancelled } = await markOrderPaid({ razorpayOrderId: razorpay_order_id, razorpayPaymentId: razorpay_payment_id, source: "callback" });
         if (cancelled || order.status === "cancelled") return back("/orders?payment=refunded");
+        if (["created", "failed"].includes(order.status)) return back("/orders?payment=pending");
         return back(`/payment-success?orderId=${encodeURIComponent(String(order._id))}&invoice=${encodeURIComponent(order.invoiceNumber || "")}`);
     } catch (error) {
         console.error("Payment callback error:", error.message);
@@ -599,8 +631,9 @@ export const razorpayWebhook = async (req, res) => {
                     try {
                         await markOrderPaid({ razorpayOrderId: payment.order_id, razorpayPaymentId: payment.id, source: "webhook" });
                     } catch (err) {
-                        // Unknown order or amount mismatch: retrying won't help, acknowledge and log
-                        if (err.statusCode && err.statusCode < 500) {
+                        // Only acknowledge application-level 4xx rejections (unknown order, amount/order mismatch, non-captured).
+                        // Razorpay SDK throws plain { statusCode, error } objects on 429/408/401 — those must 500 so Razorpay retries.
+                        if (err instanceof HttpError && err.statusCode < 500) {
                             console.error(`Webhook ${event.event} for ${payment.order_id}: ${err.message}`);
                         } else {
                             throw err;
@@ -618,9 +651,22 @@ export const razorpayWebhook = async (req, res) => {
                     const refundRupees = Number.isFinite(Number(refund.amount)) && Number(refund.amount) > 0
                         ? Math.round(Number(refund.amount)) / 100
                         : null;
-                    // Events can arrive out of order: never move a processed refund back to failed
+                    // Events can arrive out of order or concurrently: never regress processed -> failed,
+                    // never let a delayed failure for a superseded older refund overwrite an active retry,
+                    // and never duplicate identical transitions.
+                    const refundGuard = status === "failed"
+                        ? {
+                            "refund.status": { $nin: ["processed", "failed"] },
+                            ...(refund.id ? {
+                                $nor: [{
+                                    "refund.razorpayRefundId": { $nin: [null, "", refund.id] },
+                                    "statusHistory.note": { $regex: new RegExp(`\\b${escapeRegex(refund.id)}\\b`) },
+                                }],
+                            } : {}),
+                        }
+                        : { "refund.status": { $ne: "processed" } };
                     const updated = await Order.findOneAndUpdate(
-                        { razorpayPaymentId: refund.payment_id, ...(status === "failed" ? { "refund.status": { $ne: "processed" } } : {}) },
+                        { razorpayPaymentId: refund.payment_id, ...refundGuard },
                         {
                             $set: {
                                 "refund.status": status,
@@ -631,7 +677,7 @@ export const razorpayWebhook = async (req, res) => {
                             $push: { statusHistory: { status: `refund-${status}`, by: "webhook", note: refund.id } },
                         }
                     );
-                    if (updated && status === "failed") notifyRefundFailed(updated, "Refund failed at gateway");
+                    if (updated && status === "failed") await awaitOnServerless(notifyRefundFailed(updated, "Refund failed at gateway"));
                 }
                 break;
             default:

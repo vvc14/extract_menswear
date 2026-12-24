@@ -10,7 +10,7 @@ import { normalizeSizeStock } from "../utils/inventory.js";
 import { cacheGet, cacheSet, cacheDel, cacheClearPrefix } from "../utils/cache.js";
 import { destroyCloudinaryAsset } from "../middleware/upload.js";
 import { DEFAULT_STORE_PROFILE, DEFAULT_COD_SETTINGS } from "../utils/storeProfile.js";
-import { notifyRestockAlerts } from "../services/orderService.js";
+import { notifyRestockAlerts, awaitOnServerless } from "../services/orderService.js";
 import Subscriber from "../models/Subscriber.js";
 
 const cleanupUploads = (req) =>
@@ -283,7 +283,7 @@ export const updateProduct = async (req, res) => {
             ? (product.sizes || []).map((s) => String(s).toUpperCase())
             : perSizeRestocked;
         if (wholeProductRestocked || restockedSizes.length > 0) {
-            notifyRestockAlerts(product, restockedSizes);
+            await awaitOnServerless(notifyRestockAlerts(product, restockedSizes));
         }
         res.json(product);
     } catch (error) {
@@ -300,6 +300,15 @@ export const updateBulkShipping = async (req, res) => {
             return res.status(400).json({ message: "No products selected" });
         }
         if (!productIds.every((id) => mongoose.isValidObjectId(id))) return res.status(400).json({ message: "Invalid product id" });
+        if (
+            shippingCost === undefined ||
+            shippingCost === null ||
+            typeof shippingCost === "boolean" ||
+            typeof shippingCost === "object" ||
+            (typeof shippingCost === "string" && !shippingCost.trim())
+        ) {
+            return res.status(400).json({ message: "Shipping cost must be a valid number of 0 or more" });
+        }
         const numShipping = Number(shippingCost);
         if (!Number.isFinite(numShipping) || numShipping < 0) return res.status(400).json({ message: "Shipping cost cannot be negative" });
 
@@ -346,7 +355,7 @@ export const updateUserRole = async (req, res) => {
             return res.status(400).json({ message: "Role must be 'user' or 'admin'" });
         }
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "User not found" });
-        if (req.params.id === req.admin.id && role !== "admin") {
+        if (req.params.id.toLowerCase() === String(req.admin.id).toLowerCase() && role !== "admin") {
             return res.status(400).json({ message: "You cannot remove your own admin role" });
         }
 
@@ -367,7 +376,7 @@ export const updateUserRole = async (req, res) => {
 export const deleteUser = async (req, res) => {
     try {
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "User not found" });
-        if (req.params.id === req.admin.id) {
+        if (req.params.id.toLowerCase() === String(req.admin.id).toLowerCase()) {
             return res.status(400).json({ message: "You cannot delete your own account" });
         }
         const user = await User.findByIdAndDelete(req.params.id).select("_id").lean();
@@ -549,14 +558,19 @@ const SETTING_RULES = {
     },
     cod: (v) => {
         if (!v || typeof v !== "object" || Array.isArray(v)) throw httpError(400, "Invalid COD settings");
-        const fee = Number(v.fee ?? DEFAULT_COD_SETTINGS.fee);
-        const maxOrderAmount = Number(v.maxOrderAmount ?? DEFAULT_COD_SETTINGS.maxOrderAmount);
-        if (!Number.isInteger(fee) || fee < 0 || fee > 500) {
-            throw httpError(400, "COD fee must be a whole number between ₹0 and ₹500");
-        }
-        if (!Number.isInteger(maxOrderAmount) || maxOrderAmount < 0 || maxOrderAmount > 50000) {
-            throw httpError(400, "COD order limit must be a whole number between ₹0 and ₹50,000");
-        }
+        const parseCodInt = (raw, fallback, label, max) => {
+            if (raw === undefined) return fallback;
+            if (raw === null || typeof raw === "boolean" || typeof raw === "object" || (typeof raw === "string" && !raw.trim())) {
+                throw httpError(400, `${label} must be a whole number between ₹0 and ₹${max.toLocaleString("en-IN")}`);
+            }
+            const n = Number(raw);
+            if (!Number.isInteger(n) || n < 0 || n > max) {
+                throw httpError(400, `${label} must be a whole number between ₹0 and ₹${max.toLocaleString("en-IN")}`);
+            }
+            return n;
+        };
+        const fee = parseCodInt(v.fee, DEFAULT_COD_SETTINGS.fee, "COD fee", 500);
+        const maxOrderAmount = parseCodInt(v.maxOrderAmount, DEFAULT_COD_SETTINGS.maxOrderAmount, "COD order limit", 50000);
         return {
             enabled: Boolean(v.enabled),
             fee,
@@ -686,7 +700,7 @@ export const updateSetting = async (req, res) => {
 // GET /api/admin/subscribers — newsletter signups, newest first
 export const getSubscribers = async (req, res) => {
     try {
-        res.json(await Subscriber.find().select("email source subscribedAt -_id").sort({ subscribedAt: -1 }).lean());
+        res.json(await Subscriber.find().select("email source subscribedAt -_id").sort({ subscribedAt: -1 }).limit(50000).lean());
     } catch (error) {
         handleError(res, error, "Get subscribers");
     }

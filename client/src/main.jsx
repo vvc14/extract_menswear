@@ -4,13 +4,15 @@ import "./index.css";
 import App from "./App.jsx";
 
 // Recover cleanly once when a new deploy invalidates hashed dynamic-import chunks on an open tab.
+// Uses a 15s cooldown timestamp (not cleared before lazy chunks mount) to prevent infinite reload loops.
 // When offline, do NOT force a full reload — let ErrorBoundary render an in-app offline retry screen.
 window.addEventListener("vite:preloadError", (event) => {
     if (typeof navigator !== "undefined" && navigator.onLine === false) return;
     try {
-        const key = "extract-chunk-reload";
-        if (!sessionStorage.getItem(key)) {
-            sessionStorage.setItem(key, "1");
+        const key = "extract-chunk-reload-at";
+        const lastReload = Number(sessionStorage.getItem(key) || 0);
+        if (!lastReload || Date.now() - lastReload > 15000) {
+            sessionStorage.setItem(key, String(Date.now()));
             event.preventDefault();
             window.location.reload();
         }
@@ -22,8 +24,6 @@ createRoot(document.getElementById("root")).render(
         <App />
     </StrictMode>,
 );
-
-try { sessionStorage.removeItem("extract-chunk-reload"); } catch { /* ignore */ }
 
 // Register the lightweight offline service worker in production (skip localhost dev so Vite HMR is untouched)
 if (

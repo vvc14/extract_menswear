@@ -70,17 +70,27 @@ const toServer = (items) => items.map((i) => ({ productId: i._id, size: i.size |
 
 const lineKey = (i) => `${i._id}::${i.size || ""}`;
 
+// What the server stores for a cart: product, size and quantity per line.
+// Price/stock/name refreshes from the server must not trigger another save.
+export const cartSignature = (items) =>
+    (Array.isArray(items) ? items : []).map((i) => `${i._id}:${i.size || ""}:${i.quantity}`).sort().join(",");
+
 // ─── Async thunks for DB sync ───
 
 // On login: load the saved cart and merge any items added while signed out
 export const fetchCart = createAsyncThunk("cart/fetchCart", async (_, { getState }) => {
     const { auth } = getState();
-    if (!auth.user) return { items: [], syncedVersion: getState().cart.mutationVersion };
+    const startUserId = auth.user?.id || auth.user?._id;
+    if (!startUserId) return { aborted: true };
+    const sameUser = () => {
+        const u = getState().auth.user;
+        return Boolean(u && (u.id || u._id) === startUserId);
+    };
     const { data: dbItems } = await API.get("/cart");
 
     // Re-read state after the async fetch so logout or guest additions mid-flight are respected
-    const { auth: latestAuth, cart: latestCart } = getState();
-    if (!latestAuth.user) return { items: [], syncedVersion: latestCart.mutationVersion };
+    if (!sameUser()) return { aborted: true };
+    const { cart: latestCart } = getState();
 
     const guest = latestCart.synced ? [] : latestCart.items;
     if (guest.length === 0) return { items: dbItems, syncedVersion: latestCart.mutationVersion };
@@ -98,21 +108,25 @@ export const fetchCart = createAsyncThunk("cart/fetchCart", async (_, { getState
     let { data } = await API.post("/cart/sync", { items: [...merged.values()] });
     // The shopper changed the bag while that was in flight: the local copy lacks the saved items,
     // so replay their changes on the merged cart and save again
-    while (getState().auth.user && getState().cart.mutationVersion !== version) {
+    while (sameUser() && getState().cart.mutationVersion !== version) {
         const { cart } = getState();
         version = cart.mutationVersion;
         const now = toServer(cart.items);
         ({ data } = await API.post("/cart/sync", { items: applyLocalEdits(toServer(data.map(fromServer)), sent, now) }));
         sent = now;
     }
+    if (!sameUser()) return { aborted: true };
     clearGuestCart();
     return { items: data, syncedVersion: version };
 });
 
 export const syncCartToDB = createAsyncThunk("cart/syncToDB", async (_, { getState }) => {
     const { auth, cart } = getState();
-    if (!auth.user) return null;
+    const startUserId = auth.user?.id || auth.user?._id;
+    if (!startUserId) return null;
     const { data } = await API.post("/cart/sync", { items: toServer(cart.items) });
+    const u = getState().auth.user;
+    if (!u || (u.id || u._id) !== startUserId) return null;
     return data;
 });
 
@@ -120,7 +134,7 @@ export const syncCartToDB = createAsyncThunk("cart/syncToDB", async (_, { getSta
 
 const cartSlice = createSlice({
     name: "cart",
-    initialState: { items: loadGuestCart(), synced: false, mutationVersion: 0 },
+    initialState: { items: loadGuestCart(), synced: false, mutationVersion: 0, serverSignature: null },
     reducers: {
         // payload: product fields + size + qtyToAdd + stock (available units for that size)
         addToCart: (state, action) => {
@@ -177,6 +191,7 @@ const cartSlice = createSlice({
             state.items = [];
             state.synced = false;
             state.mutationVersion = 0;
+            state.serverSignature = null;
         },
         // payload: array of { id, size, stock, price, shippingCost, name, sizes } from fresh product data
         updateCartStocks: (state, action) => {
@@ -200,16 +215,19 @@ const cartSlice = createSlice({
             state.items = [];
             state.synced = false;
             state.mutationVersion = 0;
+            state.serverSignature = null;
             clearGuestCart();
         });
         builder.addCase(fetchCart.fulfilled, (state, action) => {
             const payload = action.payload;
-            const serverItems = Array.isArray(payload) ? payload : (payload?.items || []);
+            if (payload?.aborted) return;
+            const serverItems = (Array.isArray(payload) ? payload : (payload?.items || [])).map(fromServer);
             const syncedVersion = Array.isArray(payload) ? state.mutationVersion : payload?.syncedVersion;
+            state.serverSignature = cartSignature(serverItems);
             // Only replace local items if the user didn't mutate the cart mid-flight;
             // otherwise keep the newer local items so useCartSync flushes them to DB.
             if (state.mutationVersion === syncedVersion) {
-                state.items = serverItems.map(fromServer);
+                state.items = serverItems;
             }
             state.synced = true;
         });
@@ -217,11 +235,13 @@ const cartSlice = createSlice({
         // the saved cart with only the local items. The next login retries the fetch.
         builder.addCase(syncCartToDB.fulfilled, (state, action) => {
             if (!Array.isArray(action.payload)) return;
+            const mapped = action.payload.map(fromServer);
+            state.serverSignature = cartSignature(mapped);
             // Refresh server-owned fields (price, stock, name) without touching quantities
             // the user may have changed while the request was in flight
             // Only assign values that actually changed: assigning a new (even identical) array
             // would create a new state object, re-trigger the sync effect and loop forever.
-            const fresh = new Map(action.payload.map((i) => { const l = fromServer(i); return [lineKey(l), l]; }));
+            const fresh = new Map(mapped.map((l) => [lineKey(l), l]));
             state.items.forEach((item) => {
                 const f = fresh.get(lineKey(item));
                 if (!f) return;

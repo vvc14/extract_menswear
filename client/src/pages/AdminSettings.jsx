@@ -49,7 +49,7 @@ export default function AdminSettings() {
     const [cod, setCod] = useState(DEFAULT_COD_SETTINGS);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState("");
-    const [savingKey, setSavingKey] = useState("");
+    const [savingKeys, setSavingKeys] = useState(() => new Set());
     const [savedMsg, setSavedMsg] = useState({ key: "", text: "" });
     const msgTimerRef = useRef(null);
 
@@ -87,13 +87,21 @@ export default function AdminSettings() {
     }, [fetchSettings]);
 
     const saveSetting = async (key, value, successText) => {
-        if (loadError) return;
-        setSavingKey(key);
+        if (loadError || savingKeys.has(key)) return;
+        setSavingKeys((prev) => new Set(prev).add(key));
         setSavedMsg({ key: "", text: "" });
         try {
             const { data } = await API.put("/admin/settings", { key, value });
+            const saved = data?.value;
+            if (key === "storeProfile" && saved && typeof saved === "object") {
+                setProfile({ ...DEFAULT_STORE_PROFILE, ...saved });
+            } else if (key === "cod" && saved && typeof saved === "object") {
+                setCod({ ...DEFAULT_COD_SETTINGS, ...saved });
+            } else if (key === "newArrivalsDays" && saved !== undefined) {
+                setNewArrivalsDays(saved);
+            }
             if (key === "storeProfile" || key === "cod") {
-                invalidateStorefrontSettings({ [key]: data?.value || value });
+                invalidateStorefrontSettings({ [key]: saved || value });
             }
             flashSaved(key, successText);
         } catch (err) {
@@ -102,7 +110,11 @@ export default function AdminSettings() {
                 message: err.response?.data?.message || "Failed to save settings. Please try again.",
             }));
         } finally {
-            setSavingKey("");
+            setSavingKeys((prev) => {
+                const next = new Set(prev);
+                next.delete(key);
+                return next;
+            });
         }
     };
 
@@ -346,10 +358,10 @@ export default function AdminSettings() {
 
                     <button
                         type="submit"
-                        disabled={savingKey === "storeProfile" || Boolean(loadError)}
+                        disabled={savingKeys.has("storeProfile") || Boolean(loadError)}
                         className="min-h-[44px] bg-[#1c1a17] text-[#f7f5f0] hover:bg-black transition-colors px-6 py-3 text-[15px] font-bold rounded-[12px] cursor-pointer disabled:opacity-50"
                     >
-                        {savingKey === "storeProfile" ? "Saving..." : "Save Business Details"}
+                        {savingKeys.has("storeProfile") ? "Saving..." : "Save Business Details"}
                     </button>
                 </form>
             </div>
@@ -429,10 +441,10 @@ export default function AdminSettings() {
 
                     <button
                         type="submit"
-                        disabled={savingKey === "cod" || Boolean(loadError)}
+                        disabled={savingKeys.has("cod") || Boolean(loadError)}
                         className="min-h-[44px] bg-[#1c1a17] text-[#f7f5f0] hover:bg-black transition-colors px-6 py-3 text-[15px] font-bold rounded-[12px] cursor-pointer disabled:opacity-50"
                     >
-                        {savingKey === "cod" ? "Saving..." : "Save COD Settings"}
+                        {savingKeys.has("cod") ? "Saving..." : "Save COD Settings"}
                     </button>
                 </form>
             </div>
@@ -479,10 +491,10 @@ export default function AdminSettings() {
 
                     <button
                         type="submit"
-                        disabled={savingKey === "newArrivalsDays" || Boolean(loadError)}
+                        disabled={savingKeys.has("newArrivalsDays") || Boolean(loadError)}
                         className="min-h-[44px] bg-[#1c1a17] text-[#f7f5f0] hover:bg-black transition-colors px-6 py-3 text-[15px] font-bold rounded-[12px] cursor-pointer disabled:opacity-50"
                     >
-                        {savingKey === "newArrivalsDays" ? "Saving..." : "Save Settings"}
+                        {savingKeys.has("newArrivalsDays") ? "Saving..." : "Save Settings"}
                     </button>
                 </form>
             </div>

@@ -94,7 +94,7 @@ const readUrl = (search) => {
             stock: q.get("stock") === "1",
         },
         sort: SORTS.some((s) => s.value === q.get("sort")) ? q.get("sort") : "newest",
-        text: (q.get("q") || "").slice(0, 100),
+        text: (q.get("q") || q.get("search") || "").slice(0, 100),
     });
 };
 
@@ -260,6 +260,14 @@ export default function CategoryListing({ config }) {
     const closeMobileSort = useCallback(() => setShowMobileSort(false), []);
     const mobileFilterDialogRef = useDialog(showMobileFilter, closeMobileAndFocus);
     const mobileSortDialogRef = useDialog(showMobileSort, closeMobileSort);
+
+    // Reserve bottom room below the Footer on < lg so the fixed Sort/Filter bar never overlaps it
+    useEffect(() => {
+        if (showMobileFilter || showMobileSort) return;
+        const root = document.documentElement;
+        root.style.setProperty("--buy-bar", "calc(3.25rem + env(safe-area-inset-bottom))");
+        return () => root.style.removeProperty("--buy-bar");
+    }, [showMobileFilter, showMobileSort]);
 
     // Hide floating BackToTop on < lg while the fixed bottom Sort/Filter bar is active so buttons never overlap
     useEffect(() => {

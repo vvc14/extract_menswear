@@ -1,9 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
-import { fetchWishlist, syncWishlistToDB } from "../redux/wishlistSlice";
+import { fetchWishlist, syncWishlistToDB, wishlistSignature } from "../redux/wishlistSlice";
 import { isOffline } from "../utils/network";
-
-const wishlistSignature = (items) => items.map((i) => i._id).sort().join(",");
 
 // Hook: fetch wishlist on login, save it to the DB when its contents change, and recover on reconnect
 export default function useWishlistSync() {
@@ -11,6 +9,7 @@ export default function useWishlistSync() {
     const user = useSelector((s) => s.auth.user);
     const items = useSelector((s) => s.wishlist.items);
     const synced = useSelector((s) => s.wishlist.synced);
+    const serverSignature = useSelector((s) => s.wishlist.serverSignature);
     const prevUser = useRef(null);
     const syncTimeout = useRef(null);
     const lastSaved = useRef(null);
@@ -23,19 +22,21 @@ export default function useWishlistSync() {
 
     // Fetch wishlist from DB when user logs in
     useEffect(() => {
-        if (user && user.id !== prevUser.current) {
+        const userId = user?.id || user?._id || null;
+        if (!userId) {
+            lastSaved.current = null;
+        } else if (userId !== prevUser.current) {
             lastSaved.current = null;
             if (!isOffline()) dispatch(fetchWishlist());
         }
-        prevUser.current = user?.id || null;
+        prevUser.current = userId;
     }, [user, dispatch]);
 
-    // Debounced save, only when the set of products actually changed
+    // Debounced save, only when the set of products actually differs from what the server holds
     useEffect(() => {
         if (!user || !synced) return;
         if (lastSaved.current === null) {
-            lastSaved.current = signature;
-            return;
+            lastSaved.current = serverSignature ?? signature;
         }
         if (signature === lastSaved.current || isOffline()) return;
 
@@ -45,12 +46,12 @@ export default function useWishlistSync() {
             const targetSignature = signature;
             dispatch(syncWishlistToDB())
                 .unwrap()
-                .then(() => { lastSaved.current = targetSignature; })
+                .then((res) => { if (res) lastSaved.current = res.syncedSignature ?? targetSignature; })
                 .catch(() => { /* keep previous lastSaved so next change or reconnect retries */ });
         }, 500);
 
         return () => { if (syncTimeout.current) clearTimeout(syncTimeout.current); };
-    }, [signature, user, synced, dispatch]);
+    }, [signature, serverSignature, user, synced, dispatch]);
 
     // Recover failed initial fetches and flush offline wishlist toggles when back online
     useEffect(() => {
@@ -62,7 +63,7 @@ export default function useWishlistSync() {
                 const targetSignature = latestSignatureRef.current;
                 dispatch(syncWishlistToDB())
                     .unwrap()
-                    .then(() => { lastSaved.current = targetSignature; })
+                    .then((res) => { if (res) lastSaved.current = res.syncedSignature ?? targetSignature; })
                     .catch(() => {});
             }
         };

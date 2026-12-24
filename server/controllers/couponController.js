@@ -88,8 +88,13 @@ export const updateCoupon = async (req, res) => {
 
         const updates = parseCouponInput(req.body, true);
         assertDiscountSane(updates.discountType || current.discountType, updates.discountValue ?? current.discountValue);
-        if (updates.code && (await Coupon.exists({ code: updates.code, _id: { $ne: id } }))) {
-            return res.status(409).json({ message: "Coupon code already exists." });
+        if (updates.code && updates.code !== current.code) {
+            if (current.usedCount > 0) {
+                return res.status(409).json({ message: "Cannot rename a coupon code after it has been used. Create a new coupon instead." });
+            }
+            if (await Coupon.exists({ code: updates.code, _id: { $ne: id } })) {
+                return res.status(409).json({ message: "Coupon code already exists." });
+            }
         }
 
         const coupon = await Coupon.findByIdAndUpdate(id, { $set: updates }, { returnDocument: "after", runValidators: true }).select("-usedBy");

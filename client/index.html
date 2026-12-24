@@ -60,7 +60,7 @@
             "publisher": { "@id": "https://www.extractmenswear.com/#store" },
             "potentialAction": {
               "@type": "SearchAction",
-              "target": "https://www.extractmenswear.com/shirts?search={search_term_string}",
+              "target": "https://www.extractmenswear.com/shirts?q={search_term_string}",
               "query-input": "required name=search_term_string"
             }
           }
@@ -132,21 +132,25 @@
         <span class="pl-line" aria-hidden="true"></span>
         <div id="pl-slow" class="pl-slow">
           <span id="pl-slow-msg">Taking longer than usual — check your connection.</span>
-          <button type="button" class="pl-retry" onclick="location.reload()">Try again</button>
+          <button type="button" id="pl-retry" class="pl-retry">Try again</button>
         </div>
         <span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Loading EXTRACT Premium Wear</span>
       </div>
     </div>
     <script>
-      setTimeout(function () {
-        if (window.__extractBooted) return;
-        var el = document.getElementById("pl-slow");
-        var msg = document.getElementById("pl-slow-msg");
-        if (msg && navigator.onLine === false) {
-          msg.textContent = "You appear to be offline. Reconnect and tap Try again.";
-        }
-        if (el) el.classList.add("is-visible");
-      }, 10000);
+      (function () {
+        var retryBtn = document.getElementById("pl-retry");
+        if (retryBtn) retryBtn.addEventListener("click", function () { location.reload(); });
+        setTimeout(function () {
+          if (window.__extractBooted) return;
+          var el = document.getElementById("pl-slow");
+          var msg = document.getElementById("pl-slow-msg");
+          if (msg && navigator.onLine === false) {
+            msg.textContent = "You appear to be offline. Reconnect and tap Try again.";
+          }
+          if (el) el.classList.add("is-visible");
+        }, 10000);
+      })();
     </script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>

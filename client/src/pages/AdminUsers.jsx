@@ -82,17 +82,26 @@ export default function AdminUsers() {
         }
     };
 
+    const [downloadingCsv, setDownloadingCsv] = useState(false);
+
     const downloadSubscribers = async () => {
+        if (downloadingCsv) return;
+        setDownloadingCsv(true);
         try {
             const { data } = await API.get("/admin/subscribers");
-            // A leading = + - @ would run as a formula when the file is opened in a spreadsheet
-            const cell = (v) => `"${String(v ?? "").replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`;
+            // A leading = + - @ \t \r would run as a formula when the file is opened in a spreadsheet
+            const cell = (v) => `"${String(v ?? "").replace(/^([\t\r=+\-@])/, "'$1").replace(/"/g, '""')}"`;
             const rows = [["email", "source", "subscribed"], ...data.map((s) => [s.email, s.source, s.subscribedAt])];
-            const url = URL.createObjectURL(new Blob([rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv" }));
-            Object.assign(document.createElement("a"), { href: url, download: "newsletter-signups.csv" }).click();
-            URL.revokeObjectURL(url);
+            const url = URL.createObjectURL(new Blob([rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" }));
+            const link = Object.assign(document.createElement("a"), { href: url, download: "newsletter-signups.csv" });
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
         } catch (err) {
             dispatch(showAlert({ title: "Download failed", message: err.response?.data?.message || "Could not load newsletter signups." }));
+        } finally {
+            setDownloadingCsv(false);
         }
     };
 
@@ -112,8 +121,8 @@ export default function AdminUsers() {
             <div className="mb-8">
                 <h2 className="text-[24px] sm:text-[30px] font-extrabold tracking-tight text-slate-900 mb-1.5">User Directory</h2>
                 <p style={{ fontSize: "16px", color: "#4a4a4a" }}>{users.length} registered user{users.length !== 1 ? "s" : ""} · {adminCount} admin{adminCount !== 1 ? "s" : ""}</p>
-                <button type="button" onClick={downloadSubscribers} className="mt-3 min-h-[44px] px-4 py-2 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 text-[14px] font-bold">
-                    Download newsletter signups (CSV)
+                <button type="button" onClick={downloadSubscribers} disabled={downloadingCsv} className="mt-3 min-h-[44px] px-4 py-2 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 text-[14px] font-bold disabled:opacity-50">
+                    {downloadingCsv ? "Preparing CSV..." : "Download newsletter signups (CSV)"}
                 </button>
             </div>
 

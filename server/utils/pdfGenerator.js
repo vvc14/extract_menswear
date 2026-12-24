@@ -184,7 +184,7 @@ export const generateInvoicePDFBuffer = async (order, storeProfileOverride = nul
     const grandTotal = totalAmount + shipping + codFee;
     const isCod = order.paymentMethod === "cod";
     const statusMeta = isCod && order.status === "paid"
-        ? { label: "COD CONFIRMED", fg: PALETTE.ink, bg: PALETTE.ivoryDeep }
+        ? { label: "COD CONFIRMED", fill: PALETTE.stone, text: PALETTE.ink, border: PALETTE.ink }
         : (STATUS_META[order.status] || STATUS_META.paid);
 
     // ─── Top hairline ink bar + quiet warm ivory letterhead band ───
@@ -550,9 +550,10 @@ export const generateInvoicePDFBuffer = async (order, storeProfileOverride = nul
                 : order.refund.status === "failed"
                     ? "REFUND IN REVIEW"
                     : "REFUND INITIATED";
+        const refundRef = order.refund.razorpayRefundId || order.refund.reference;
         const refundDetail = [
             `Amount: ${formatRs(order.refund.amount || grandTotal)}`,
-            order.refund.razorpayRefundId ? `Ref: ${pdfSafe(order.refund.razorpayRefundId)}` : "",
+            refundRef ? `Ref: ${pdfSafe(refundRef)}` : "",
         ].filter(Boolean).join("  |  ");
 
         doc.setFillColor(...PALETTE.ivory);

@@ -22,7 +22,7 @@ await mongoose.connect(mongo.getUri());
 const { default: app, markStarting, markReady } = await imp("app.js");
 const { createApiGuard, CLIENT_HEADER_VALUE } = await imp("middleware/apiGuard.js");
 const { runStartupMigrations } = await imp("utils/startupMigrations.js");
-const { expireStaleOrders, failUnpaidOrder } = await imp("services/orderService.js");
+const { expireStaleOrders, failUnpaidOrder, finishPaidOrder, discountFor } = await imp("services/orderService.js");
 const { signUserToken, signOtpToken } = await imp("utils/tokens.js");
 const { default: razorpay } = await imp("config/razorpay.js");
 const { default: User } = await imp("models/User.js");
@@ -30,6 +30,7 @@ const { default: Product } = await imp("models/Product.js");
 const { default: Order } = await imp("models/Order.js");
 const { default: Coupon } = await imp("models/Coupon.js");
 const { default: Cart } = await imp("models/Cart.js");
+const { default: WebhookEvent } = await imp("models/WebhookEvent.js");
 
 await runStartupMigrations();
 
@@ -1533,6 +1534,151 @@ console.log("\nGuest returns, restock retries, COD invoices, courier links");
         assert.equal((await request(app).get("/api/orders").set(u.auth)).body[0].trackingUrl, link);
         const all = (await request(app).get("/api/orders/admin").set(adminAuth)).body;
         assert.equal(all.find((o) => o._id === id).trackingUrl, link);
+    });
+
+    await test("COD paid orders generate PDF invoices without crashing and refund webhooks don't duplicate alerts", async () => {
+        const u = await makeUser();
+        const p = await makeProduct();
+        const id = await codOrder(u.auth, p._id);
+        const pdfRes = await request(app)
+            .get(`/api/orders/${id}/invoice`)
+            .set(u.auth)
+            .buffer()
+            .parse((res, cb) => { const c = []; res.on("data", (d) => c.push(d)); res.on("end", () => cb(null, Buffer.concat(c))); });
+        assert.equal(pdfRes.status, 200);
+        assert.match(pdfRes.headers["content-type"], /application\/pdf/);
+        assert.equal(pdfRes.body.subarray(0, 5).toString(), "%PDF-");
+
+        // Duplicate refund.failed webhook (different event ID or retry) fires alert email only once
+        const ord = await placePaidOrder(u, [{ productId: p._id, size: "M", quantity: 1 }]);
+        const sent = [];
+        const realFetch = globalThis.fetch;
+        Object.assign(process.env, { BREVO_API_KEY: "test", EMAIL_FROM: "shop@test.dev", ADMIN_EMAIL: "admin@test.dev" });
+        globalThis.fetch = async (_url, opts) => { sent.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({}) }; };
+        try {
+            const evt = { event: "refund.failed", payload: { refund: { entity: { id: "rfnd_dup_1", payment_id: ord.razorpayPaymentId, amount: 105000 } } } };
+            assert.equal((await webhook(evt, "evt_rf_dup_1")).status, 200);
+            assert.equal((await webhook(evt, "evt_rf_dup_2")).status, 200);
+            await new Promise((r) => setTimeout(r, 150));
+            const alerts = sent.filter((m) => /refund failed/i.test(m.subject || ""));
+            assert.equal(alerts.length, 1);
+        } finally {
+            globalThis.fetch = realFetch;
+            delete process.env.BREVO_API_KEY;
+            delete process.env.EMAIL_FROM;
+            delete process.env.ADMIN_EMAIL;
+        }
+    });
+
+    await test("webhook retries on Razorpay SDK 429 errors instead of swallowing paid orders", async () => {
+        const u = await makeUser();
+        const p = await makeProduct();
+        const c = await checkout(u.auth, [{ productId: p._id, size: "M", quantity: 1 }]);
+        const rzpOrderId = c.body.orderId;
+        const origFetch = razorpay.payments.fetch;
+        razorpay.payments.fetch = async () => {
+            throw { statusCode: 429, error: { description: "Too many requests" } };
+        };
+        try {
+            const evt = { event: "payment.captured", payload: { payment: { entity: { id: "pay_rl_1", order_id: rzpOrderId } } } };
+            const res = await webhook(evt, "evt_rl_429_1");
+            assert.equal(res.status, 500);
+            assert.equal(await WebhookEvent.exists({ _id: "evt_rl_429_1" }), null);
+        } finally {
+            razorpay.payments.fetch = origFetch;
+        }
+    });
+
+    await test("customer and guest order endpoints hide internal refund.error and statusHistory while admin still sees them", async () => {
+        const u = await makeUser();
+        const p = await makeProduct();
+        const ord = await placePaidOrder(u, [{ productId: p._id, size: "M", quantity: 1 }]);
+        await Order.updateOne(
+            { _id: ord._id },
+            {
+                $set: { "refund.status": "failed", "refund.error": "INTERNAL_GATEWAY_BALANCE_ERR" },
+                $push: { statusHistory: { status: "note", by: "admin:test", note: "Internal note" } },
+            }
+        );
+
+        const listRes = await request(app).get("/api/orders").set(u.auth);
+        assert.equal(listRes.status, 200);
+        assert.equal(listRes.body[0].statusHistory, undefined);
+        assert.equal(listRes.body[0].refund?.error, undefined);
+
+        const detailRes = await request(app).get(`/api/orders/${ord._id}`).set(u.auth);
+        assert.equal(detailRes.status, 200);
+        assert.equal(detailRes.body.statusHistory, undefined);
+        assert.equal(detailRes.body.refund?.error, undefined);
+
+        const adminRes = await request(app).get(`/api/orders/${ord._id}`).set(adminAuth);
+        assert.equal(adminRes.status, 200);
+        assert.equal(adminRes.body.refund?.error, "INTERNAL_GATEWAY_BALANCE_ERR");
+        assert.ok(Array.isArray(adminRes.body.statusHistory) && adminRes.body.statusHistory.length > 0);
+    });
+
+    await test("failUnpaidOrder respects active paymentLockAt, finishPaidOrder skips cancelled orders, and discountFor never exceeds fractional subtotal", async () => {
+        const u = await makeUser();
+        const p = await makeProduct();
+        const c = await checkout(u.auth, [{ productId: p._id, size: "M", quantity: 1 }]);
+        const orderId = c.body.orderDbId;
+        await Order.updateOne({ _id: orderId }, { $set: { paymentLockAt: new Date() } });
+        assert.equal(await failUnpaidOrder(orderId, "Expiry race", "system"), false);
+        assert.equal((await Order.findById(orderId).lean()).status, "created");
+
+        // finishPaidOrder must not burn an invoice number on an already-cancelled order
+        await Order.updateOne({ _id: orderId }, { $set: { status: "cancelled" }, $unset: { paymentLockAt: 1, invoiceNumber: 1 } });
+        const cancelledOrder = await Order.findById(orderId);
+        const afterFinish = await finishPaidOrder(cancelledOrder, cancelledOrder.razorpayOrderId, "pay_x", "sweep");
+        assert.equal(afterFinish.invoiceNumber, undefined);
+
+        // Fractional subtotal: ₹99.60 with 100% coupon must not exceed ₹99.60
+        assert.ok(discountFor({ discountType: "percentage", discountValue: 100 }, 99.6) <= 99.6);
+        assert.equal(discountFor({ discountType: "fixed", discountValue: 100 }, 99.6), 99);
+    });
+
+    await test("admin uppercase self-ID cannot bypass self-demotion/deletion and blank numeric inputs are rejected", async () => {
+        const selfAdmin = await makeUser({ role: "admin" });
+        const upperAdminId = String(selfAdmin.user._id).toUpperCase();
+        const roleRes = await request(app).put(`/api/admin/users/${upperAdminId}/role`).set(selfAdmin.auth).send({ role: "user" });
+        assert.equal(roleRes.status, 400);
+        const delRes = await request(app).delete(`/api/admin/users/${upperAdminId}`).set(selfAdmin.auth);
+        assert.equal(delRes.status, 400);
+
+        const p = await makeProduct();
+        const shipRes = await request(app).put("/api/admin/products/bulk-shipping").set(adminAuth).send({ productIds: [String(p._id)], shippingCost: "" });
+        assert.equal(shipRes.status, 400);
+
+        const codRes = await request(app).put("/api/admin/settings").set(adminAuth).send({ key: "cod", value: { enabled: true, fee: "", maxOrderAmount: "" } });
+        assert.equal(codRes.status, 400);
+    });
+
+    await test("delayed refund.failed webhook for an earlier superseded refund does not clobber an active retry", async () => {
+        const u = await makeUser();
+        const p = await makeProduct();
+        const ord = await placePaidOrder(u, [{ productId: p._id, size: "M", quantity: 1 }]);
+        await Order.updateOne(
+            { _id: ord._id },
+            {
+                $set: { status: "cancelled", refund: { status: "pending", amount: 1050, razorpayRefundId: "rfnd_retry_2", requestedAt: new Date() } },
+                $push: {
+                    statusHistory: {
+                        $each: [
+                            { status: "refund-pending", by: "system", note: "Refund rfnd_old_1 for ₹1050" },
+                            { status: "refund-pending", by: "admin:1", note: "Refund rfnd_retry_2 for ₹1050" },
+                        ],
+                    },
+                },
+            }
+        );
+        const res = await webhook(
+            { event: "refund.failed", payload: { refund: { entity: { id: "rfnd_old_1", payment_id: ord.razorpayPaymentId, amount: 105000 } } } },
+            "evt_stale_rfnd_old_1"
+        );
+        assert.equal(res.status, 200);
+        const after = await Order.findById(ord._id).lean();
+        assert.equal(after.refund.status, "pending");
+        assert.equal(after.refund.razorpayRefundId, "rfnd_retry_2");
     });
 }
 

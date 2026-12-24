@@ -40,34 +40,36 @@ const HOST = process.env.HOST || "0.0.0.0";
 
 let server = null;
 let expiryTimer = null;
-let expiring = false;
+let expiryPromise = null;
 let shuttingDown = false;
 
 const runExpiryJob = () => {
-    if (expiring || shuttingDown) return;
-    expiring = true;
-    expireStaleOrders()
+    if (expiryPromise || shuttingDown) return;
+    expiryPromise = expireStaleOrders()
         .catch((err) => console.error("Order expiry job error:", err.message))
-        .finally(() => { expiring = false; });
+        .finally(() => { expiryPromise = null; });
 };
 
 // Graceful shutdown: hosts send SIGTERM on every deploy/restart and force-kill ~30 s later.
-// Stop accepting connections, let in-flight requests (e.g. payment confirmations) finish,
-// then close the database connection.
+// Stop accepting connections, let in-flight requests (e.g. payment confirmations) and any active
+// expiry sweep finish, then close the SMTP pool and database connection.
 const shutdown = (signal, exitCode = 0) => {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`${signal} received: shutting down gracefully`);
     abortStartup();
     if (expiryTimer) clearInterval(expiryTimer);
-    closeEmailTransporter?.();
     const forceExit = setTimeout(() => {
         console.error("Shutdown timed out; exiting");
         process.exit(1);
     }, 25_000);
     forceExit.unref();
 
-    const closeDb = () => {
+    const closeDb = async () => {
+        if (expiryPromise) {
+            await Promise.resolve(expiryPromise).catch(() => {});
+        }
+        closeEmailTransporter?.();
         // A deliberate close isn't a connection problem: don't log it as "disconnected"
         mongoose.connection.removeAllListeners("disconnected");
         console.log("Closing MongoDB connection");

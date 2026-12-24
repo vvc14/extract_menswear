@@ -7,7 +7,7 @@ import { loginSuccess } from "../redux/authSlice";
 import API, { apiErrorMessage } from "../services/api";
 import { motion, AnimatePresence } from "framer-motion";
 import { HiOutlineEye, HiOutlineEyeOff, HiOutlineMail, HiOutlineLockClosed, HiOutlineUser, HiOutlineShieldCheck } from "react-icons/hi";
-import { GoogleOAuthProvider, useGoogleLogin } from "@react-oauth/google";
+import { GoogleOAuthProvider, useGoogleLogin, useGoogleOAuth } from "@react-oauth/google";
 import usePageTitle from "../hooks/usePageTitle";
 import { isOffline } from "../utils/network";
 
@@ -24,7 +24,8 @@ function GoogleIcon() {
     );
 }
 
-function GoogleLoginAction({ disabled, googleLoading, setGoogleLoading, setError, onSignedIn }) {
+function GoogleLoginAction({ disabled, googleLoading, setGoogleLoading, setError, onSignedIn, scriptLoadError }) {
+    const { scriptLoadedSuccessfully } = useGoogleOAuth();
     const triggerGoogleLogin = useGoogleLogin({
         onSuccess: async (tokenResponse) => {
             setError("");
@@ -42,7 +43,12 @@ function GoogleLoginAction({ disabled, googleLoading, setGoogleLoading, setError
             setGoogleLoading(false);
             setError("Google sign-in failed. Please try again.");
         },
-        onNonOAuthError: () => setGoogleLoading(false),
+        onNonOAuthError: (nonOAuthErr) => {
+            setGoogleLoading(false);
+            if (nonOAuthErr?.type === "popup_failed_to_open") {
+                setError("Google sign-in pop-up was blocked. Allow pop-ups or continue with email.");
+            }
+        },
     });
 
     return (
@@ -54,6 +60,14 @@ function GoogleLoginAction({ disabled, googleLoading, setGoogleLoading, setError
             onClick={() => {
                 if (isOffline()) {
                     setError("You're offline. Reconnect to sign in with Google.");
+                    return;
+                }
+                if (scriptLoadError) {
+                    setError("Google sign-in could not load (check ad blockers or network). Please continue with email.");
+                    return;
+                }
+                if (!scriptLoadedSuccessfully) {
+                    setError("Google sign-in is still loading. Please wait a moment and try again, or continue with email.");
                     return;
                 }
                 setError("");
@@ -91,6 +105,7 @@ export default function Login() {
     const [loading, setLoading] = useState(false);
     const [userName, setUserName] = useState("");
     const [googleLoading, setGoogleLoading] = useState(false);
+    const [googleScriptError, setGoogleScriptError] = useState(false);
     const [otp, setOtp] = useState(["", "", "", "", "", ""]);
     const [emailVerificationToken, setEmailVerificationToken] = useState("");
     const [resendCooldown, setResendCooldown] = useState(0);
@@ -406,13 +421,18 @@ export default function Login() {
 
                                 {/* AvaraUI Social Login pill button for Google — scoped here so GSI script only loads on /login */}
                                 {GOOGLE_CLIENT_ID ? (
-                                    <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+                                    <GoogleOAuthProvider
+                                        clientId={GOOGLE_CLIENT_ID}
+                                        onScriptLoadError={() => setGoogleScriptError(true)}
+                                        onScriptLoadSuccess={() => setGoogleScriptError(false)}
+                                    >
                                         <GoogleLoginAction
                                             disabled={loading}
                                             googleLoading={googleLoading}
                                             setGoogleLoading={setGoogleLoading}
                                             setError={setError}
                                             onSignedIn={handleSignedIn}
+                                            scriptLoadError={googleScriptError}
                                         />
                                     </GoogleOAuthProvider>
                                 ) : (

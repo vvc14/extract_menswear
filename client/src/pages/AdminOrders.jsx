@@ -12,10 +12,13 @@ import {
 
 const STUCK_REFUND_MS = 10 * 60 * 1000;
 // The server sends at most 200 at a time. An order arriving mid-way can shift one onto two pages, hence the Map.
-const fetchEveryOrder = async () => {
+const fetchEveryOrder = async (signal) => {
     const byId = new Map();
     for (let page = 1, pages = 1; page <= pages; page += 1) {
-        const { data } = await API.get("/orders/admin", { params: { page, limit: 200 } });
+        const { data } = await API.get("/orders/admin", {
+            params: { page, limit: 200 },
+            ...(signal ? { signal } : {}),
+        });
         pages = data.pages;
         for (const order of data.orders) byId.set(order._id, order);
     }
@@ -109,22 +112,34 @@ export default function AdminOrders() {
         return lockBodyScroll();
     }, [shippingModal]);
 
+    const fetchSeqRef = useRef(0);
+    const fetchAbortRef = useRef(null);
+
     const fetchOrders = useCallback(async () => {
+        fetchAbortRef.current?.abort();
+        const controller = new AbortController();
+        fetchAbortRef.current = controller;
+        const seq = ++fetchSeqRef.current;
         try {
             const [data, statsRes] = await Promise.all([
-                fetchEveryOrder(),
-                API.get("/orders/admin/stats").catch(() => ({ data: null })),
+                fetchEveryOrder(controller.signal),
+                API.get("/orders/admin/stats", { signal: controller.signal }).catch(() => ({ data: null })),
             ]);
+            if (controller.signal.aborted || seq !== fetchSeqRef.current) return;
             setOrders(data);
             setStats(statsRes.data);
         } catch (err) {
+            if (controller.signal.aborted || err?.code === "ERR_CANCELED" || seq !== fetchSeqRef.current) return;
             showToast(apiErrorMessage(err, "Failed to load orders"));
         } finally {
-            setLoading(false);
+            if (!controller.signal.aborted && seq === fetchSeqRef.current) setLoading(false);
         }
     }, [showToast]);
 
-    useEffect(() => { fetchOrders(); }, [fetchOrders]);
+    useEffect(() => {
+        fetchOrders();
+        return () => { fetchAbortRef.current?.abort(); };
+    }, [fetchOrders]);
 
     const filtered = orders.filter((o) => {
         const q = search.trim().toLowerCase();

@@ -6,4 +6,6 @@ const subscriberSchema = new mongoose.Schema({
     subscribedAt: { type: Date, default: Date.now },
 });
 
+subscriberSchema.index({ subscribedAt: -1 });
+
 export default mongoose.model("Subscriber", subscriberSchema);

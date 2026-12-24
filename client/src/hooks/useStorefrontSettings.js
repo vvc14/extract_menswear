@@ -138,6 +138,7 @@ function writeStored(data) {
 
 let cache = null; // { at, data }
 let inflight = null;
+let fetchSeq = 0;
 const listeners = new Set();
 
 function fetchStorefront(force = false) {
@@ -151,11 +152,13 @@ function fetchStorefront(force = false) {
     // Deduplicate concurrent requests (e.g. visibilitychange + focus firing together)
     if (inflight) return inflight;
 
+    const seq = ++fetchSeq;
     const reqConfig = force
         ? { params: { _t: Date.now() }, headers: { "Cache-Control": "no-cache" } }
         : undefined;
     const promise = API.get("/settings/storefront", reqConfig)
         .then(({ data }) => {
+            if (seq !== fetchSeq) return (cache || readStored())?.data || DEFAULT_SETTINGS;
             const merged = mergeData(data);
             cache = { at: Date.now(), data: merged };
             writeStored(merged);
@@ -172,6 +175,7 @@ function fetchStorefront(force = false) {
 
 /** Called after an admin saves pop-up / announcement changes so the storefront refreshes immediately. */
 export function invalidateStorefrontSettings(updatedPartial) {
+    fetchSeq += 1;
     if (updatedPartial) {
         const merged = mergeData({ ...(cache?.data || DEFAULT_SETTINGS), ...updatedPartial });
         cache = { at: Date.now(), data: merged };

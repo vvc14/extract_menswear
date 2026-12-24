@@ -1,6 +1,6 @@
 import Contact from "../models/Contact.js";
 import { handleError } from "../utils/httpError.js";
-import { notifyAdmin } from "../services/orderService.js";
+import { notifyAdmin, awaitOnServerless } from "../services/orderService.js";
 
 const EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}$/;
 
@@ -20,11 +20,11 @@ export const submitContact = async (req, res) => {
         }
 
         const contact = await Contact.create({ name, email, message });
-        notifyAdmin(
+        await awaitOnServerless(notifyAdmin(
             `New Contact Request from ${name.replace(/[\r\n]+/g, " ")}`,
             `You have received a new message from your website contact form.\n\nName: ${name}\nEmail: ${email}\nMessage:\n${message}`,
             email
-        );
+        ));
         res.status(201).json({ message: "Message sent successfully", id: contact._id });
     } catch (error) {
         handleError(res, error, "Submit contact");

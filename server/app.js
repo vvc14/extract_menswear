@@ -119,7 +119,7 @@ app.get("/sitemap.xml", sitemapLimiter, async (req, res) => {
     if (queryOk) {
         sitemapCache = { xml, expiresAt: now + (products.length > 0 ? 5 * 60 * 1000 : 60 * 1000) };
     }
-    return res.type("application/xml").set("Cache-Control", "public, max-age=300").send(xml);
+    return res.type("application/xml").set("Cache-Control", queryOk ? "public, max-age=300" : "no-store").send(xml);
 });
 
 // ─── Startup gate ───
@@ -211,7 +211,7 @@ app.post("/api/internal/expire-orders", cronLimiter, requireReady, async (req, r
         return res.status(401).json({ message: "Unauthorized" });
     }
     try {
-        await expireStaleOrders();
+        await expireStaleOrders({ awaitAlerts: true });
         return res.json({ ok: true });
     } catch (error) {
         console.error("Cron expire-orders error:", error.message);
@@ -277,7 +277,8 @@ app.post("/api/newsletter/subscribe", newsletterLimiter, async (req, res) => {
         const raw = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
         const check = await validateEmail(raw);
         if (!check.valid) return res.status(400).json({ message: check.message || "Please enter a valid email address" });
-        const source = typeof req.body?.source === "string" ? req.body.source.trim().slice(0, 40) : "footer";
+        const rawSource = typeof req.body?.source === "string" ? req.body.source.trim().toLowerCase() : "footer";
+        const source = ["footer", "popup"].includes(rawSource) ? rawSource : "footer";
         await Subscriber.updateOne(
             { email: raw },
             { $setOnInsert: { email: raw, source, subscribedAt: new Date() } },

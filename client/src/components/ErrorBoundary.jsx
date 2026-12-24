@@ -48,18 +48,27 @@ export default class ErrorBoundary extends Component {
                         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                             <button
                                 type="button"
-                                onClick={() => this.setState({ hasError: false, isOfflineError: false })}
+                                onClick={() => {
+                                    // React.lazy caches rejected dynamic-import promises, so chunk/offline errors need a full reload
+                                    if (this.state.isOfflineError) {
+                                        window.location.reload();
+                                    } else {
+                                        this.setState({ hasError: false, isOfflineError: false });
+                                    }
+                                }}
                                 className="btn-primary"
                             >
                                 Try again
                             </button>
-                            <button
-                                type="button"
-                                onClick={() => window.location.reload()}
-                                className="btn-outline"
-                            >
-                                Reload page
-                            </button>
+                            {!offline && (
+                                <button
+                                    type="button"
+                                    onClick={() => window.location.reload()}
+                                    className="btn-outline"
+                                >
+                                    Reload page
+                                </button>
+                            )}
                             <button
                                 type="button"
                                 onClick={() => window.location.assign("/")}

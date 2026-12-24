@@ -14,6 +14,7 @@ export default function Wishlist() {
     usePageTitle("Wishlist", { noindex: true });
     const navigate = useNavigate();
     const confirm = useConfirm();
+    const token = useSelector((s) => s.auth.token);
     const items = useSelector((s) => s.wishlist.items);
     const dispatch = useDispatch();
     const [addedIds, setAddedIds] = useState(new Set());
@@ -79,6 +80,26 @@ export default function Wishlist() {
             }));
         }
     };
+
+    if (!token) {
+        return (
+            <main id="main-content" className="page-wrap py-32 text-center min-h-[70dvh] flex flex-col items-center justify-center">
+                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center gap-8 lg:gap-10">
+                    <span className="w-24 h-24 flex items-center justify-center bg-hot text-white border border-line" aria-hidden="true">
+                        <HiOutlineHeart className="w-12 h-12" />
+                    </span>
+                    <h1 className="display text-[40px] sm:text-[56px] text-slate-900 dark:text-white">Sign in to view your saved pieces</h1>
+                    <p className="text-[16px] text-slate-600 dark:text-slate-400 max-w-md text-center leading-[1.7]">
+                        Your wishlist stays linked to your account across devices. Sign in to see what you&apos;ve held or save new pieces.
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-3">
+                        <Link to="/login?redirect=/wishlist" className="btn-buy">Sign in</Link>
+                        <Link to="/shirts" className="btn-primary">Shop shirts</Link>
+                    </div>
+                </motion.div>
+            </main>
+        );
+    }
 
     if (items.length === 0) {
         return (

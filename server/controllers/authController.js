@@ -4,7 +4,7 @@ import User from "../models/User.js";
 import { generateOtp, saveOtp, verifyOtp as verifyStoredOtp, clearOtp } from "../utils/otpStore.js";
 import { sendOtpEmail } from "../utils/emailSender.js";
 import { isEmailConfigured } from "../utils/emailTransporter.js";
-import { validateEmailDomain } from "../utils/emailValidator.js";
+import { validateEmail } from "../utils/emailValidator.js";
 import { signUserToken, signOtpToken, verifyOtpToken } from "../utils/tokens.js";
 import { handleError, httpError } from "../utils/httpError.js";
 
@@ -127,12 +127,12 @@ export const sendOtp = async (req, res) => {
             return res.status(503).json({ message: "Email verification is temporarily unavailable. Please try again later." });
         }
 
-        const domainCheck = await validateEmailDomain(email);
-        if (!domainCheck.valid) return res.status(400).json({ message: domainCheck.message });
-
         if (await User.exists({ email })) {
             return res.status(409).json({ message: "An account with this email already exists" });
         }
+
+        const emailCheck = await validateEmail(email);
+        if (!emailCheck.valid) return res.status(400).json({ message: emailCheck.message });
 
         const otp = generateOtp();
         const result = await saveOtp(email, otp, "signup");

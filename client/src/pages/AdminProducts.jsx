@@ -83,9 +83,14 @@ export default function AdminProducts() {
                 setTotalProducts(data.length);
                 setTotalPages(1);
             } else {
+                const nextPages = Math.max(1, data?.pages ?? 1);
+                if (page > nextPages) {
+                    setPage(nextPages);
+                    return;
+                }
                 setProducts(Array.isArray(data?.products) ? data.products : []);
                 setTotalProducts(data?.total ?? 0);
-                setTotalPages(Math.max(1, data?.pages ?? 1));
+                setTotalPages(nextPages);
             }
         } catch (err) {
             if (signal?.aborted || err?.code === "ERR_CANCELED") return;

@@ -40,6 +40,8 @@ API.interceptors.request.use((config) => {
         const token = getToken?.() || JSON.parse(localStorage.getItem("extractAuth"))?.token;
         if (token) {
             config.headers.Authorization = `Bearer ${token}`;
+        } else if (config.headers?.Authorization) {
+            delete config.headers.Authorization;
         }
     } catch (err) {
         console.error("Error setting API token:", err);
@@ -127,6 +129,13 @@ export const downloadInvoice = async (order, guestToken = "") => {
         setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (err) {
         if (iosWin && !iosWin.closed) iosWin.close();
+        // Parse JSON error body returned inside a Blob so apiErrorMessage surfaces the real server message
+        if (err?.response?.data instanceof Blob && (err.response.data.type || "").includes("json")) {
+            try {
+                const text = await err.response.data.text();
+                err.response.data = JSON.parse(text);
+            } catch { /* keep original blob */ }
+        }
         throw err;
     }
 };

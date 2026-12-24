@@ -47,6 +47,41 @@ export const reserveLine = async (productId, size, qty) => {
     return result.modifiedCount === 1;
 };
 
+const releasePerSize = async (productId, targetSize, qty) => {
+    const res = await Product.updateOne(
+        { _id: productId, "sizeStock.size": targetSize },
+        { $inc: { "sizeStock.$.stock": qty, stock: qty } }
+    );
+    if (res.matchedCount === 0) {
+        // The size entry was removed after purchase; guard with sizeStock.0 + $ne so we never
+        // resurrect per-size stock after a switch to shared mode or push duplicate sizes.
+        // Also restore targetSize into `sizes` so restored stock remains selectable/buyable.
+        const pushUpdate = {
+            $push: { sizeStock: { size: targetSize, stock: qty } },
+            $inc: { stock: qty },
+            ...(targetSize ? { $addToSet: { sizes: targetSize } } : {}),
+        };
+        const pushed = await Product.updateOne(
+            { _id: productId, "sizeStock.0": { $exists: true }, "sizeStock.size": { $ne: targetSize } },
+            pushUpdate
+        );
+        if (pushed.matchedCount === 0) {
+            const retrySize = await Product.updateOne(
+                { _id: productId, "sizeStock.size": targetSize },
+                { $inc: { "sizeStock.$.stock": qty, stock: qty } }
+            );
+            if (retrySize.matchedCount === 0) {
+                await Product.updateOne(
+                    { _id: productId, "sizeStock.0": { $exists: false } },
+                    { $inc: { stock: qty } }
+                );
+            }
+        } else {
+            console.warn(`Inventory: restored ${qty} of removed size "${targetSize}" on product ${productId}`);
+        }
+    }
+};
+
 // Put `qty` units of (productId, size) back. Safe if the product was deleted or updated concurrently.
 export const releaseLine = async (productId, size, qty) => {
     if (!Number.isInteger(qty) || qty < 1) return;
@@ -55,34 +90,16 @@ export const releaseLine = async (productId, size, qty) => {
 
     const targetSize = size || "";
     if (isPerSize(product)) {
-        const res = await Product.updateOne(
-            { _id: productId, "sizeStock.size": targetSize },
-            { $inc: { "sizeStock.$.stock": qty, stock: qty } }
-        );
-        if (res.matchedCount === 0) {
-            // The size entry was removed after purchase; guard with sizeStock.0 + $ne so we never
-            // resurrect per-size stock after a switch to shared mode or push duplicate sizes.
-            const pushed = await Product.updateOne(
-                { _id: productId, "sizeStock.0": { $exists: true }, "sizeStock.size": { $ne: targetSize } },
-                { $push: { sizeStock: { size: targetSize, stock: qty } }, $inc: { stock: qty } }
-            );
-            if (pushed.matchedCount === 0) {
-                const retrySize = await Product.updateOne(
-                    { _id: productId, "sizeStock.size": targetSize },
-                    { $inc: { "sizeStock.$.stock": qty, stock: qty } }
-                );
-                if (retrySize.matchedCount === 0) {
-                    await Product.updateOne(
-                        { _id: productId, "sizeStock.0": { $exists: false } },
-                        { $inc: { stock: qty } }
-                    );
-                }
-            } else {
-                console.warn(`Inventory: restored ${qty} of removed size "${size}" on product ${productId}`);
-            }
-        }
+        await releasePerSize(productId, targetSize, qty);
     } else {
-        await Product.updateOne({ _id: productId, "sizeStock.0": { $exists: false } }, { $inc: { stock: qty } });
+        const res = await Product.updateOne(
+            { _id: productId, "sizeStock.0": { $exists: false } },
+            { $inc: { stock: qty } }
+        );
+        // Handle concurrent switch from shared stock to per-size stock while releasing
+        if (res.matchedCount === 0) {
+            await releasePerSize(productId, targetSize, qty);
+        }
     }
 };
 

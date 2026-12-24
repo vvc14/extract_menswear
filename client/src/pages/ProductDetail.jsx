@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { addToCart, MAX_QTY_PER_LINE } from "../redux/cartSlice";
 import { toggleWishlist } from "../redux/wishlistSlice";
@@ -45,6 +45,7 @@ function readStoredViewer() {
 
 export default function ProductDetail() {
     const { id } = useParams();
+    const location = useLocation();
     const dispatch = useDispatch();
     const navigate = useNavigate();
     const confirm = useConfirm();
@@ -251,9 +252,6 @@ export default function ProductDetail() {
                 if (controller.signal.aborted) return;
                 setProduct(data);
                 if (data) {
-                    // A size clicked on a product card arrives as ?size=M
-                    const wanted = new URLSearchParams(window.location.search).get("size");
-                    if (wanted && data.sizes?.includes(wanted)) setSelectedSize(wanted);
                     recordRecentlyViewed(data);
                     setRecentlyViewed(getRecentlyViewed(data._id).slice(0, 4));
                     try {
@@ -320,6 +318,13 @@ export default function ProductDetail() {
         fetchProduct();
         return () => controller.abort();
     }, [id, reloadTick]);
+
+    // Pre-select size from ?size= query parameter (case-insensitive, reacts to search updates on same product)
+    useEffect(() => {
+        if (!product?.sizes?.length) return;
+        const wanted = (new URLSearchParams(location.search).get("size") || "").trim().toUpperCase();
+        if (wanted && product.sizes.includes(wanted)) setSelectedSize(wanted);
+    }, [product?._id, product?.sizes, location.search]);
 
     // Auto-retry product fetch if the user opened this page offline and reconnects
     useEffect(() => {

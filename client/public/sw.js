@@ -2,7 +2,7 @@
 // Caches the app shell, hashed static assets/fonts, images, and public read-only catalog reads.
 // Never caches authenticated account, cart, wishlist, order, payment, or admin requests.
 
-const VERSION = "extract-v3";
+const VERSION = "extract-v4";
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 const IMAGE_CACHE = `${VERSION}-images`;
@@ -57,7 +57,9 @@ async function trimCache(cacheName, maxEntries) {
 
 // Race network against a soft fallback timer ONLY when a cached response already exists.
 // Never prematurely abort an uncached online request on slow 2G/3G networks.
-function raceWithCacheFallback(networkPromise, cachedResponse, softTimeoutMs) {
+// When passthrough4xx is true, real 4xx responses (e.g. 404 for deleted products) pass through
+// instead of being masked by stale 200 OK cache entries.
+function raceWithCacheFallback(networkPromise, cachedResponse, softTimeoutMs, passthrough4xx = false) {
   return new Promise((resolve) => {
     let settled = false;
     const finish = (res) => {
@@ -68,7 +70,13 @@ function raceWithCacheFallback(networkPromise, cachedResponse, softTimeoutMs) {
     };
     const timer = setTimeout(() => finish(cachedResponse), softTimeoutMs);
     networkPromise.then(
-      (res) => finish(res && res.ok ? res : cachedResponse),
+      (res) => {
+        if (res && (res.ok || (passthrough4xx && res.status >= 400 && res.status < 500))) {
+          finish(res);
+        } else {
+          finish(cachedResponse);
+        }
+      },
       () => finish(cachedResponse),
     );
   });
@@ -96,6 +104,7 @@ self.addEventListener("fetch", (event) => {
         });
 
         if (cached) {
+          event.waitUntil(networkPromise.catch(() => {}));
           return raceWithCacheFallback(networkPromise, cached, 4500);
         }
 
@@ -149,12 +158,18 @@ self.addEventListener("fetch", (event) => {
         const networkPromise = fetch(request)
           .then((res) => {
             if (res.status === 200 || res.type === "opaque") {
-              cache.put(request, res.clone()).then(() => trimCache(IMAGE_CACHE, 80)).catch(() => {});
+              event.waitUntil(
+                cache.put(request, res.clone()).then(() => trimCache(IMAGE_CACHE, 80)).catch(() => {}),
+              );
             }
             return res;
           })
           .catch(() => null);
-        return hit || (await networkPromise) || new Response("", { status: 504 });
+        if (hit) {
+          event.waitUntil(networkPromise);
+          return hit;
+        }
+        return (await networkPromise) || new Response("", { status: 504 });
       }),
     );
     return;
@@ -174,13 +189,19 @@ self.addEventListener("fetch", (event) => {
         const cached = await cache.match(cacheKey);
         const networkPromise = fetch(request).then((res) => {
           if (res.ok) {
-            cache.put(cacheKey, res.clone()).then(() => trimCache(API_CACHE, 40)).catch(() => {});
+            event.waitUntil(
+              cache.put(cacheKey, res.clone()).then(() => trimCache(API_CACHE, 40)).catch(() => {}),
+            );
+          } else if (res.status === 404 || res.status === 410) {
+            // Evict deleted/gone resources immediately so stale 200 OK entries never resurrect them
+            event.waitUntil(cache.delete(cacheKey).catch(() => {}));
           }
           return res;
         });
 
         if (cached) {
-          return raceWithCacheFallback(networkPromise, cached, 6000);
+          event.waitUntil(networkPromise.catch(() => {}));
+          return raceWithCacheFallback(networkPromise, cached, 6000, true);
         }
 
         try {

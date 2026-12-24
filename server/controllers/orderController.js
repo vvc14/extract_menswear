@@ -13,11 +13,13 @@ import {
     failUnpaidOrder,
     notifyCustomer,
     notifyAdmin,
+    awaitOnServerless,
     verifyGuestToken,
     orderChargeRupees,
 } from "../services/orderService.js";
 
 const HIDDEN_FROM_LISTS = ["created", "failed"];
+const CUSTOMER_EXCLUDED_FIELDS = "-statusHistory -refund.error -invoiceLockAt -paymentLockAt";
 const REVENUE_STATUSES = ["paid", "shipped", "delivered", "return-requested", "return-approved", "exchange-requested", "exchanged"];
 // Cash on Delivery money arrives at the door, so these don't count yet
 const COD_UNCOLLECTED = ["paid", "shipped"];
@@ -58,7 +60,7 @@ const withTrackingUrl = (order) => ({ ...order, trackingUrl: trackingUrlFor(orde
 export const getUserOrders = async (req, res) => {
     try {
         const orders = await Order.find({ userId: req.user.id, status: { $nin: HIDDEN_FROM_LISTS } })
-            .select("-statusHistory")
+            .select(CUSTOMER_EXCLUDED_FIELDS)
             .sort({ createdAt: -1 })
             .limit(200)
             .lean();
@@ -73,15 +75,19 @@ const readGuestToken = (req) => {
     return typeof h === "string" && h.trim() ? h.trim() : "";
 };
 
-const findOrderForAccess = async (req, idOrRzp) => {
+const findOrderForAccess = async (req, idOrRzp, { sanitizeForCustomer = false } = {}) => {
     const filter = mongoose.isValidObjectId(idOrRzp) ? { _id: idOrRzp } : { razorpayOrderId: String(idOrRzp) };
     if (req.user) {
-        if (req.user.role !== "admin") filter.userId = req.user.id;
-        return Order.findOne(filter).lean();
+        const isAdmin = req.user.role === "admin";
+        if (!isAdmin) filter.userId = req.user.id;
+        const query = Order.findOne(filter);
+        if (sanitizeForCustomer && !isAdmin) query.select(CUSTOMER_EXCLUDED_FIELDS);
+        return query.lean();
     }
     const token = readGuestToken(req);
     if (!token) return null;
-    const order = await Order.findOne({ ...filter, isGuest: true }).select("+guestAccessHash").lean();
+    const selectFields = sanitizeForCustomer ? `+guestAccessHash ${CUSTOMER_EXCLUDED_FIELDS}` : "+guestAccessHash";
+    const order = await Order.findOne({ ...filter, isGuest: true }).select(selectFields).lean();
     if (!order || !verifyGuestToken(order, token)) return null;
     delete order.guestAccessHash;
     return order;
@@ -90,7 +96,7 @@ const findOrderForAccess = async (req, idOrRzp) => {
 // GET /api/orders/:id — owner, admin, or guest holding the order's guestToken
 export const getOrderById = async (req, res) => {
     try {
-        const order = await findOrderForAccess(req, req.params.id);
+        const order = await findOrderForAccess(req, req.params.id, { sanitizeForCustomer: true });
         if (!order) return res.status(req.user ? 404 : 401).json({ message: req.user ? "Order not found" : "Please sign in to view this order" });
         res.json(order);
     } catch (error) {
@@ -172,7 +178,7 @@ export const cancelOrder = async (req, res) => {
         const refund = order.paymentMethod === "cod"
             ? { skipped: "cod" }
             : await issueRefund(order._id, `Cancelled by customer: ${reason}`, `user:${req.user.id}`);
-        notifyCustomer(order, "cancelled", { refundAmount: refund.amount });
+        await awaitOnServerless(notifyCustomer(order, "cancelled", { refundAmount: refund.amount }));
 
         res.json({
             message: order.paymentMethod === "cod"
@@ -206,11 +212,11 @@ export const requestReturn = async (req, res) => {
         );
         if (!order) return res.status(409).json({ message: "Order status changed. Please refresh and try again." });
 
-        notifyAdmin(
+        await awaitOnServerless(notifyAdmin(
             `Return Request — ${order.invoiceNumber}`,
             `Return request from ${order.userName} (${order.userEmail})\n\nInvoice: ${order.invoiceNumber}\nReason: ${reason}\nOrder Total: Rs.${order.totalAmount + (order.shipping || 0) + (order.codFee || 0)}\n\nItems:\n${order.items.map((i) => `- ${i.name}${i.size ? ` (${i.size})` : ""} x${i.quantity} @ Rs.${i.price}`).join("\n")}`,
             order.userEmail
-        );
+        ));
         res.json({ message: "Return request submitted successfully" });
     } catch (error) {
         handleError(res, error, "Request return");
@@ -353,7 +359,7 @@ export const updateOrderStatus = async (req, res) => {
             await releaseExchangeReservations(order);
         }
 
-        notifyCustomer(order, emailKey, { refundAmount: refund?.amount });
+        await awaitOnServerless(notifyCustomer(order, emailKey, { refundAmount: refund?.amount }));
 
         let message = `Order status updated to "${status}"`;
         if (refund?.failed) message += `. Automatic refund failed: ${refund.error}. Use "Retry refund".`;
@@ -382,7 +388,7 @@ const recordCodRefund = async (req, res, order) => {
         { returnDocument: "after" }
     );
     if (!updated) return res.status(409).json({ message: "This refund is already recorded" });
-    notifyCustomer(updated, "cod-refund", { refundAmount: amount, reference });
+    await awaitOnServerless(notifyCustomer(updated, "cod-refund", { refundAmount: amount, reference }));
     res.json({ message: "Refund recorded" });
 };
 
@@ -402,7 +408,7 @@ export const retryRefund = async (req, res) => {
         if (refund.failed) return res.status(502).json({ message: `Refund failed: ${refund.error}`, refund });
         if (refund.skipped === "no-payment") return res.status(400).json({ message: "This order has no captured payment to refund" });
         if (refund.skipped === "already-refunded") return res.status(409).json({ message: "Refund is already in progress or completed", refund: refund.refund });
-        notifyCustomer(order, "refund", { refundAmount: refund.amount });
+        await awaitOnServerless(notifyCustomer(order, "refund", { refundAmount: refund.amount }));
         res.json({ message: "Refund initiated", refund });
     } catch (error) {
         handleError(res, error, "Retry refund");
