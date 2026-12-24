@@ -260,7 +260,7 @@ export const issueRefund = async (orderId, reason, actor = "system") => {
 };
 
 // ─── Notifications (never throw) ───
-const safeSend = (options, label) => {
+export const safeSend = (options, label) => {
     if (!isEmailConfigured() || !options.to) return null;
     return sendEmail(options).catch((err) => console.error(`${label} email error:`, err.message));
 };

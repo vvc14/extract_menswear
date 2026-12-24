@@ -323,7 +323,6 @@ export default function Home() {
                 </div>
             </section>
 
-            {/* ═══════════ PRICE TAGS: shop by what you want to spend (counts are live) ═══════════ */}
             {stock.status === "error" && live.length === 0 && (
                 <section aria-label="Live catalogue status" className="bg-slate-50 dark:bg-[var(--page-alt)] border-b border-line">
                     <div className="page-wrap py-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -335,6 +334,83 @@ export default function Home() {
                     </div>
                 </section>
             )}
+            {/* ═══════════ BIGGEST CUTS: one lead piece, the rest as a bill-style list ═══════════ */}
+            {lead && (
+                <section id="cuts" aria-labelledby="cuts-heading" className="bg-[#1c1a17] dark:bg-[var(--page-alt)] text-[#e0dbd2] scroll-mt-28">
+                    <div className="page-wrap py-16 sm:py-20">
+                        <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
+                            <h2 id="cuts-heading" className="display text-[44px] sm:text-[68px] lg:text-[80px]">
+                                Biggest cuts <span className="block italic text-[#ece8e1]/80">on the rack</span>
+                            </h2>
+                            <p className="max-w-xs text-[16px] font-semibold text-[#ece8e1]">Sorted by discount, from the live price list.</p>
+                        </div>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                            <Link to={`/product/${lead._id}`} className="group lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 bg-white text-ink border border-line transition-all">
+                                <div className="relative overflow-hidden border-b sm:border-b-0 sm:border-r border-line bg-slate-100">
+                                    <img src={optimizeImageUrl(imageOf(lead), 720)} srcSet={srcSetFor(imageOf(lead))} sizes="(min-width: 640px) 40vw, 100vw" alt={lead.name} width="600" height="800" loading="lazy" decoding="async" className="w-full h-full aspect-[3/4] sm:aspect-auto object-cover object-top group-hover:scale-[1.03] transition-transform duration-500" />
+                                </div>
+                                <div className="p-6 sm:p-8 flex flex-col @container">
+                                    <p className="display text-[min(72px,33cqi)] sm:text-[min(96px,33cqi)] text-hot leading-[0.85]">{lead.discount}%</p>
+                                    <p className="display text-[28px] text-hot">off</p>
+                                    <h3 className="mt-6 text-[18px] sm:text-[20px] font-bold leading-snug" style={{ letterSpacing: 0 }}>{lead.name}</h3>
+                                    <div className="mt-auto pt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                                        <span className="price-tag text-[26px]">{inr(lead.price)}</span>
+                                        <span className="text-[15px] text-[#4a4a4a]">MRP <s>{inr(lead.originalPrice)}</s></span>
+                                    </div>
+                                    <p className="mt-3 text-[15px] font-medium text-hot">You save {inr(lead.originalPrice - lead.price)}</p>
+                                </div>
+                            </Link>
+
+                            {restCuts.length > 0 && (
+                                <ol className="lg:col-span-5 flex flex-col gap-4">
+                                    {restCuts.map((p) => (
+                                        <li key={p._id}>
+                                            <Link to={`/product/${p._id}`} className="group flex items-center gap-3 sm:gap-4 bg-white text-ink border border-line p-3 sm:pr-4 transition-colors">
+                                                <img src={optimizeImageUrl(imageOf(p), 240)} srcSet={srcSetFor(imageOf(p))} sizes="72px" alt="" width="120" height="160" loading="lazy" decoding="async" className="w-16 h-[86px] sm:w-[72px] sm:h-[96px] object-cover object-top border border-line shrink-0" />
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-[14px] sm:text-[15px] font-bold leading-snug line-clamp-2">{p.name}</p>
+                                                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                                                        <span className="price-tag text-[15px] sm:text-[16px]">{inr(p.price)}</span>
+                                                        <span className="text-[13px] sm:text-[14px] text-[#4a4a4a]">MRP <s>{inr(p.originalPrice)}</s></span>
+                                                        <span className="stamp text-[12px] sm:hidden">{p.discount}% off</span>
+                                                    </div>
+                                                </div>
+                                                <span className="stamp text-[14px] shrink-0 hidden sm:inline-block">{p.discount}% off</span>
+                                            </Link>
+                                        </li>
+                                    ))}
+                                </ol>
+                            )}
+                        </div>
+                    </div>
+                </section>
+            )}
+
+            {/* ═══════════ TWO RACKS ═══════════ */}
+            <section aria-labelledby="racks-heading" className="bg-white dark:bg-night">
+                <div className="page-wrap py-16 sm:py-24">
+                    <h2 id="racks-heading" className="sr-only">Shop by rack</h2>
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8">
+                        {[
+                            { name: "Shirts", to: "/shirts", image: "/images/site/category-shirts.jpg", line: "Casual, formal and party wear", span: "md:col-span-7", ratio: "aspect-[4/5] md:aspect-[7/6]" },
+                            { name: "Trousers", to: "/trousers", image: "/images/site/category-trousers.jpg", line: "Formal, casual and slim fit", span: "md:col-span-5 md:mt-24", ratio: "aspect-[4/5]" },
+                        ].map((rack) => (
+                            <Link key={rack.name} to={rack.to} className={`group relative block self-start border border-line  card-hover ${rack.span}`}>
+                                <div className={`overflow-hidden ${rack.ratio}`}>
+                                    <img src={rack.image} alt="" width="800" height="1200" loading="lazy" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
+                                </div>
+                                <div className="absolute left-0 bottom-0 board border-t border-r border-line px-5 py-4 sm:px-7 sm:py-5">
+                                    <h3 className="display sign-type text-[40px] sm:text-[56px]">{rack.name}</h3>
+                                    <p className="mt-2 text-[14px] sm:text-[15px] font-semibold text-white">{rack.line}</p>
+                                </div>
+                            </Link>
+                        ))}
+                    </div>
+                </div>
+            </section>
+
+            {/* ═══════════ PRICE TAGS: shop by what you want to spend (counts are live) ═══════════ */}
             {bands.length > 0 && (
                 <section aria-labelledby="budget-heading" className="relative bg-slate-50 dark:bg-[var(--page-alt)] border-b border-line overflow-hidden">
                     {/* Subtle warm ambient glow so the frosted glass price tag catches light cleanly */}
@@ -401,82 +477,6 @@ export default function Home() {
                                     );
                                 })}
                             </ul>
-                        </div>
-                    </div>
-                </section>
-            )}
-
-            {/* ═══════════ TWO RACKS ═══════════ */}
-            <section aria-labelledby="racks-heading" className="bg-white dark:bg-night">
-                <div className="page-wrap py-16 sm:py-24">
-                    <h2 id="racks-heading" className="sr-only">Shop by rack</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8">
-                        {[
-                            { name: "Shirts", to: "/shirts", image: "/images/site/category-shirts.jpg", line: "Casual, formal and party wear", span: "md:col-span-7", ratio: "aspect-[4/5] md:aspect-[7/6]" },
-                            { name: "Trousers", to: "/trousers", image: "/images/site/category-trousers.jpg", line: "Formal, casual and slim fit", span: "md:col-span-5 md:mt-24", ratio: "aspect-[4/5]" },
-                        ].map((rack) => (
-                            <Link key={rack.name} to={rack.to} className={`group relative block self-start border border-line  card-hover ${rack.span}`}>
-                                <div className={`overflow-hidden ${rack.ratio}`}>
-                                    <img src={rack.image} alt="" width="800" height="1200" loading="lazy" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
-                                </div>
-                                <div className="absolute left-0 bottom-0 board border-t border-r border-line px-5 py-4 sm:px-7 sm:py-5">
-                                    <h3 className="display sign-type text-[40px] sm:text-[56px]">{rack.name}</h3>
-                                    <p className="mt-2 text-[14px] sm:text-[15px] font-semibold text-white">{rack.line}</p>
-                                </div>
-                            </Link>
-                        ))}
-                    </div>
-                </div>
-            </section>
-
-            {/* ═══════════ BIGGEST CUTS: one lead piece, the rest as a bill-style list ═══════════ */}
-            {lead && (
-                <section id="cuts" aria-labelledby="cuts-heading" className="bg-[#1c1a17] dark:bg-[var(--page-alt)] text-[#e0dbd2] scroll-mt-28">
-                    <div className="page-wrap py-16 sm:py-20">
-                        <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
-                            <h2 id="cuts-heading" className="display text-[44px] sm:text-[68px] lg:text-[80px]">
-                                Biggest cuts <span className="block italic text-[#ece8e1]/80">on the rack</span>
-                            </h2>
-                            <p className="max-w-xs text-[16px] font-semibold text-[#ece8e1]">Sorted by discount, from the live price list.</p>
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-                            <Link to={`/product/${lead._id}`} className="group lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 bg-white text-ink border border-line transition-all">
-                                <div className="relative overflow-hidden border-b sm:border-b-0 sm:border-r border-line bg-slate-100">
-                                    <img src={optimizeImageUrl(imageOf(lead), 720)} srcSet={srcSetFor(imageOf(lead))} sizes="(min-width: 640px) 40vw, 100vw" alt={lead.name} width="600" height="800" loading="lazy" decoding="async" className="w-full h-full aspect-[3/4] sm:aspect-auto object-cover object-top group-hover:scale-[1.03] transition-transform duration-500" />
-                                </div>
-                                <div className="p-6 sm:p-8 flex flex-col @container">
-                                    <p className="display text-[min(72px,33cqi)] sm:text-[min(96px,33cqi)] text-hot leading-[0.85]">{lead.discount}%</p>
-                                    <p className="display text-[28px] text-hot">off</p>
-                                    <h3 className="mt-6 text-[18px] sm:text-[20px] font-bold leading-snug" style={{ letterSpacing: 0 }}>{lead.name}</h3>
-                                    <div className="mt-auto pt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                                        <span className="price-tag text-[26px]">{inr(lead.price)}</span>
-                                        <span className="text-[15px] text-[#4a4a4a] line-through">{inr(lead.originalPrice)}</span>
-                                    </div>
-                                    <p className="mt-3 text-[15px] font-medium text-hot">You save {inr(lead.originalPrice - lead.price)}</p>
-                                </div>
-                            </Link>
-
-                            {restCuts.length > 0 && (
-                                <ol className="lg:col-span-5 flex flex-col gap-4">
-                                    {restCuts.map((p) => (
-                                        <li key={p._id}>
-                                            <Link to={`/product/${p._id}`} className="group flex items-center gap-3 sm:gap-4 bg-white text-ink border border-line p-3 sm:pr-4 transition-colors">
-                                                <img src={optimizeImageUrl(imageOf(p), 240)} srcSet={srcSetFor(imageOf(p))} sizes="72px" alt="" width="120" height="160" loading="lazy" decoding="async" className="w-16 h-[86px] sm:w-[72px] sm:h-[96px] object-cover object-top border border-line shrink-0" />
-                                                <div className="min-w-0 flex-1">
-                                                    <p className="text-[14px] sm:text-[15px] font-bold leading-snug line-clamp-2">{p.name}</p>
-                                                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                                                        <span className="price-tag text-[15px] sm:text-[16px]">{inr(p.price)}</span>
-                                                        <span className="text-[13px] sm:text-[14px] text-[#4a4a4a] line-through">{inr(p.originalPrice)}</span>
-                                                        <span className="stamp text-[12px] sm:hidden">{p.discount}% off</span>
-                                                    </div>
-                                                </div>
-                                                <span className="stamp text-[14px] shrink-0 hidden sm:inline-block">{p.discount}% off</span>
-                                            </Link>
-                                        </li>
-                                    ))}
-                                </ol>
-                            )}
                         </div>
                     </div>
                 </section>

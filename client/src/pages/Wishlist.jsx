@@ -207,7 +207,7 @@ export default function Wishlist() {
                                             <div className="mt-auto flex flex-wrap items-end gap-x-2 gap-y-1">
                                                 <span className="price-tag text-[15px] sm:text-[19px]">₹{Number(item.price || 0).toLocaleString("en-IN")}</span>
                                                 {originalPrice > item.price && (
-                                                    <span className="text-[13px] sm:text-[14px] text-slate-600 dark:text-slate-400 line-through">₹{originalPrice.toLocaleString("en-IN")}</span>
+                                                    <span className="text-[13px] sm:text-[14px] text-slate-600 dark:text-slate-400">MRP <s>₹{originalPrice.toLocaleString("en-IN")}</s></span>
                                                 )}
                                             </div>
                                         </div>

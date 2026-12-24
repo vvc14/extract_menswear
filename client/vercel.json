@@ -2,6 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
+      "source": "/sitemap.xml",
+      "destination": "https://api.extractmenswear.com/sitemap.xml"
+    },
+    {
       "source": "/((?!assets/|images/|robots\\.txt|sitemap\\.xml|sw\\.js|manifest\\.webmanifest|favicon\\.svg|eagle-mark\\.svg).*)",
       "destination": "/index.html"
     }

@@ -181,11 +181,12 @@ export default function Footer() {
                                     </a>
                                 </li>
                             )}
-                            <li>
-                                <Link to="/contact" className="inline-flex items-center gap-3 min-h-[44px] text-[15px] font-semibold text-white/90 hover:text-sign transition-colors">
-                                    <HiOutlineMail className="w-5 h-5 text-sign shrink-0" aria-hidden="true" />
-                                    Any other question? Contact us
-                                </Link>
+                            <li className="flex items-center gap-3 min-h-[44px] text-[15px] font-semibold text-white/90">
+                                <HiOutlineMail className="w-5 h-5 text-sign shrink-0" aria-hidden="true" />
+                                <span>
+                                    Any other question?{" "}
+                                    <Link to="/contact" className="inline-flex items-center min-h-[44px] underline underline-offset-4 hover:text-sign transition-colors">Contact us</Link>
+                                </span>
                             </li>
                         </ul>
                     </div>

@@ -891,6 +891,61 @@ await test("blocks disallowed origins, direct browser navigation, and unauthoriz
     assert.equal(runGuard({ origin: "https://api.razorpay.com", "sec-fetch-mode": "navigate", "user-agent": "Mozilla/5.0" }, "/payment/razorpay/callback", "POST").nextCalled, true);
 });
 
+console.log("\nContact tickets");
+await test("a contact message gets a ticket the sender can track and only an admin can update", async () => {
+    const send = (email) => request(app).post("/api/contact").send({ name: "Ticket Tester", email, message: "Where is my parcel?" });
+    const track = (body) => request(app).post("/api/contact/track").send(body);
+    const first = await send("Ticket.Tester@Example.com");
+    const second = await send("other@example.com");
+    assert.equal(first.status, 201);
+    assert.match(first.body.ticketNumber, /^TKT-\d{4}-\d{6}$/);
+    assert.notEqual(first.body.ticketNumber, second.body.ticketNumber);
+
+    const { ticketNumber, id } = first.body;
+    const found = await track({ ticketNumber: ticketNumber.toLowerCase(), email: "ticket.tester@example.com" });
+    assert.equal(found.status, 200);
+    assert.equal(found.body.status, "received");
+    assert.equal(found.body.message, undefined);
+    assert.equal((await track({ ticketNumber, email: "other@example.com" })).status, 404);
+    assert.equal((await track({ ticketNumber: { $ne: null }, email: { $ne: null } })).status, 400);
+
+    const shopper = await makeUser();
+    const setStatus = (auth, status) => request(app).put(`/api/admin/messages/${id}`).set(auth).send({ status });
+    assert.equal((await request(app).get("/api/admin/messages").set(shopper.auth)).status, 403);
+    assert.equal((await setStatus(shopper.auth, "resolved")).status, 403);
+    assert.equal((await setStatus(adminAuth, "nonsense")).status, 400);
+    assert.equal((await setStatus(adminAuth, "resolved")).status, 200);
+    assert.equal((await track({ ticketNumber, email: "ticket.tester@example.com" })).body.status, "resolved");
+    const list = await request(app).get("/api/admin/messages").set(adminAuth);
+    assert.ok(list.body.some((m) => m.ticketNumber === ticketNumber && m.message === "Where is my parcel?"));
+});
+
+await test("the sender is emailed the ticket number, without the text they typed", async () => {
+    const sent = [];
+    const originalFetch = globalThis.fetch;
+    Object.assign(process.env, { BREVO_API_KEY: "test", EMAIL_FROM: "shop@test.dev", ADMIN_NOTIFY_EMAIL: "team@test.dev" });
+    globalThis.fetch = async (_url, opts) => { sent.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({}) }; };
+    try {
+        const res = await request(app).post("/api/contact").send({ name: "Buy Pills", email: "writer@example.com", message: "https://spam.example" });
+        assert.equal(res.status, 201);
+        await new Promise((r) => setTimeout(r, 300));
+        const mine = sent.filter((m) => m.to[0].email === "writer@example.com");
+        assert.equal(mine.length, 1);
+        assert.ok(mine[0].subject.includes(res.body.ticketNumber));
+        assert.ok(JSON.stringify(mine[0]).includes("/contact"));
+        assert.ok(!/Buy Pills|spam\.example/.test(JSON.stringify(mine[0])));
+        assert.equal(sent.filter((m) => m.to[0].email === "team@test.dev").length, 1);
+
+        globalThis.fetch = async () => { throw new Error("mail down"); };
+        assert.equal((await request(app).post("/api/contact").send({ name: "A", email: "writer@example.com", message: "Hi" })).status, 201);
+    } finally {
+        globalThis.fetch = originalFetch;
+        delete process.env.BREVO_API_KEY;
+        delete process.env.EMAIL_FROM;
+        delete process.env.ADMIN_NOTIFY_EMAIL;
+    }
+});
+
 console.log("\nSEO sitemap & audit regression checks");
 await test("sitemap.xml serves static pages and live product URLs, rupeesInWords rounds paise cleanly, and refund webhook stores amount", async () => {
     const p = await makeProduct({ name: "Sitemap Linen Shirt", shippingCost: 75 });

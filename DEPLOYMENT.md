@@ -100,7 +100,7 @@ Verify either host by opening `https://api.extractmenswear.com/api/health` → `
    | `VITE_ADMIN_PATH` | Your private admin URL segment |
    | `VITE_API_CLIENT_KEY` | Optional shared header key (only if `API_CLIENT_KEY` is set on the server) |
 
-3. `client/vercel.json` handles SPA rewrites (excluding `/assets/*`, `/images/*`, `/robots.txt`, `/sitemap.xml`, `/sw.js`, `/manifest.webmanifest`), immutable asset caching, `no-cache` on `/sw.js` and `/index.html`, and strict security headers.
+3. `client/vercel.json` handles SPA rewrites (excluding `/assets/*`, `/images/*`, `/robots.txt`, `/sitemap.xml`, `/sw.js`, `/manifest.webmanifest`), immutable asset caching, `no-cache` on `/sw.js` and `/index.html`, and strict security headers. It also serves `/sitemap.xml` from `https://api.extractmenswear.com/sitemap.xml`, which lists every product; change that address there if your API lives elsewhere.
 4. Set the backend's `CLIENT_URL` to your exact storefront origin (e.g. `https://www.extractmenswear.com`), and add any apex/secondary origin to `CORS_ORIGINS` (e.g. `https://extractmenswear.com`).
 
 ---

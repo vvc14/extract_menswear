@@ -5,6 +5,7 @@ import { FaWhatsapp } from "react-icons/fa";
 import API, { apiErrorMessage } from "../services/api";
 import { Eagle } from "../components/brand/Logo";
 import useStorefrontSettings from "../hooks/useStorefrontSettings";
+import { TICKET_STATUS } from "../utils/ticketStatus";
 import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
 
 const CONTACT_LD = breadcrumbLd([{ name: "Home", path: "/" }, { name: "Contact", path: "/contact" }]);
@@ -13,6 +14,62 @@ const PHONES = ["6303087021", "7842244095"];
 
 const inputCls =
     "w-full px-4 py-3.5 border border-line  text-[16px] text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 bg-white dark:bg-slate-900 outline-none focus:border-primary dark:focus:border-sign   transition-shadow";
+
+const formatDate = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+
+function TicketCheck() {
+    const [ticketNumber, setTicketNumber] = useState("");
+    const [email, setEmail] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const [ticket, setTicket] = useState(null);
+
+    const handleCheck = async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError("");
+        setTicket(null);
+        try {
+            const { data } = await API.post("/contact/track", { ticketNumber: ticketNumber.trim(), email: email.trim() });
+            setTicket(data);
+        } catch (err) {
+            setError(apiErrorMessage(err, "Could not check that ticket. Please try again."));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <section aria-labelledby="ticket-heading" className="mt-10 pt-8 border-t border-line">
+            <h2 id="ticket-heading" className="display text-[26px] sm:text-[32px] text-slate-900 dark:text-white mb-2">Check a ticket</h2>
+            <p className="text-[15px] text-slate-600 dark:text-slate-400 mb-6">Already wrote to us? See where your message stands.</p>
+            <form className="flex flex-col gap-5" onSubmit={handleCheck}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <div>
+                        <label className="block text-[14px] font-bold text-slate-800 dark:text-slate-200 mb-2" htmlFor="ticket-number">Ticket number</label>
+                        <input id="ticket-number" type="text" placeholder="TKT-2026-000001" required maxLength={40} autoComplete="off"
+                            value={ticketNumber} onChange={(e) => setTicketNumber(e.target.value)} className={inputCls} />
+                    </div>
+                    <div>
+                        <label className="block text-[14px] font-bold text-slate-800 dark:text-slate-200 mb-2" htmlFor="ticket-email">Email you wrote from</label>
+                        <input id="ticket-email" type="email" placeholder="email@example.com" required maxLength={200} autoComplete="email"
+                            value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} />
+                    </div>
+                </div>
+                <button type="submit" disabled={busy} className="btn-primary w-full sm:w-auto sm:self-start text-[16px]">
+                    {busy ? "Checking..." : "Check status"}
+                </button>
+            </form>
+            {error && <p role="alert" className="mt-5 p-3 text-[15px] font-semibold text-rose-600 dark:text-rose-400 border border-rose-500 bg-rose-50 dark:bg-rose-500/10">{error}</p>}
+            {ticket && (
+                <div role="status" className="mt-5 border border-line p-5 text-[15px] text-slate-700 dark:text-slate-300">
+                    <p className="text-[18px] font-medium text-slate-900 dark:text-white">{ticket.ticketNumber}: {TICKET_STATUS[ticket.status]}</p>
+                    <p className="mt-1">Sent {formatDate(ticket.createdAt)}. Last updated {formatDate(ticket.updatedAt)}.</p>
+                </div>
+            )}
+        </section>
+    );
+}
 
 export default function Contact() {
     usePageTitle("Contact", {
@@ -28,7 +85,7 @@ export default function Contact() {
     const [formData, setFormData] = useState({ name: "", email: "", message: "" });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
-    const [success, setSuccess] = useState(false);
+    const [sentTicket, setSentTicket] = useState("");
 
     const emailPattern = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}$/;
 
@@ -56,8 +113,8 @@ export default function Contact() {
 
         setLoading(true);
         try {
-            await API.post("/contact", payload);
-            setSuccess(true);
+            const { data } = await API.post("/contact", payload);
+            setSentTicket(data.ticketNumber);
             setFormData({ name: "", email: "", message: "" });
         } catch (err) {
             setError(apiErrorMessage(err, "Your message did not send. Please try again."));
@@ -155,13 +212,15 @@ export default function Contact() {
                         <h2 className="display text-[32px] sm:text-[40px] text-slate-900 dark:text-white mb-2">Send a note</h2>
                         <p className="text-[15px] text-slate-600 dark:text-slate-400 mb-8">Goes straight to the shop inbox.</p>
 
-                        {success ? (
+                        {sentTicket ? (
                             <div className="border border-emerald bg-emerald/10 p-6" role="status">
                                 <p className="flex items-center gap-2 text-[18px] font-medium text-slate-900 dark:text-white">
                                     <HiOutlineCheck className="w-6 h-6 text-emerald" aria-hidden="true" /> Message sent
                                 </p>
-                                <p className="mt-1 text-[15px] text-slate-700 dark:text-slate-300">We will reply to your email within one working day.</p>
-                                <button type="button" onClick={() => setSuccess(false)} className="mt-4 text-[15px] font-bold underline underline-offset-4 text-primary dark:text-sign min-h-[44px]">Write another</button>
+                                <p className="mt-3 text-[15px] text-slate-700 dark:text-slate-300">Your ticket number</p>
+                                <p className="text-[22px] font-bold tabular-nums text-slate-900 dark:text-white">{sentTicket}</p>
+                                <p className="mt-3 text-[15px] text-slate-700 dark:text-slate-300">We are also emailing you this number. Use it to check the status below. We will reply to your email within one working day.</p>
+                                <button type="button" onClick={() => setSentTicket("")} className="mt-4 text-[15px] font-bold underline underline-offset-4 text-primary dark:text-sign min-h-[44px]">Write another</button>
                             </div>
                         ) : (
                             <form className="flex flex-col gap-6" onSubmit={handleSubmit} noValidate={false}>
@@ -193,6 +252,7 @@ export default function Contact() {
                                 </button>
                             </form>
                         )}
+                        <TicketCheck />
                     </div>
                 </div>
             </section>

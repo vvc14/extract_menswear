@@ -40,10 +40,12 @@ const MEASURE_TIPS = [
     { title: "Hip", body: "Around the fullest part of the hips, feet together, tape level with the floor." },
 ];
 
+const toCm = (inches) => Math.round(Number(inches) * 2.54);
+
 export default function SizeGuide() {
     usePageTitle("Size Guide — Shirts & Trousers", {
         canonical: "/size-guide",
-        description: "Indian men's shirt (S–XXL) and trouser (28–38) measurement charts in inches, plus how to measure chest, waist, shoulder, and hip accurately.",
+        description: "Indian men's shirt (S–XXL) and trouser (28–38) measurement charts in inches and centimetres, plus how to measure chest, waist, shoulder, and hip accurately.",
         jsonLd: SIZE_GUIDE_LD,
     });
     const location = useLocation();
@@ -75,7 +77,7 @@ export default function SizeGuide() {
 
     return (
         <main id="main-content">
-            <PageHero title="Size guide" kicker="Measured in inches" footer={<div className="tape" aria-hidden="true" />}>
+            <PageHero title="Size guide" kicker="Measured in inches and centimetres" footer={<div className="tape" aria-hidden="true" />}>
                 Between two sizes? Go one up for a relaxed fit, one down for a slim one.
             </PageHero>
 
@@ -104,7 +106,7 @@ export default function SizeGuide() {
                     <p className="sm:hidden text-[12px] font-medium text-slate-500 dark:text-slate-400 mb-2">Scroll sideways to view all measurements →</p>
                     <div className="border border-line bg-white dark:bg-slate-900 overflow-x-auto" tabIndex={0} role="region" aria-label={`${chart.label} size chart, scrolls sideways`}>
                         <table className="w-full text-center min-w-[300px]">
-                            <caption className="sr-only">{chart.label} measurements in inches</caption>
+                            <caption className="sr-only">{chart.label} measurements in inches and centimetres</caption>
                             <thead>
                                 <tr className="bg-ink text-white">
                                     <th scope="col" className="sticky left-0 z-10 bg-ink px-2.5 sm:px-6 py-3.5 sm:py-4 text-[13px] sm:text-[14px] font-medium uppercase">Size</th>
@@ -120,7 +122,10 @@ export default function SizeGuide() {
                                             <span className="price-tag text-[15px] sm:text-[18px] min-w-[2.25rem] sm:min-w-[3rem] justify-center">{row.size}</span>
                                         </th>
                                         {chart.cols.map(([k]) => (
-                                            <td key={k} className="px-2.5 sm:px-6 py-3.5 sm:py-4 text-[14px] sm:text-[18px] font-bold tabular-nums text-slate-800 dark:text-slate-200">{row[k]}"</td>
+                                            <td key={k} className="px-2.5 sm:px-6 py-3.5 sm:py-4 text-[14px] sm:text-[18px] font-bold tabular-nums text-slate-800 dark:text-slate-200">
+                                                {row[k]}"
+                                                <span className="block text-[12px] sm:text-[14px] font-medium whitespace-nowrap text-slate-600 dark:text-slate-400">{toCm(row[k])} cm</span>
+                                            </td>
                                         ))}
                                     </tr>
                                 ))}

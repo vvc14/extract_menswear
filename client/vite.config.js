@@ -27,6 +27,7 @@ export default defineConfig(({ mode }) => ({
     allowedHosts: ['.ngrok-free.dev', '.ngrok-free.app', '.ngrok.app', '.ngrok.dev'],
     hmr: mode === 'tunnel' ? { clientPort: 443, protocol: 'wss' } : undefined,
     proxy: {
+      '/sitemap.xml': 'http://127.0.0.1:5000',
       '/api': {
         target: 'http://127.0.0.1:5000',
         changeOrigin: true,

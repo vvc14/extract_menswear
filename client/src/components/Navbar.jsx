@@ -138,8 +138,8 @@ function MegaMenuContent({ category, onNavigate }) {
                         {inr(p.price)}
                       </span>
                       {p.originalPrice > p.price && (
-                        <span className="text-[12px] tabular-nums text-[#4d4943] dark:text-[#b8b2a8] line-through">
-                          {inr(p.originalPrice)}
+                        <span className="text-[12px] tabular-nums text-[#4d4943] dark:text-[#b8b2a8]">
+                          MRP <s>{inr(p.originalPrice)}</s>
                         </span>
                       )}
                     </span>

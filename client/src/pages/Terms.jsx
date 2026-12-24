@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import PageHero from "../components/PageHero";
-import HangTag from "../components/brand/HangTag";
 import Receipt, { ReceiptHead, ReceiptLine, ReceiptRule } from "../components/brand/Receipt";
 import useStorefrontSettings from "../hooks/useStorefrontSettings";
 import usePageTitle, { breadcrumbLd } from "../hooks/usePageTitle";
@@ -120,15 +119,9 @@ export default function Terms() {
             <PageHero
                 title="Terms of Use"
                 kicker={`Policies · ${legalName}`}
-                aside={
-                    <HangTag tone="yellow" className="w-56">
-                        <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-ink/70">Effective</p>
-                        <p className="display text-[30px] leading-tight mt-1">{EFFECTIVE_DATE}</p>
-                        <p className="mt-2 text-[14px] font-semibold text-ink/80">Governing law: India</p>
-                    </HangTag>
-                }
             >
                 Plain terms covering online &amp; guest orders, Razorpay{cod.enabled ? " & COD" : ""} payments, delivery, 7-day returns, and use of the EXTRACT storefront.
+                <span className="block mt-3 text-[14px]">Effective {EFFECTIVE_DATE}. Governing law: India.</span>
             </PageHero>
 
             <div className="page-wrap py-14 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">

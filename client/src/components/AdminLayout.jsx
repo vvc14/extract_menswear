@@ -10,7 +10,7 @@ import { lockBodyScroll } from "../utils/scrollLock";
 import {
     HiOutlineViewGrid, HiOutlineCollection, HiOutlineUsers,
     HiOutlineLogout, HiOutlineExternalLink, HiOutlineMenu, HiOutlineX,
-    HiOutlineClipboardList, HiOutlineAdjustments, HiOutlineTag, HiOutlineSpeakerphone
+    HiOutlineClipboardList, HiOutlineAdjustments, HiOutlineTag, HiOutlineSpeakerphone, HiOutlineMail
 } from "react-icons/hi";
 import Logo from "./brand/Logo";
 
@@ -28,6 +28,7 @@ const NAV_GROUPS = [
         label: "Customers",
         items: [
             { to: `/${ADMIN_PATH}/users`, label: "Users", icon: HiOutlineUsers },
+            { to: `/${ADMIN_PATH}/messages`, label: "Messages", icon: HiOutlineMail },
             { to: `/${ADMIN_PATH}/coupons`, label: "Coupons", icon: HiOutlineTag },
             { to: `/${ADMIN_PATH}/popups`, label: "Pop-ups", icon: HiOutlineSpeakerphone },
         ],

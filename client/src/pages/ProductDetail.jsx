@@ -743,14 +743,14 @@ export default function ProductDetail() {
                             <div className="flex flex-wrap items-center gap-3 mb-2">
                                 <span className="price-tag text-[32px] sm:text-[40px]">₹{product.price.toLocaleString("en-IN")}</span>
                                 {originalPrice > product.price && (
-                                    <span className="text-[20px] text-slate-500 dark:text-slate-400 line-through">₹{originalPrice.toLocaleString("en-IN")}</span>
+                                    <span className="text-[20px] text-slate-500 dark:text-slate-400">MRP <s>₹{originalPrice.toLocaleString("en-IN")}</s></span>
                                 )}
                                 {discount > 0 && (
                                     <span className="stamp text-[15px]">{discount}% off</span>
                                 )}
                             </div>
                             <p className="text-[15px] text-slate-600 dark:text-slate-400">
-                                Inclusive of all taxes
+                                {originalPrice > product.price ? "Inclusive of all taxes" : "MRP, inclusive of all taxes"}
                                 {originalPrice > product.price && (
                                     <> · <strong className="font-medium text-hot dark:text-rose-400">You save ₹{(originalPrice - product.price).toLocaleString("en-IN")}</strong></>
                                 )}
