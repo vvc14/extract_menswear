@@ -23,11 +23,17 @@ export const launch = async () => {
         executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe",
         headless: true,
     });
+    // The offer pop-up covers the page 1.5s in, so mark the current offer as already closed
+    // shortcut: an offer set to show "always" ignores this, close it in the page if one is ever used
+    const { offerPopup } = await fetch(`${base}/api/settings/storefront`).then((r) => r.json());
     const newPage = browser.newPage.bind(browser);
     browser.newPage = async (...args) => {
         const page = await newPage(...args);
         // The dev server compiles each page on its first visit, which can pass Puppeteer's 30s default
         page.setDefaultTimeout(90_000);
+        await page.evaluateOnNewDocument((key) => {
+            try { localStorage.setItem(key, "1"); sessionStorage.setItem(key, "1"); } catch { /* about:blank has no storage */ }
+        }, `extractOfferDismissed:${offerPopup.version || 0}`);
         const goto = page.goto.bind(page);
         page.goto = async (...to) => {
             const res = await goto(...to);

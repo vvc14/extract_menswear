@@ -233,7 +233,13 @@ export default function CategoryListing({ config }) {
         return map;
     }, [products]);
     const [searchDraft, setSearchDraft] = useState(state.text);
-    useEffect(() => setSearchDraft((d) => (d.trim() === state.text ? d : state.text)), [state.text]);
+    const ownSearch = useRef(null);
+    // Follow Back, Clear and shared links, but not the box's own search: a letter typed as it ran would be lost
+    useEffect(() => {
+        const own = ownSearch.current === state.text;
+        ownSearch.current = null;
+        if (!own) setSearchDraft((d) => (d.trim() === state.text ? d : state.text));
+    }, [state.text]);
 
     const plural1 = (n) => (n === 1 ? plural.slice(0, -1) : plural);
 
@@ -373,7 +379,9 @@ export default function CategoryListing({ config }) {
     useEffect(() => {
         const t = setTimeout(() => {
             const text = searchDraft.trim();
-            if (text !== state.text) go({ text }, true);
+            if (text === state.text) return;
+            ownSearch.current = text;
+            go({ text }, true);
         }, 350);
         return () => clearTimeout(t);
     }, [searchDraft, state.text, go]);

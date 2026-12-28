@@ -62,6 +62,14 @@ try {
     const searched = (await api(`category=shirt&search=${encodeURIComponent(word)}&page=1`)).total;
     check("search narrows the rack without exposing query params", await until(async () => (await shownTotal(p)) === searched) && p.url().endsWith("/shirts") && !p.url().includes("?"), `"${word}": ${searched}`);
 
+    // each key lands just as the 350ms search delay ends
+    await p.evaluate(() => history.replaceState(null, ""));
+    await p.goto(`${base}/shirts`, { waitUntil: "networkidle0" });
+    await p.type('input[type="search"]', word, { delay: 350 });
+    await settled(p);
+    const typed = await p.$eval('input[type="search"]', (e) => e.value);
+    check("slow typing in rack search keeps every letter", typed === word, typed);
+
     // 5. an incoming preset link restores toggles and sort, then scrubs query params from the URL
     await p.goto(`${base}/shirts?sale=1&sort=discount`, { waitUntil: "networkidle0" });
     await until(async () => p.url().endsWith("/shirts") && await p.$eval('input[role="switch"]', (e) => e.checked));
