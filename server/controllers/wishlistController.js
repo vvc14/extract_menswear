@@ -106,7 +106,8 @@ export const toggleWishlistItem = async (req, res) => {
                 const product = await Product.findById(productId).select("-reviews").lean();
                 if (!product) throw httpError(404, "Product not found");
                 if (wishlist.items.length >= MAX_WISHLIST) throw httpError(400, `Your wishlist can hold up to ${MAX_WISHLIST} items`);
-                wishlist.items.push(snapshot(product));
+                // Not push(): replacing the array makes save() check the version, so a double tap cannot add it twice
+                wishlist.items = [...wishlist.items, snapshot(product)];
                 added = true;
             }
             try {

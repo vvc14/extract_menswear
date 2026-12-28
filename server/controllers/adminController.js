@@ -134,11 +134,7 @@ export const addProduct = async (req, res) => {
         let sizeStock = [];
         let stock = numbers.stock || 0;
         if (req.body.sizeStock !== undefined) {
-            try {
-                ({ sizeStock, total: stock } = normalizeSizeStock(req.body.sizeStock, sizes));
-            } catch (err) {
-                throw httpError(400, err.message);
-            }
+            ({ sizeStock, total: stock } = normalizeSizeStock(req.body.sizeStock, sizes));
         }
 
         const product = await Product.create({
@@ -234,13 +230,9 @@ export const updateProduct = async (req, res) => {
                 }
             }
             if (req.body.sizeStock !== undefined) {
-                try {
-                    const { sizeStock, total } = normalizeSizeStock(req.body.sizeStock, sizes);
-                    updates.sizeStock = sizeStock;
-                    updates.stock = total;
-                } catch (err) {
-                    return res.status(400).json({ message: err.message });
-                }
+                const { sizeStock, total } = normalizeSizeStock(req.body.sizeStock, sizes);
+                updates.sizeStock = sizeStock;
+                updates.stock = total;
             } else {
                 updates.sizeStock = [];
                 updates.stock = numbers.stock;

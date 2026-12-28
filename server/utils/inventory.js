@@ -1,4 +1,5 @@
 import Product from "../models/Product.js";
+import { httpError } from "./httpError.js";
 
 // ─── Inventory helpers ───
 // A product is in "per-size" mode when it has sizeStock entries: each size has its own
@@ -141,31 +142,31 @@ export const releaseItems = async (items) => {
 };
 
 // Normalise admin-supplied sizeStock against the product's sizes.
-// Returns { sizeStock, total } or throws an Error with a user-facing message.
+// Returns { sizeStock, total } or throws a 400 with a user-facing message.
 export const normalizeSizeStock = (rawSizeStock, sizes) => {
     let parsed = rawSizeStock;
     if (typeof parsed === "string") {
         try {
             parsed = JSON.parse(parsed || "[]");
         } catch {
-            throw new Error("Invalid format for size stock");
+            throw httpError(400, "Invalid format for size stock");
         }
     }
     if (parsed && !Array.isArray(parsed) && typeof parsed === "object") {
         parsed = Object.entries(parsed).map(([size, stock]) => ({ size, stock }));
     }
-    if (!Array.isArray(parsed)) throw new Error("Invalid format for size stock");
+    if (!Array.isArray(parsed)) throw httpError(400, "Invalid format for size stock");
 
     const bySize = new Map();
     for (const entry of parsed) {
         const size = typeof entry?.size === "string" ? entry.size.trim().toUpperCase() : "";
         const rawStock = entry?.stock;
-        if (!size) throw new Error("Each size stock entry needs a size");
+        if (!size) throw httpError(400, "Each size stock entry needs a size");
         if (rawStock === undefined || rawStock === null || typeof rawStock === "boolean" || typeof rawStock === "object" || (typeof rawStock === "string" && !rawStock.trim())) {
-            throw new Error(`Stock for size ${size} must be a whole number ≥ 0`);
+            throw httpError(400, `Stock for size ${size} must be a whole number ≥ 0`);
         }
         const stock = Number(rawStock);
-        if (!Number.isInteger(stock) || stock < 0) throw new Error(`Stock for size ${size} must be a whole number ≥ 0`);
+        if (!Number.isInteger(stock) || stock < 0) throw httpError(400, `Stock for size ${size} must be a whole number ≥ 0`);
         bySize.set(size, stock);
     }
     const sizeStock = sizes.map((size) => ({ size, stock: bySize.get(size) ?? 0 }));
