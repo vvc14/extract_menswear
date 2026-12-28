@@ -67,7 +67,7 @@ const parseSizes = (raw) => {
 const parseNumbers = (body) => {
     const out = {};
     const rules = {
-        price: { min: 0, int: false },
+        price: { min: 1, int: false },
         originalPrice: { min: 0, int: false },
         discount: { min: 0, max: 100, int: false },
         shippingCost: { min: 0, int: false },
@@ -81,7 +81,7 @@ const parseNumbers = (body) => {
         }
         const n = Number(raw);
         if (!Number.isFinite(n)) throw httpError(400, `${field} must be a number`);
-        if (n < rule.min) throw httpError(400, `${field} cannot be negative`);
+        if (n < rule.min) throw httpError(400, rule.min ? `${field} must be at least ₹${rule.min}` : `${field} cannot be negative`);
         if (rule.max !== undefined && n > rule.max) throw httpError(400, `${field} must be between ${rule.min} and ${rule.max}`);
         if (rule.int && !Number.isInteger(n)) throw httpError(400, `${field} must be a whole number`);
         out[field] = n;

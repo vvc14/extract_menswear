@@ -282,6 +282,8 @@ export const updateProfile = async (req, res) => {
                 if (["name", "street", "city", "state", "country"].some((f) => typeof addr[f] === "string" && addr[f].trim().length > 200)) {
                     return res.status(400).json({ message: "Address fields must be 200 characters or fewer." });
                 }
+                // Looser than checkout on purpose: the whole list is saved at once, so a stricter rule here
+                // would stop customers with older saved addresses from editing or deleting any of them
                 if (!/^\d{10}$/.test(addr.phone.trim())) {
                     return res.status(400).json({ message: "Phone number must be exactly 10 digits." });
                 }

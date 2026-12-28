@@ -190,8 +190,8 @@ export default function AdminProducts() {
             dispatch(showAlert({ title: "Validation Error", message: "At least one size is required" }));
             return;
         }
-        if (Number(form.price) < 0) {
-            dispatch(showAlert({ title: "Validation Error", message: "Price cannot be negative" }));
+        if (Number(form.price) < 1) {
+            dispatch(showAlert({ title: "Validation Error", message: "Price must be at least ₹1" }));
             return;
         }
         if (form.originalPrice && Number(form.originalPrice) < 0) {
@@ -531,7 +531,7 @@ export default function AdminProducts() {
                                 </div>
                                 <div>
                                     <label className="block text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-2">Price (₹)</label>
-                                    <input type="number" min="0" value={form.price} onChange={(e) => { const v = e.target.value; if (v === '' || Number(v) >= 0) handleFormChange("price", v); }} required placeholder="2499" className={inputClass} />
+                                    <input type="number" min="1" value={form.price} onChange={(e) => { const v = e.target.value; if (v === '' || Number(v) >= 0) handleFormChange("price", v); }} required placeholder="2499" className={inputClass} />
                                 </div>
                                 <div>
                                     <label className="block text-[14px] font-bold text-slate-400 uppercase tracking-wider mb-2">

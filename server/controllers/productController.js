@@ -12,6 +12,7 @@ import { uploadSingleFile, destroyCloudinaryAsset } from "../middleware/upload.j
 const MAX_PAGE_SIZE = 100;
 const MAX_FLAT_LIMIT = 100;
 const MAX_SEARCH_LENGTH = 100;
+const MAX_SEARCH_WORDS = 10;
 // Statuses that prove the customer received the product
 const PURCHASED_STATUSES = ["delivered", "return-requested", "return-approved", "exchange-requested", "exchanged"];
 
@@ -28,6 +29,17 @@ const recomputeRatings = (product) => {
         ? Number((product.reviews.reduce((sum, r) => sum + r.rating, 0) / product.reviews.length).toFixed(1))
         : 0;
 };
+
+// Reviewers' account ids stay private: a shopper only learns which review is their own.
+// Admins keep the id, which deleteReview takes as ?userId=.
+const productFor = (product, user) => ({
+    ...product,
+    reviews: (product.reviews || []).map(({ userId, ...review }) => ({
+        ...review,
+        mine: Boolean(user) && String(userId) === String(user.id),
+        ...(user?.role === "admin" ? { userId } : {}),
+    })),
+});
 
 const getNewArrivalsDays = async () => {
     const cached = cacheGet("setting:newArrivalsDays");
@@ -105,8 +117,12 @@ const buildBaseFilter = async (q) => {
         filter.createdAt = { $gte: cutOffDate };
     }
     if (q.search && q.search.trim()) {
-        const pattern = escapeRegex(q.search.trim().slice(0, MAX_SEARCH_LENGTH));
-        filter.$or = ["name", "brand", "fabric", "style", "fit", "pattern", "color", "category"].map((field) => ({ [field]: { $regex: pattern, $options: "i" } }));
+        // Every word must match some field; a plural also finds its singular ("shirts" -> "shirt")
+        const words = q.search.trim().slice(0, MAX_SEARCH_LENGTH).split(/\s+/).slice(0, MAX_SEARCH_WORDS);
+        filter.$and = words.map((word) => {
+            const pattern = escapeRegex(word.length > 3 ? word.replace(/s$/i, "") : word);
+            return { $or: ["name", "brand", "fabric", "style", "fit", "pattern", "color", "category"].map((field) => ({ [field]: { $regex: pattern, $options: "i" } })) };
+        });
     }
     return filter;
 };
@@ -353,7 +369,7 @@ export const getProductById = async (req, res) => {
         const product = await Product.findById(req.params.id).select("-__v").lean();
         if (!product) return res.status(404).json({ message: "Product not found" });
         setPublicCache(req, res, 15, 60);
-        res.json(product);
+        res.json(productFor(product, req.user));
     } catch (error) {
         handleError(res, error, "Get product");
     }
@@ -407,7 +423,7 @@ export const addReview = async (req, res) => {
             try {
                 await product.save();
                 uploaded = null; // committed; keep asset
-                return res.status(existing ? 200 : 201).json(product);
+                return res.status(existing ? 200 : 201).json(productFor(product.toObject(), req.user));
             } catch (saveErr) {
                 if (saveErr?.name === "VersionError" && attempt < 2) continue;
                 throw saveErr;
@@ -436,7 +452,7 @@ export const deleteReview = async (req, res) => {
             recomputeRatings(product);
             try {
                 await product.save();
-                return res.json(product);
+                return res.json(productFor(product.toObject(), req.user));
             } catch (saveErr) {
                 if (saveErr?.name === "VersionError" && attempt < 2) continue;
                 throw saveErr;

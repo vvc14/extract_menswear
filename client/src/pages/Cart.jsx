@@ -250,12 +250,12 @@ export default function Cart() {
         e.preventDefault();
         
         // Strict Validation
-        if (!/^\d{10}$/.test(addressForm.phone)) {
-            dispatch(showAlert({ title: "Validation Error", message: "Phone number must be exactly 10 digits." }));
+        if (!/^[6-9]\d{9}$/.test(addressForm.phone)) {
+            dispatch(showAlert({ title: "Validation Error", message: "Phone number must be 10 digits and start with 6, 7, 8 or 9." }));
             return;
         }
-        if (!/^\d{6}$/.test(addressForm.pincode)) {
-            dispatch(showAlert({ title: "Validation Error", message: "Pincode must be exactly 6 digits and numeric only." }));
+        if (!/^[1-9]\d{5}$/.test(addressForm.pincode)) {
+            dispatch(showAlert({ title: "Validation Error", message: "Pin code must be 6 digits and cannot start with 0." }));
             return;
         }
         if (!addressPrints(addressForm)) {
@@ -465,12 +465,12 @@ export default function Cart() {
             selectedAddress = trimmedGuest;
         }
 
-        if (!/^\d{10}$/.test(selectedAddress.phone)) {
-            dispatch(showAlert({ title: "Invalid Phone Number", message: "Phone number must be exactly 10 digits." }));
+        if (!/^[6-9]\d{9}$/.test(selectedAddress.phone)) {
+            dispatch(showAlert({ title: "Invalid Phone Number", message: "Phone number must be 10 digits and start with 6, 7, 8 or 9." }));
             return;
         }
-        if (!/^\d{6}$/.test(selectedAddress.pincode)) {
-            dispatch(showAlert({ title: "Invalid Pin Code", message: "Pin code must be exactly 6 digits and numeric only." }));
+        if (!/^[1-9]\d{5}$/.test(selectedAddress.pincode)) {
+            dispatch(showAlert({ title: "Invalid Pin Code", message: "Pin code must be 6 digits and cannot start with 0." }));
             return;
         }
         if (!addressPrints(selectedAddress)) {
@@ -847,7 +847,7 @@ export default function Cart() {
                                                 <div>
                                                     <label htmlFor="addr-phone" className={labelClass}>Phone number</label>
                                                     <input id="addr-phone" type="tel" autoComplete="tel-national" inputMode="numeric" value={addressForm.phone} onChange={(e) => setAddressForm({ ...addressForm, phone: e.target.value })} placeholder="10-digit number" required className={inputClass} />
-                                                    <p className={hintClass}>Exactly 10 digits.</p>
+                                                    <p className={hintClass}>10 digits, starting with 6, 7, 8 or 9.</p>
                                                 </div>
                                             </div>
                                             <div>

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { getProducts, getFacets, getProductById, addReview, deleteReview, subscribeStockAlert } from "../controllers/productController.js";
-import { userAuth } from "../middleware/auth.js";
+import { userAuth, optionalAuth } from "../middleware/auth.js";
 import { reviewImageUpload } from "../middleware/upload.js";
 
 const router = Router();
@@ -32,7 +32,7 @@ const stockAlertLimiter = rateLimit({
 
 router.get("/", catalogReadLimiter, getProducts);
 router.get("/facets", catalogReadLimiter, getFacets);
-router.get("/:id", catalogReadLimiter, getProductById);
+router.get("/:id", catalogReadLimiter, optionalAuth, getProductById);
 router.post("/:id/stock-alert", stockAlertLimiter, subscribeStockAlert);
 router.post("/:id/reviews", userAuth, reviewLimiter, reviewImageUpload, addReview);
 router.delete("/:id/reviews", userAuth, deleteReview);

@@ -405,8 +405,6 @@ export default function ProductDetail() {
         if (tryAdd()) navigate("/cart");
     };
 
-    const myReview = user ? product?.reviews?.find((r) => String(r.userId) === String(user.id || user._id)) : null;
-
     const handleDeleteReview = async () => {
         if (deletingReview) return;
         if (!(await confirm("Delete your review? This cannot be undone."))) return;
@@ -1384,7 +1382,7 @@ export default function ProductDetail() {
                                                                 />
                                                             ))}
                                                         </div>
-                                                        {myReview && String(review.userId) === String(myReview.userId) && (
+                                                        {user && review.mine && (
                                                             <button
                                                                 type="button"
                                                                 disabled={deletingReview}

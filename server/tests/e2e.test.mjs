@@ -210,6 +210,18 @@ await test("invalid size and missing address are rejected", async () => {
     assert.equal(r.status, 400);
 });
 
+await test("checkout refuses impossible phone numbers and pincodes, but older saved addresses stay editable", async () => {
+    const u = await makeUser();
+    const p = await makeProduct();
+    const items = [{ productId: p._id, size: "M", quantity: 1 }];
+    for (const bad of [{ phone: "0000000000" }, { phone: "1234567890" }, { pincode: "000000" }, { pincode: "012345" }]) {
+        assert.equal((await checkout(u.auth, items, { shippingAddress: { ...address, ...bad } })).status, 400, JSON.stringify(bad));
+    }
+    assert.equal(await stockOf(p._id, "M"), 5);
+    const old = { ...address, phone: "0401234567" };
+    assert.equal((await request(app).put("/api/auth/profile").set(u.auth).send({ addresses: [old, address] })).status, 200);
+});
+
 console.log("\nInventory");
 await test("per-size stock is reserved at checkout and enforced", async () => {
     const a = await makeUser();
@@ -607,6 +619,38 @@ await test("reviews: purchasers only, validated, deletable with rating recompute
     assert.equal(del.status, 200);
     assert.equal(del.body.ratings, 0);
     assert.equal(del.body.numOfReviews, 0);
+});
+await test("reviewer account ids stay private; a shopper sees which review is theirs", async () => {
+    const u = await makeUser();
+    const p = await makeProduct();
+    const url = `/api/products/${p._id}`;
+    const order = await placePaidOrder(u, [{ productId: p._id, size: "M", quantity: 1 }]);
+    await Order.updateOne({ _id: order._id }, { status: "delivered", deliveredAt: new Date() });
+    const added = await request(app).post(`${url}/reviews`).set(u.auth).send({ rating: 4, comment: "nice" });
+    const guest = await request(app).get(url);
+    const own = await request(app).get(url).set(u.auth);
+    const admin = await request(app).get(url).set(adminAuth);
+    for (const r of [added, guest, own]) assert.ok(!JSON.stringify(r.body).includes(String(u.user._id)));
+    assert.deepEqual([added, guest, own, admin].map((r) => r.body.reviews[0].mine), [true, false, true, false]);
+    assert.equal(admin.body.reviews[0].userId, String(u.user._id));
+});
+await test("search finds plurals and words spread across fields", async () => {
+    const p = await makeProduct({ name: "Zephyr Classic", fabric: "Linen", color: "Teal" });
+    const find = async (search) => (await request(app).get("/api/products").query({ search })).body.map((x) => String(x._id));
+    for (const q of ["zephyr shirts", "Linen Shirts zephyr", "teal  zephyr", "zephyrs"]) assert.deepEqual(await find(q), [String(p._id)], q);
+    assert.deepEqual(await find("zephyr trousers"), []);
+    const facets = await request(app).get("/api/products/facets").query({ search: "zephyr shirts" });
+    assert.equal(facets.status, 200);
+    assert.ok(JSON.stringify(facets.body).includes("Teal"));
+});
+await test("a product cannot be created or edited below ₹1", async () => {
+    const body = { name: "Free", category: "shirt", imageUrl: "https://x/y.jpg", sizes: ["M"], sizeStock: [{ size: "M", stock: 1 }] };
+    const p = await makeProduct();
+    for (const price of [0, 0.5, -1]) {
+        assert.equal((await request(app).post("/api/admin/products").set(adminAuth).send({ ...body, price })).status, 400);
+        assert.equal((await request(app).put(`/api/admin/products/${p._id}`).set(adminAuth).send({ price })).status, 400);
+    }
+    assert.equal((await request(app).post("/api/admin/products").set(adminAuth).send({ ...body, price: 1 })).status, 201);
 });
 await test("search input is treated literally (no regex injection)", async () => {
     const t = Date.now();

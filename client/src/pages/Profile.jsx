@@ -115,12 +115,12 @@ export default function Profile() {
         if (saving) return;
         
         // Strict Client Side Validations
-        if (!/^\d{10}$/.test(addressForm.phone)) {
-            dispatch(showAlert({ title: "Validation Error", message: "Phone number must be exactly 10 digits." }));
+        if (!/^[6-9]\d{9}$/.test(addressForm.phone)) {
+            dispatch(showAlert({ title: "Validation Error", message: "Phone number must be 10 digits and start with 6, 7, 8 or 9." }));
             return;
         }
-        if (!/^\d{6}$/.test(addressForm.pincode)) {
-            dispatch(showAlert({ title: "Validation Error", message: "Pincode must be exactly 6 digits and numeric only." }));
+        if (!/^[1-9]\d{5}$/.test(addressForm.pincode)) {
+            dispatch(showAlert({ title: "Validation Error", message: "Pin code must be 6 digits and cannot start with 0." }));
             return;
         }
         if (!addressPrints(addressForm)) {
@@ -409,7 +409,7 @@ export default function Profile() {
                                                     required
                                                     className={inputClass.replace(" pl-11", "")}
                                                 />
-                                                <p className="text-[14px] text-slate-400 mt-1">Must be exactly 10 digits.</p>
+                                                <p className="text-[14px] text-slate-400 mt-1">10 digits, starting with 6, 7, 8 or 9.</p>
                                             </div>
                                         </div>
 
