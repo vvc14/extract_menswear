@@ -54,7 +54,8 @@ In development, React's StrictMode intentionally runs page effects twice, so eac
 ## Checks
 
 ```bash
-cd server && npm test        # end-to-end business-logic tests (in-memory MongoDB, Razorpay mocked)
+cd server && npm test        # business-logic and white-box tests (in-memory MongoDB, Razorpay mocked)
+                             # set TEST_MONGO_URI to use a throwaway database on a cloud cluster instead
 cd server && npm run lint
 cd client && npm run lint && npm run build
 cd server && npm run email:test -- you@example.com   # send sample emails with your email settings

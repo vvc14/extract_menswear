@@ -2,10 +2,10 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import mongoose from "mongoose";
-import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 import request from "supertest";
+import { connectTestDb } from "./db.mjs";
 
-// Run with `npm test`. Uses an in-memory MongoDB and a mocked Razorpay client; no network or real DB.
+// Run with `npm test`. Uses an in-memory MongoDB (or a throwaway cloud database, see db.mjs) and a mocked Razorpay client.
 const imp = (rel) => import(new URL(`../${rel}`, import.meta.url).href);
 
 process.env.JWT_SECRET = "test_secret_" + "x".repeat(40);
@@ -16,8 +16,7 @@ process.env.NODE_ENV = "test";
 delete process.env.EMAIL_USER;
 delete process.env.MAILJET_API_KEY;
 
-const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-await mongoose.connect(mongo.getUri());
+const closeTestDb = await connectTestDb();
 
 const { default: app, markStarting, markReady } = await imp("app.js");
 const { createApiGuard, CLIENT_HEADER_VALUE } = await imp("middleware/apiGuard.js");
@@ -1850,6 +1849,5 @@ console.log("\nGuest returns, restock retries, COD invoices, courier links");
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) console.log("Failed:\n - " + failures.join("\n - "));
-await mongoose.disconnect();
-await mongo.stop();
+await closeTestDb();
 process.exit(failures.length ? 1 : 0);

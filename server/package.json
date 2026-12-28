@@ -5,7 +5,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node tests/e2e.test.mjs",
+    "test": "node --test tests/e2e.test.mjs tests/whitebox.test.mjs",
     "lint": "eslint .",
     "email:test": "node scripts/emailTest.js"
   },
