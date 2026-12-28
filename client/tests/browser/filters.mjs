@@ -53,6 +53,8 @@ try {
     check("back undoes the price filter", undone, `${(await chipsOf(p)).join(", ")} | ${p.url()}`);
 
     // 4. rack search: a word from a real product name (URL remains clean)
+    // The rack remembers its filters across a reload, so drop the size picked above first
+    await p.evaluate(() => history.replaceState(null, ""));
     await p.goto(`${base}/shirts`, { waitUntil: "networkidle0" });
     const word = (await api("category=shirt&limit=1"))[0].name.split(/\s+/)[0].toLowerCase();
     await p.type('input[type="search"]', word);
